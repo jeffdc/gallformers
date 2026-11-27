@@ -22,12 +22,30 @@ Done when:
 
 ## Child plans
 
-| # | Plan | Needs | Status | Doc |
-|---|---|---|---|---|
-| 0 | House in order: the [cleanup plan](../cleanup/README.md), including the architecture baseline | | Done (2026-11-27) | [cleanup](../cleanup/README.md) |
-| 1 | Revisit mull's 18 phases: keep, regroup or drop each, and order what's left | 0 | Next | not yet written |
+| # | Plan | Starts after | Finished needs | Status | Doc |
+|---|---|---|---|---|---|
+| 0 | House in order: the [cleanup plan](../cleanup/README.md), including the architecture baseline | | | Done (2026-11-27) | [cleanup](../cleanup/README.md) |
+| 1 | Revisit mull's 18 phases: keep, regroup or drop each, and order what's left | 0 | 0 | Done (2026-11-27) | [phase revisit](phase-revisit.md) |
+| 2 | Design and the UI | 1 | its decisions, each before the work it shapes | Next: the editing decision first | not yet written |
+| 3 | Collecting Source documents | 1 | 1 | Can start | not yet written |
+| 4 | Review cleanup | 2 editing | 2 editing | Not started | not yet written |
+| 5 | One write path and editor | 2 editing | writers: 4, 2 audit, 2 plants; editor: writers, 2 UI, 2 taxonomy | Not started | not yet written |
+| 6 | Ranges | 2 ranges, 5 writers | 2 ranges, 5 writers | Not started | not yet written |
+| 7 | Migration and legacy data | 1 (the data cases) | 5 writers, 6, 2 plants, 2 notes | Can start: the data cases | not yet written |
+| 8 | Gallformers notes | 2 notes | 2 notes, 5 writers | Not started | not yet written |
+| 9 | Gall relationships | 5 writers | 5 editor, 7's inquiline audit (98a7) | Not started | not yet written |
+| 10 | Public site and API | 1 (the public bugs and wording) | 6, 9, 2 public | Can start: the public bugs and wording | not yet written |
+| 11 | Import at scale | 1 (golden rebuild, long-Source research, profiling) | 3, 5 writers, 2 vocabulary | Can start: golden rebuild, long-Source research, profiling | not yet written |
+| 12 | Preview and replay | 1 (provisioning, backups, photos, deployment files) | 7, 11 | Can start: provisioning, backups, photos, deployment files | not yet written |
+| 13 | Process Sources and notes on preview | 12 | 5 editor, 8, 12, 2 overview | Not started | not yet written |
+| 14 | Rehearse and cut over | 12 | 10, 13 | Not started | not yet written |
+| 15 | After release | 14; production stable | 14; production stable | Not started | not yet written |
 
-Nothing else is built until the house is in order (Jeff, 2026-11-26). Planning each child plan or phase starts by reading the [backlog](../backlog.md) for entries it should take in (Jeff, 2026-11-26). Step 1 reads each of mull's phases in detail: `git show mull:phases/<id>.md` for its title, intent and needs, `git show mull:docs/phases/<id>.md` for its doc, and its items with `git grep -l "phase: <id>" mull -- items/`. Its outcome replaces this table's later rows.
+The checkpoints (2's decisions, 5 writers and 5 editor), what each child is finished when, and the dependency graph are in [the phase revisit](phase-revisit.md#proposed-order); what each child carries forward from mull is in its [ledger](phase-revisit.md#what-must-survive-the-regrouping), read when the child is planned.
+
+**Parallel tracks** (Jeff, 2026-11-27): the children run in parallel sessions around one spine, 2 editing → 4 → 5 writers → 6 → 7 → 12 → 13 → 14, each session still one piece of work. Two tracks never change the same code at once: work off 5 builds on its writers rather than reshaping them, and a change to a writer goes back through 5.
+
+Nothing else is built until the house is in order (Jeff, 2026-11-26). Planning each child plan or phase starts by reading the [backlog](../backlog.md) for entries it should take in (Jeff, 2026-11-26).
 
 Of mull's *Decisions first* phase, four decisions are settled (below), one analysis is in review (the notes, 5352), and three are open (ranges' screens and curation, the taxonomy API, dating the notes' Facts).
 
@@ -74,7 +92,7 @@ The domain's language and its settled rules are in [domain-model.md](../domain/d
 
 ## Open design work
 
-Each is settled before the work that depends on it; the phase revisit places them.
+Each is settled before the work that depends on it; [the phase revisit's decision table](phase-revisit.md#proposed-order) says which.
 
 - The full UI accounting.
 - A Gallformers overview: how it works, for curators, developers and agents, and how it differs from the old site. Input, from 1121's 2026-09-30 interview (confirmed by Jeff, 2026-11-27): academics want to trust the data, get new findings in and search deeply ("do we have a gall matching this barcode?", "what facts come from Weld 1956?"); curators want to maintain data without a tedious, error-prone manual process; casual users (identifying a gall, following a link) already have what they need, so don't make it worse.
