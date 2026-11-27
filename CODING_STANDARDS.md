@@ -290,15 +290,13 @@ end
 
 **Never** nest a LiveComponent that manages its own checkbox/input state inside a `<.form phx-change="validate">`. The form's change event fires on every input mutation inside it — including inputs owned by the component. LiveView's form recovery then resets those inputs to their server-rendered defaults, clobbering the component's local state.
 
-If you must place such a component visually within a form's layout, today's workaround (`taxonomy_live/range_editor.ex:588`) wraps it in a div that stops event propagation:
+If you must place such a component visually within a form's layout, wrap it in a div with the `IsolateChanges` hook, which stops its change and input events from reaching the form (`taxonomy_live/range_editor.ex:588`). Prefer keeping the component outside the form.
 
 ```heex
-<div onchange="event.stopPropagation()" oninput="event.stopPropagation()">
+<div id="my-component-isolated" phx-hook="IsolateChanges">
   <.live_component module={MyStatefulComponent} id="my-component" ... />
 </div>
 ```
-
-**Known conflict:** those inline `on*=` handlers will be blocked once the nonce Content-Security-Policy is enforced (the backlog's CSP entry, [docs/backlog.md](docs/backlog.md)). This is what's built, not the target; prefer keeping the component outside the form.
 
 **Symptoms:** checkboxes snap back on click, "one step behind" toggle behavior, phantom `validate` events with `"_target" => ["undefined"]` in server logs.
 
@@ -376,7 +374,7 @@ let liveSocket = new LiveSocket("/live", Socket, {
 })
 ```
 
-- Never write raw `<script>` tags - use a hook. The one exception is the theme-init script in `root.html.heex`, which carries the CSP nonce and must run before first paint (rules.md X3, accepted by Jeff 2026-11-26).
+- Never write raw `<script>` tags - use a hook. The one exception is the theme-init script in `root.html.heex`, which must run before first paint (rules.md X3, accepted by Jeff 2026-11-26); the Content-Security-Policy in the router allows it by its hash, so changing it means updating the hash (the CSP test gives the new one). Inline `on*=` handlers are blocked by the CSP too; use a hook.
 - Colocated hooks (`Phoenix.LiveView.ColocatedHook`, names starting with `.`) are supported by Phoenix 1.8, but none are used here; follow the `assets/js/hooks/` pattern.
 
 ---

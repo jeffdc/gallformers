@@ -9,6 +9,13 @@ const Typeahead = {
     this.inputHandler = (e) => this.handleInputKeydown(e)
     this.selectedHandler = (e) => this.handleSelectedKeydown(e)
 
+    // A mousedown on the results or a chip's remove button
+    // (data-typeahead-keep-focus) keeps focus in the input, so its blur
+    // doesn't close the results before the click lands.
+    this.el.addEventListener("mousedown", (e) => {
+      if (e.target.closest("[data-typeahead-keep-focus]")) e.preventDefault()
+    })
+
     this.attachListeners()
   },
 

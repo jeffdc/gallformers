@@ -264,7 +264,9 @@ defmodule GallformersWeb.Admin.ImagesComponent do
                     <div class="relative">
                       <img
                         src={Image.sized_url(image.path, :small)}
-                        onerror={"this.onerror=null; this.src='#{Image.sized_url(image.path, :original)}'"}
+                        id={"#{@id}-image-#{image.id}"}
+                        phx-hook="ImageFallback"
+                        data-fallback-src={Image.sized_url(image.path, :original)}
                         alt={image.caption || "Image"}
                         class="size-16 rounded-ctl object-cover"
                       />
@@ -404,7 +406,9 @@ defmodule GallformersWeb.Admin.ImagesComponent do
           <%!-- Image Thumbnail (left column) --%>
           <img
             src={Image.sized_url(@editing_image.path, :medium)}
-            onerror={"this.onerror=null; this.src='#{Image.sized_url(@editing_image.path, :original)}'"}
+            id={"#{@id}-editing-image-#{@editing_image.id}"}
+            phx-hook="ImageFallback"
+            data-fallback-src={Image.sized_url(@editing_image.path, :original)}
             alt="Image being edited"
             class="w-50 shrink-0 rounded-panel border border-line"
           />
@@ -640,7 +644,9 @@ defmodule GallformersWeb.Admin.ImagesComponent do
           </p>
           <img
             src={Image.sized_url(@delete_image.path, :medium)}
-            onerror={"this.onerror=null; this.src='#{Image.sized_url(@delete_image.path, :original)}'"}
+            id={"#{@id}-delete-image-#{@delete_image.id}"}
+            phx-hook="ImageFallback"
+            data-fallback-src={Image.sized_url(@delete_image.path, :original)}
             alt="Image to delete"
             class="max-w-xs rounded-panel"
           />
@@ -693,7 +699,9 @@ defmodule GallformersWeb.Admin.ImagesComponent do
             <img
               :if={source_image}
               src={Image.sized_url(source_image.path, :small)}
-              onerror={"this.onerror=null; this.src='#{Image.sized_url(source_image.path, :original)}'"}
+              id={"#{@id}-copy-source-image-#{source_image.id}"}
+              phx-hook="ImageFallback"
+              data-fallback-src={Image.sized_url(source_image.path, :original)}
               alt="Source image"
               class="size-16 rounded-ctl object-cover"
             />

@@ -783,7 +783,7 @@ defmodule GallformersWeb.FormComponents do
               phx-click={@on_remove}
               phx-value-type={@type}
               phx-value-id={get_item_id(item, @item_id)}
-              onmousedown="event.preventDefault()"
+              data-typeahead-keep-focus
               class="gf-chip-remove"
             >
               <.icon name="ph-x" class="h-3 w-3" />
@@ -806,7 +806,7 @@ defmodule GallformersWeb.FormComponents do
             id={"#{@id}-results"}
             data-typeahead-results
             phx-click-away={@on_close}
-            onmousedown="event.preventDefault()"
+            data-typeahead-keep-focus
             class={["gf-multi-select-dropdown", @is_md && "gf-multi-select-dropdown-md"]}
           >
             <button
@@ -1236,7 +1236,7 @@ defmodule GallformersWeb.FormComponents do
           data-typeahead-results
           class="absolute z-10 mt-1 max-h-48 w-full overflow-auto rounded-panel border border-line bg-surface shadow-float"
           role="listbox"
-          onmousedown="event.preventDefault()"
+          data-typeahead-keep-focus
         >
           <div
             :for={opt <- @filtered_options}

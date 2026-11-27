@@ -1,58 +1,52 @@
 defmodule GallformersWeb.Plugs.ContentSecurityPolicy do
   @moduledoc """
-  Sets Content-Security-Policy-Report-Only header with per-request nonces.
+  Adds a per-request nonce to the Content-Security-Policy, for the
+  third-party pages whose inline scripts need one (LiveDashboard, Oban Web,
+  Swagger UI).
 
-  Generates a random nonce for each request and includes it in the CSP header's
-  script-src directive. The nonce is stored in `conn.assigns.csp_nonce` for use
-  in templates (e.g., `<script nonce={@csp_nonce}>`).
-
-  In dev, adds `frame-src 'self'` to allow the Phoenix LiveReloader iframe.
-
-  Running in report-only mode to identify violations without breaking anything.
-  Once validated in production, switch to enforcing by changing the header name
-  to "content-security-policy".
+  The policy itself is the router's literal, passed to
+  `put_secure_browser_headers` (rules.md X4); this plug runs after it. It
+  puts the nonce in `script-src` and in `conn.assigns.csp_nonce`, where the
+  pages' `csp_nonce_assign_key` option finds it, and adds the `:sources`
+  option's hosts to `script-src` and `style-src`. `style-src` gets no
+  nonce: one would turn off its `'unsafe-inline'`.
   """
 
   import Plug.Conn
 
-  @cdn_url Application.compile_env(:gallformers, :images)[:cdn_url]
-  @env Application.compile_env(:gallformers, :env)
+  @header "content-security-policy"
 
-  @base_directives [
-    "default-src 'none'",
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' #{@cdn_url} https://s.gravatar.com https://cdn.auth0.com data:",
-    "font-src 'self'",
-    "connect-src 'self' https://*.s3.amazonaws.com",
-    "form-action 'self'",
-    "frame-ancestors 'none'",
-    "manifest-src 'self'",
-    "base-uri 'self'",
-    "object-src 'none'"
-  ]
+  def init(opts), do: Keyword.get(opts, :sources, [])
 
-  @dev_directives if(@env == :dev, do: ["frame-src 'self'"], else: [])
-
-  def init(opts), do: opts
-
-  def call(conn, _opts) do
-    nonce = generate_nonce()
+  def call(conn, sources) do
+    nonce = 16 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
 
     policy =
-      [
-        "script-src 'self' 'nonce-#{nonce}'"
-        | @base_directives ++ @dev_directives
-      ]
-      |> Enum.join("; ")
+      case get_resp_header(conn, @header) do
+        [policy] -> policy
+        [] -> raise "#{inspect(__MODULE__)} runs after put_secure_browser_headers sets the policy"
+      end
+
+    policy =
+      policy
+      |> add_sources("script-src", ["'nonce-#{nonce}'" | sources])
+      |> add_sources("style-src", sources)
 
     conn
     |> assign(:csp_nonce, nonce)
-    |> put_resp_header("content-security-policy-report-only", policy)
+    |> put_resp_header(@header, policy)
   end
 
-  defp generate_nonce do
-    16
-    |> :crypto.strong_rand_bytes()
-    |> Base.url_encode64(padding: false)
+  defp add_sources(policy, _directive, []), do: policy
+
+  defp add_sources(policy, directive, sources) do
+    policy
+    |> String.split(";", trim: true)
+    |> Enum.map_join(";", fn part ->
+      case String.split(part) do
+        [^directive | _] -> Enum.join([part | sources], " ")
+        _ -> part
+      end
+    end)
   end
 end

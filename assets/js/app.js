@@ -4,6 +4,7 @@ import "phoenix_html"
 import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import topbar from "../vendor/topbar"
+import {installFormEnterGuard} from "./form_enter_guard"
 import {installSearchShortcut} from "./search_shortcut"
 import {listen as listenForTheme} from "./theme"
 
@@ -16,9 +17,11 @@ import Dismissible from "./hooks/dismissible"
 import CopyToClipboard from "./hooks/copy_to_clipboard"
 import Palette from "./hooks/palette"
 import PhotoViewer from "./hooks/photo_viewer"
+import ImageFallback from "./hooks/image_fallback"
 import ImageUpload from "./hooks/image_upload"
 import IndeterminateCheckbox from "./hooks/indeterminate_checkbox"
 import InputEvent from "./hooks/input_event"
+import IsolateChanges from "./hooks/isolate_changes"
 import LeaveEdit from "./hooks/leave_edit"
 import RangeMap from "./hooks/range_map"
 import RegionPrompt from "./hooks/region_prompt"
@@ -32,7 +35,7 @@ const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: () => ({_csrf_token: csrfToken, continent: localStorage.getItem("gf_continent")}),
-  hooks: {AdminNav, ArticleImageUpload, AutoDismiss, ContentImageUpload, CopyToClipboard, Dismissible, ImageUpload, IndeterminateCheckbox, InputEvent, LeaveEdit, Palette, PhotoViewer, RangeMap, RegionPrompt, RegionScope, ScrollToCouplet, SortableImages, SourceReader, Typeahead},
+  hooks: {AdminNav, ArticleImageUpload, AutoDismiss, ContentImageUpload, CopyToClipboard, Dismissible, ImageFallback, ImageUpload, IndeterminateCheckbox, InputEvent, IsolateChanges, LeaveEdit, Palette, PhotoViewer, RangeMap, RegionPrompt, RegionScope, ScrollToCouplet, SortableImages, SourceReader, Typeahead},
 })
 
 // Show progress bar on live navigation and form submits
@@ -42,6 +45,7 @@ topbar.config({barColors: {0: linkColor || "#1c5d8f"}, shadowColor: "rgba(0, 0, 
 
 // "/" (or a search_field's own shortcut) focuses search.
 installSearchShortcut()
+installFormEnterGuard()
 listenForTheme()
 window.addEventListener("phx:page-loading-start", _info => topbar.show(300))
 window.addEventListener("phx:page-loading-stop", _info => topbar.hide())

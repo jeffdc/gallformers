@@ -585,7 +585,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.RangeEditor do
       <%!-- PowoDiffReview: wrapped to stop change events from bubbling
            to an enclosing form's phx-change, which triggers form recovery
            and resets checkbox state. --%>
-      <div :if={@powo_diff} onchange="event.stopPropagation()" oninput="event.stopPropagation()">
+      <div :if={@powo_diff} id="powo-diff-isolated" phx-hook="IsolateChanges">
         <.live_component
           module={PowoDiffReview}
           id="powo-diff"

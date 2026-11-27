@@ -5,8 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="csrf-token" content={get_csrf_token()} />
     <meta name="color-scheme" content="light dark" />
-    <%!-- The saved theme (assets/js/theme.js), applied before the page paints. --%>
-    <script id="theme-init" nonce={assigns[:csp_nonce]}>
+    <%!-- The saved theme (assets/js/theme.js), applied before the page paints.
+         The router's Content-Security-Policy allows it by its hash: change a
+         character and update the hash there. --%>
+    <script id="theme-init">
       (function () {
         var r = document.documentElement, t = null;
         try { t = localStorage.getItem("gf-theme"); } catch (e) {}
@@ -37,7 +39,7 @@
     </.live_title>
 
     <%!-- JSON-LD Structured Data (passed from LiveViews) --%>
-    <script :if={assigns[:page_json_ld]} type="application/ld+json" nonce={assigns[:csp_nonce]}>
+    <script :if={assigns[:page_json_ld]} type="application/ld+json">
       {Phoenix.HTML.raw(assigns[:page_json_ld])}
     </script>
 
@@ -50,7 +52,6 @@
       phx-track-static
       type="text/javascript"
       src={~p"/assets/js/app.js"}
-      nonce={assigns[:csp_nonce]}
     >
     </script>
   </head>

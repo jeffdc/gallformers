@@ -1,7 +1,21 @@
 defmodule GallformersWeb.Router do
   use GallformersWeb, :router
 
+  alias GallformersWeb.Plugs.ContentSecurityPolicy
   alias GallformersWeb.Plugs.FetchCurrentUser
+
+  # The Content-Security-Policy (rules.md X4). A literal string, because
+  # that is the only form Sobelow's Config.CSP check reads. The images CDN is
+  # config :gallformers, :images, cdn_url; the script hash is the root
+  # layout's theme-init script; LiveDashboard's fonts are data: URLs;
+  # frame-src is for dev's live-reload frame.
+  # Violations go to CspReportController by report-uri, not report-to: tried
+  # locally, Chrome sent no report-to reports, and it ignores report-uri when
+  # both are set. The third-party pages add a nonce (ContentSecurityPolicy).
+  @secure_browser_headers %{
+    "content-security-policy" =>
+      "default-src 'none'; script-src 'self' 'sha256-x7amPhVFARqXtxmncCZuyvXRxAV3Vt8g/jX7jOX6bj8='; style-src 'self' 'unsafe-inline'; img-src 'self' https://dhz6u1p7t6okk.cloudfront.net https://inaturalist-open-data.s3.amazonaws.com https://static.inaturalist.org https://s.gravatar.com https://cdn.auth0.com data: blob:; font-src 'self' data:; connect-src 'self' https://*.s3.amazonaws.com; frame-src 'self'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'; base-uri 'self'; object-src 'none'; report-uri /csp-reports"
+  }
 
   pipeline :browser do
     plug :accepts, ["html"]
@@ -9,8 +23,7 @@ defmodule GallformersWeb.Router do
     plug :fetch_live_flash
     plug :put_root_layout, html: {GallformersWeb.Layouts, :root}
     plug :protect_from_forgery
-    plug :put_secure_browser_headers
-    plug GallformersWeb.Plugs.ContentSecurityPolicy
+    plug :put_secure_browser_headers, @secure_browser_headers
     plug GallformersWeb.Plugs.BrowserSupportBanner
     plug :fetch_current_user
     plug GallformersWeb.Plugs.Analytics
@@ -43,12 +56,25 @@ defmodule GallformersWeb.Router do
     plug GallformersWeb.Plugs.RequireOperator
   end
 
+  # The third-party pages whose inline scripts need a nonce
+  pipeline :csp_nonce do
+    plug ContentSecurityPolicy
+  end
+
+  # Swagger UI also loads its bundle and stylesheet from cdnjs
+  pipeline :swagger_ui_csp do
+    plug ContentSecurityPolicy, sources: ["https://cdnjs.cloudflare.com"]
+  end
+
   defp fetch_current_user(conn, _opts) do
     FetchCurrentUser.call(conn, [])
   end
 
   # Health check for Fly.io (no pipeline needed)
   get "/health", GallformersWeb.HealthController, :check
+
+  # Browsers' reports of what the Content-Security-Policy blocked
+  post "/csp-reports", GallformersWeb.CspReportController, :create
 
   # Public routes
   scope "/", GallformersWeb do
@@ -255,8 +281,11 @@ defmodule GallformersWeb.Router do
   end
 
   scope "/api/docs" do
-    pipe_through :browser
-    get "/", OpenApiSpex.Plug.SwaggerUI, path: "/api/docs/openapi.json"
+    pipe_through [:browser, :swagger_ui_csp]
+
+    get "/", OpenApiSpex.Plug.SwaggerUI,
+      path: "/api/docs/openapi.json",
+      csp_nonce_assign_key: %{script: :csp_nonce}
   end
 
   # API v2 routes
@@ -307,17 +336,18 @@ defmodule GallformersWeb.Router do
   import Phoenix.LiveDashboard.Router
 
   scope "/admin" do
-    pipe_through [:browser, :superadmin]
+    pipe_through [:browser, :superadmin, :csp_nonce]
 
-    oban_dashboard("/jobs")
+    oban_dashboard("/jobs", csp_nonce_assign_key: :csp_nonce)
   end
 
   scope "/admin" do
-    pipe_through [:browser, :superadmin]
+    pipe_through [:browser, :superadmin, :csp_nonce]
 
     live_dashboard "/dashboard",
       metrics: GallformersWeb.Telemetry,
-      ecto_repos: [Gallformers.Repo]
+      ecto_repos: [Gallformers.Repo],
+      csp_nonce_assign_key: %{script: :csp_nonce}
   end
 
   # Swoosh mailbox preview in development only

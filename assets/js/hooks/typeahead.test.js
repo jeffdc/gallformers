@@ -407,3 +407,34 @@ describe('Typeahead paste/autofill', () => {
     expect(events.some(e => e.event === 'search' && e.payload.value === 'Quercus')).toBe(true)
   })
 })
+
+// ============================================
+// Keeping focus
+// ============================================
+
+describe('Typeahead keeping focus', () => {
+  function mousedown(element) {
+    const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    element.dispatchEvent(event)
+    return event
+  }
+
+  test('a mousedown inside data-typeahead-keep-focus keeps focus in the input', () => {
+    const hook = mountHook(Typeahead, `
+      <div>
+        <input data-typeahead-input type="text" />
+        <div data-typeahead-results data-typeahead-keep-focus><button data-typeahead-option>Quercus</button></div>
+      </div>
+    `)
+    hook.mounted()
+
+    expect(mousedown(hook.el.querySelector('[data-typeahead-option]')).defaultPrevented).toBe(true)
+  })
+
+  test('a mousedown elsewhere is left alone', () => {
+    const hook = mountHook(Typeahead, typeaheadHTML({ results: ['Quercus'] }))
+    hook.mounted()
+
+    expect(mousedown(hook.el.querySelector('[data-typeahead-option]')).defaultPrevented).toBe(false)
+  })
+})
