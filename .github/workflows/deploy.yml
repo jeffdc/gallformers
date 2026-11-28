@@ -50,14 +50,15 @@ jobs:
         shell: bash
         run: nix build --no-link .#devShells.x86_64-linux.default
 
+      # CI's Assets cache, the one that holds _build/dev, which this job compiles.
       - name: Restore dependencies cache
         uses: actions/cache@v6
         with:
           path: |
             deps
             _build
-          key: ${{ runner.os }}-mix-${{ hashFiles('flake.lock') }}-${{ hashFiles('mix.lock') }}
-          restore-keys: ${{ runner.os }}-mix-${{ hashFiles('flake.lock') }}-
+          key: ${{ runner.os }}-assets-${{ hashFiles('flake.lock') }}-${{ hashFiles('mix.lock') }}
+          restore-keys: ${{ runner.os }}-assets-${{ hashFiles('flake.lock') }}-
 
       - name: Install dependencies
         run: mix deps.get

@@ -16,6 +16,10 @@ on:
     - cron: '0 0 * * 1'
   workflow_dispatch:
 
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
 # The GITHUB_TOKEN only reads the repository; nothing here writes to GitHub.
 permissions:
   contents: read
@@ -60,14 +64,16 @@ jobs:
         shell: bash
         run: nix build --no-link .#devShells.x86_64-linux.default
 
+      # Its own key, for the same reason as CI's Assets job: a key shared with
+      # Phoenix (which builds only _build/test) left this compile cold.
       - name: Restore dependencies cache
         uses: actions/cache@v6
         with:
           path: |
             deps
             _build
-          key: ${{ runner.os }}-mix-${{ hashFiles('flake.lock') }}-${{ hashFiles('mix.lock') }}
-          restore-keys: ${{ runner.os }}-mix-${{ hashFiles('flake.lock') }}-
+          key: ${{ runner.os }}-audit-${{ hashFiles('flake.lock') }}-${{ hashFiles('mix.lock') }}
+          restore-keys: ${{ runner.os }}-audit-${{ hashFiles('flake.lock') }}-
 
       - name: Install dependencies
         run: mix deps.get

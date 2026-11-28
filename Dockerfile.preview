@@ -33,6 +33,15 @@ RUN mkdir config
 COPY config/config.exs config/${MIX_ENV}.exs config/
 RUN mix deps.compile
 
+# Tailwind has the same httpc/GitHub download problem as vix (see above), so
+# place the binary where the tailwind package looks for it (_build/tailwind-<target>);
+# it then skips its own download. Keep the version in sync with `config :tailwind`
+# in config/config.exs. It comes before the application code so a code change
+# doesn't download it again.
+ADD https://github.com/tailwindlabs/tailwindcss/releases/download/v4.1.12/tailwindcss-linux-x64-musl /app/_build/tailwind-linux-x64-musl
+RUN echo "a8a1926a2951a5da0684c568d612bc0a590600334d3a85d0e63ea90ac7ced2e5  /app/_build/tailwind-linux-x64-musl" | sha256sum -c - && \
+    chmod +x /app/_build/tailwind-linux-x64-musl
+
 # Copy application code
 COPY lib lib
 COPY priv priv
@@ -50,14 +59,6 @@ RUN mix compile
 
 # Install npm dependencies for assets (d3, topojson, etc.)
 RUN cd assets && npm install
-
-# Tailwind has the same httpc/GitHub download problem as vix (see above), so
-# place the binary where the tailwind package looks for it (_build/tailwind-<target>);
-# it then skips its own download. Keep the version in sync with `config :tailwind`
-# in config/config.exs.
-ADD https://github.com/tailwindlabs/tailwindcss/releases/download/v4.1.12/tailwindcss-linux-x64-musl /app/_build/tailwind-linux-x64-musl
-RUN echo "a8a1926a2951a5da0684c568d612bc0a590600334d3a85d0e63ea90ac7ced2e5  /app/_build/tailwind-linux-x64-musl" | sha256sum -c - && \
-    chmod +x /app/_build/tailwind-linux-x64-musl
 
 # Build assets (esbuild is installed via mix from npm; tailwind is placed above)
 RUN mix assets.deploy

@@ -142,14 +142,17 @@ jobs:
         shell: bash
         run: nix build --no-link .#devShells.x86_64-linux.default
 
+      # Its own key: this job builds _build/dev, Phoenix only _build/test. A cache
+      # key is saved once, by whichever job finishes first, so a shared key left
+      # the other job recompiling every dependency.
       - name: Restore dependencies cache
         uses: actions/cache@v6
         with:
           path: |
             deps
             _build
-          key: ${{ runner.os }}-mix-${{ hashFiles('flake.lock') }}-${{ hashFiles('mix.lock') }}
-          restore-keys: ${{ runner.os }}-mix-${{ hashFiles('flake.lock') }}-
+          key: ${{ runner.os }}-assets-${{ hashFiles('flake.lock') }}-${{ hashFiles('mix.lock') }}
+          restore-keys: ${{ runner.os }}-assets-${{ hashFiles('flake.lock') }}-
 
       - name: Install dependencies
         run: mix deps.get
