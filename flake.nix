@@ -34,7 +34,10 @@
           inherit (pkgs) lib stdenv;
 
           # Elixir/OTP must match the Dockerfile builder image (heartwood_guardrails' bin/check-toolchain).
-          beam = pkgs.beam.packages.erlang_28;
+          # beam_minimal: the same OTP without wx (the :observer and :debugger GUIs),
+          # as in the release image; its closure is a fifth of the full one's, which
+          # every CI job downloads.
+          beam = pkgs.beam_minimal.packages.erlang_28;
 
           tailwindAsset = tailwindAssets.${stdenv.hostPlatform.system};
           tailwind = pkgs.runCommand "tailwindcss-${tailwindVersion}" { } ''
