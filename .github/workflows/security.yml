@@ -72,8 +72,8 @@ jobs:
           path: |
             deps
             _build
-          key: ${{ runner.os }}-audit-${{ hashFiles('flake.lock') }}-${{ hashFiles('mix.lock') }}
-          restore-keys: ${{ runner.os }}-audit-${{ hashFiles('flake.lock') }}-
+          key: ${{ runner.os }}-audit-${{ hashFiles('flake.nix', 'flake.lock') }}-${{ hashFiles('mix.lock') }}
+          restore-keys: ${{ runner.os }}-audit-${{ hashFiles('flake.nix', 'flake.lock') }}-
 
       - name: Install dependencies
         run: mix deps.get
