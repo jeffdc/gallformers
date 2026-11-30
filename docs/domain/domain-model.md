@@ -184,11 +184,11 @@ Parasitism mode covers idiobiont/koinobiont, solitary/gregarious, and ecto/endo.
 
 ## Where the decisions came from
 
-The concepts came from discovery with Jeff and Adam, 2026-09-30 to 2026-10-04. Decisions since then, with their old-tracker IDs (read with git; see AGENTS.md, "Old IDs"):
+The concepts came from discovery with Jeff and Adam, 2026-09-30 to 2026-10-04. Decisions since then:
 
-- Gallformers owns its taxonomy, sourced like every other Fact (Adam and Jeff, 2026-10-03/04; matter 8567).
-- A Gall's range never extends beyond its Hosts' ranges (Jeff, 2026-10-26; matter 3272).
+- Gallformers owns its taxonomy, sourced like every other Fact (Adam and Jeff, 2026-10-03/04).
+- A Gall's range never extends beyond its Hosts' ranges (Jeff, 2026-10-26).
 - Gallformers as two Sources, legacy data and Gallformers (Jeff, 2026-11-14).
 - Curated and imported taxa; Traits never vary by Host (Jeff, 2026-11-15).
-- Plants, what is a Fact and what is editorial, and ranges (Jeff, 2026-11-16; d178 for what is a Fact).
+- Plants, what is a Fact and what is editorial, and ranges (Jeff, 2026-11-16).
 - Galls, not lookalikes; every Fact traced to its Source and never edited or deleted; curation is review (Jeff and Adam to curators, 2026-11-17; [the summary](../presentations/2026-11-reboot-summary.md)).

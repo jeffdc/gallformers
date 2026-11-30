@@ -2,7 +2,7 @@
 
 ## Status: Open — probable causes identified, not fully confirmed
 
-**Status (2026-11-27):** Closed. Landed: the rollup fixes (matter c52c, done 2026-03-25): catching up missed days (e6637263, 2026-03-02), batched inserts with no monolithic transaction (19fe9f05, 2026-03-25), and the run at 07:00 UTC, now an Oban cron job that also prunes `page_views` to 30 days (`config/config.exs`, `RollupWorker`, 44536335, 2026-04-21); the move to Postgres took the database and Litestream off the app machine (f25f2518, 2026-03-16), removing the page-cache and Litestream causes suspected here. Whether the manual prune was run is not confirmed. Not landed: rate limiting on page routes (the `RateLimiter` plug is still only on `/api`; matter 220d, not in docs/backlog.md); a BEAM memory breakdown in telemetry (docs/backlog.md, "Error tracking and alerting"); Litestream logging (moot, Litestream is gone); RSS-only memory reporting (not confirmed, not in docs/backlog.md). The cause was never confirmed.
+**Status (2026-11-27):** Closed. Landed: the rollup fixes (done 2026-03-25): catching up missed days (e6637263, 2026-03-02), batched inserts with no monolithic transaction (19fe9f05, 2026-03-25), and the run at 07:00 UTC, now an Oban cron job that also prunes `page_views` to 30 days (`config/config.exs`, `RollupWorker`, 44536335, 2026-04-21); the move to Postgres took the database and Litestream off the app machine (f25f2518, 2026-03-16), removing the page-cache and Litestream causes suspected here. Whether the manual prune was run is not confirmed. Not landed: rate limiting on page routes (the `RateLimiter` plug is still only on `/api`; not in docs/backlog.md); a BEAM memory breakdown in telemetry (docs/backlog.md, "Error tracking and alerting"); Litestream logging (moot, Litestream is gone); RSS-only memory reporting (not confirmed, not in docs/backlog.md). The cause was never confirmed.
 
 ## Summary
 
@@ -135,7 +135,7 @@ page cache. This data isn't currently collected.
 
 ### Immediate risk reduction
 
-1. **Deploy rollup fixes** (matter c52c) — move schedule to 07:00 UTC, split transactions.
+1. **Deploy rollup fixes** — move schedule to 07:00 UTC, split transactions.
    The nightly 00:05 UTC block is a separate confirmed problem.
 
 2. **Prune page_views manually** — The table is 102 MB / 567K rows with 35 days of data.
@@ -174,6 +174,3 @@ page cache. This data isn't currently collected.
 - [20260310 - Analytics Rollup Blocking](20260310-brief-outage-response-spike.md)
 - [20260309 - 90-Minute Unresponsive Outage](20260309-unresponsive-crash-cpu-investigation.md)
 - [20260220 - OOM driver_alloc Fragmentation](20260220-oom-driver-alloc-fragmentation.md)
-- Matter c52c — Analytics rollup fixes
-- Matter 220d — Rate limiting for all routes
-- Matter cd9d — Observability and metrics infrastructure

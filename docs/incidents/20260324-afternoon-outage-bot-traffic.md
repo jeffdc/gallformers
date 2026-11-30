@@ -2,7 +2,7 @@
 
 ## Status: Open — root cause undetermined, all infrastructure metrics clean
 
-**Status (2026-11-27):** Closed. Landed: persistent structured error logging, with all Logger output (errors, Postgrex events, crash reports) written as JSON to `/data/logs/app.log` on the volume and kept across restarts (LoggerJSON, 42ec0821, 2026-03-25; `config/runtime.exs`). Not landed: BEAM-level and Postgrex/DBConnection telemetry (`telemetry.ex` defines VM and Ecto metrics but no reporter consumes them; docs/backlog.md, "Error tracking and alerting"); rate limiting for bots (the `RateLimiter` plug is still only on `/api`; matter 220d, not in docs/backlog.md); blocking Barkrowler in robots.txt (not in `priv/static/robots.txt` or `robots_controller.ex` on `main` or `taxogall`; not in docs/backlog.md). The root cause was never determined.
+**Status (2026-11-27):** Closed. Landed: persistent structured error logging, with all Logger output (errors, Postgrex events, crash reports) written as JSON to `/data/logs/app.log` on the volume and kept across restarts (LoggerJSON, 42ec0821, 2026-03-25; `config/runtime.exs`). Not landed: BEAM-level and Postgrex/DBConnection telemetry (`telemetry.ex` defines VM and Ecto metrics but no reporter consumes them; docs/backlog.md, "Error tracking and alerting"); rate limiting for bots (the `RateLimiter` plug is still only on `/api`; not in docs/backlog.md); blocking Barkrowler in robots.txt (not in `priv/static/robots.txt` or `robots_controller.ex` on `main` or `taxogall`; not in docs/backlog.md). The root cause was never determined.
 
 ## Summary
 
@@ -229,7 +229,7 @@ we cannot see.
 
 | Action | Why |
 |--------|-----|
-| Rate limiting for bots (matter 220d) | Barkrowler at 10 req/min for 16 hours is unnecessary load. May not be the root cause but reduces stress on all resources |
+| Rate limiting for bots | Barkrowler at 10 req/min for 16 hours is unnecessary load. May not be the root cause but reduces stress on all resources |
 | Block Barkrowler in robots.txt | Provides zero value to the site (SEO analysis crawler), crawling every /place page systematically |
 
 ## Related
@@ -237,4 +237,3 @@ we cannot see.
 - [20260309 - 90-Minute Unresponsive Outage](20260309-unresponsive-crash-cpu-investigation.md) — Fly host maintenance (different pattern)
 - [20260310 - Response Time Spike](20260310-brief-outage-response-spike.md) — Analytics rollup SQLite contention (resolved)
 - [20260218 - OOM Crash Bot Traffic](20260218-oom-crash-bot-traffic-memory-accumulation.md) — Prior bot-driven incident
-- Mull matter 220d — Rate limiting for all routes (planned)

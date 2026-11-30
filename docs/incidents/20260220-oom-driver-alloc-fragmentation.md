@@ -2,7 +2,7 @@
 
 ## Status: Fixed — deploying cache_size reduction + RAM bump
 
-**Status (2026-11-27):** Closed. Landed: `cache_size: -2000` and the 1GB VM (7a2032c3, 2026-02-20; `fly.toml` still `memory = "1024mb"`); the move to Postgres then removed SQLite, exqlite and the page cache from the app (f25f2518, 2026-03-16; no `ecto_sqlite3` or `cache_size` on `main`), which makes the BEAM allocator tuning moot. Not landed: memory telemetry (`telemetry.ex` defines `vm.memory.total` but no reporter consumes it, only the superadmin LiveDashboard shows it live; docs/backlog.md, "Error tracking and alerting"); the smaller pool (`pool_size` still defaults to 10 in `runtime.exs`; not in docs/backlog.md); rate limiting on page routes (matter 220d, not in docs/backlog.md); read-only pages as controllers (matter 9ad7, partly done; docs/backlog.md, "Convert read-only LiveView pages to controllers where it pays").
+**Status (2026-11-27):** Closed. Landed: `cache_size: -2000` and the 1GB VM (7a2032c3, 2026-02-20; `fly.toml` still `memory = "1024mb"`); the move to Postgres then removed SQLite, exqlite and the page cache from the app (f25f2518, 2026-03-16; no `ecto_sqlite3` or `cache_size` on `main`), which makes the BEAM allocator tuning moot. Not landed: memory telemetry (`telemetry.ex` defines `vm.memory.total` but no reporter consumes it, only the superadmin LiveDashboard shows it live; docs/backlog.md, "Error tracking and alerting"); the smaller pool (`pool_size` still defaults to 10 in `runtime.exs`; not in docs/backlog.md); rate limiting on page routes (not in docs/backlog.md); read-only pages as controllers (partly done; docs/backlog.md, "Convert read-only LiveView pages to controllers where it pays").
 
 ## Summary
 
@@ -246,8 +246,8 @@ image processing, PDF generation, Litestream 24h snapshot (timing doesn't align)
   poller for continuous visibility. Still valuable for future diagnosis.
 - **Reduce connection pool size** — Currently 10, could be 5 for this traffic level. Less
   urgent now that per-connection cache is small. Hold for observation.
-- Rate limiting on all routes (matter 220d) — not the trigger for this OOM
-- Convert read-only pages to controllers (matter 9ad7) — not the trigger for this OOM
+- Rate limiting on all routes — not the trigger for this OOM
+- Convert read-only pages to controllers — not the trigger for this OOM
 
 ## What We Still Don't Know
 
@@ -289,7 +289,3 @@ masked by the faster gradual OOM.
   Previous OOM, different root cause (LiveView accumulation)
 - [20260215-request-log-anomalies-oom.md](20260215-request-log-anomalies-oom.md) —
   First OOM (Litestream snapshot interval)
-- Matter 8ae6 — LiveView memory tuning (deployed, working)
-- Matter ee67 — AuditCache rework (deployed, working)
-- Matter 9ad7 — Audit LiveView usage (deferred)
-- Matter 220d — Rate limiting expansion (deferred)

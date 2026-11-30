@@ -12,7 +12,7 @@ Each mockup opens with a "Mockup" notice saying what is real and what isn't.
 - A mockup may sketch a component that doesn't exist yet, as plain markup in the mockup file with a `<!-- PROPOSED: name -->` comment. It must not be imported anywhere else. Building it for real starts with a catalog entry in [components.md](components.md).
 - Mockups live outside `lib/`, so the conformance check doesn't scan them; still use tokens only, since the built page will copy the markup. Delete a mockup once its page is built.
 
-Three are in place, for one question (matter `d3b0`): does every Fact edit begin and end in the Facts panel? They share `fact_edit_mock.ex` and are read-only:
+Three are in place, for one question: does every Fact edit begin and end in the Facts panel? They share `fact_edit_mock.ex` and are read-only:
 
 - `/dev/mockups/gall-facts/:id?edit`: the Gall page (`GallFactsLive`).
 - `/dev/mockups/genus-facts/:name?edit`: the genus page, with an Edit mode (`GenusFactsLive`).

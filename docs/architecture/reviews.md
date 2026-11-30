@@ -19,7 +19,7 @@ Each is counted in its rule's baseline in rules.md.
 5. **D3, non-durable work**: image variants, the iNat photo import and key PDFs run in an unsupervised `Task.start`; a restart loses them, and variant generation sleeps 5s waiting for the CDN (`images.ex:212`). **Fix: backlog.**
 6. **X1, three unguarded `String.to_atom`** (`admin/powo_diff_review.ex:450,451`, `catalog_migration/old.ex:14`). **Fix: backlog**, after checking whether their input can come from a client.
 7. **X2 and X3**: `review_components.ex:821` interpolates text into `raw/1`; six inline `on*=` handlers that the nonce CSP will block once it is enforced (CODING_STANDARDS.md:330 recommends the pattern `range_editor.ex:588` uses). **Fix: backlog.**
-8. **T3 and T6**: `TestsOwnTheirData` is turned off in 35 test files; 62 routes use literal seed IDs; `FlashOnlyAssertions` was never registered (matter b016). **Fix: backlog** (Jeff, 2026-11-26): turn `TestsOwnTheirData` back on file by file, look seed rows up instead of hard-coding their IDs, and register `FlashOnlyAssertions` once its candidates pass.
+8. **T3 and T6**: `TestsOwnTheirData` is turned off in 35 test files; 62 routes use literal seed IDs; `FlashOnlyAssertions` was never registered. **Fix: backlog** (Jeff, 2026-11-26): turn `TestsOwnTheirData` back on file by file, look seed rows up instead of hard-coding their IDs, and register `FlashOnlyAssertions` once its candidates pass.
 
 ### Gaps in the checks
 

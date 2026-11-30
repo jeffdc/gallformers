@@ -1,7 +1,7 @@
 **CRITICAL**:
 - Investigation Before Action
 - Search Before You Write
-- The most common agent failure is writing new code for something that already exists. Do not do this.
+- The most common agent failure is writing new code for something that already exists.
 - Do not commit until `mix precommit` passes clean (it doesn't run Dialyzer; `make done-checks` does). No exceptions for failures that look pre-existing or unrelated to your change: fix them. A test that fails only sometimes has a cause (timing, data, async race); find it rather than re-running until green.
 - Features and bug fixes: write the failing test first and watch it fail for the expected reason, then implement.
 - Always compile with `--warnings-as-errors`, never plain `mix compile` (or run `mix precommit`). CI enforces it.
@@ -13,7 +13,6 @@ This file (AGENTS.md is the same file) holds rules only, for any agent. Plans, t
 - Before adding a function, component or module, search for one that does the job, and call or extend it. Call the functions your task names; if one doesn't fit, stop and say why. Shared capabilities have one owner (`SingleEntryPoint` in `.credo.exs`).
 - Replacing means deleting: add the old module to `test/support/retirements.exs` first, delete it in the same change. Never raise a baseline to pass a check.
 - Your hand-back (the report you give Jeff when you finish) lists each new public function, component and module and why nothing existing fit, what you deleted, and what is unverified.
-- One piece of work per session: a step of a plan, or a backlog entry. If your context has been summarized or compacted more than once, finish the current task, tell Jeff where the work stands, and stop.
 
 ## Before you commit
 
@@ -46,29 +45,15 @@ Use `Oban` for durable, retryable or scheduled work (dashboard `/admin/jobs`); p
 ## Work tracking
 
 - **Plans are markdown docs, written with Jeff and planned just in time.** A plan is a folder in `docs/` with a README (goals, settled decisions, its phases with what each needs and where it stands) linking one doc per phase. A phase doc gets its detail when that phase is next, not before.
-- **Don't change a plan's scope or decisions unless Jeff asks.** Propose changes to him. Record his decisions in the plan doc they shape, with his name and the date.
 - **Status lives in the plan docs.** Update a phase's status in the same commit as the work that changes it.
 - **Backlog:** a bug or idea that belongs to no plan goes in [docs/backlog.md](docs/backlog.md), one entry each; one that belongs to a plan goes in its phase doc. Add them as you find them, and don't act on them unless Jeff says to. Feedback Jeff hands over for later is recorded the same way, in his words, and never dropped. Planning a phase starts by reading the backlog for entries it should take in.
-- **Questions for Jeff:** ask him directly, and keep working on whatever isn't blocked.
-- **Each piece of planned work says what it deletes ("Deletes:") and the functions it calls ("Calls:", never "as in X").**
 - **Hard checks:** `make done-checks` rebuilds the checkout's test database, then runs heartwood_guardrails' `check-toolchain`, `mix precommit`, `mix dialyzer` and `mix heartwood.status` (for information). Don't call work finished until it passes.
 - **Heartwood** (`~/dev/heartwood`, the code shared with Oak Compendium): its code is fixed in heartwood, never in `deps/`. `HEARTWOOD_PATH=~/dev/heartwood` uses a local checkout; never commit `mix.lock` with it set.
 - **Hand-over:** what changed and how it fits, a tour for UI work (what to click and what Jeff should see), and what Jeff must decide. Keep it short.
 - **Branches:** short descriptive names. `docs/plans/` is gitignored scratch.
 
-## Old IDs (mull history)
+## Old IDs in code
 
-Work used to be tracked in mull, which is retired. Don't run the `mull` CLI, don't create items, and don't add `Mull:` commit trailers or `<id>-` branch names. Cite a commit, PR or plan doc instead.
-
-Old IDs remain throughout code comments, docs, commits and branch names: four hex characters such as "item a44d", "question 96e8" or "matter 16bb". They record why something is the way it is, often in Jeff's words, and are worth reading before changing what they cite. Both stores are read-only history: never edit them.
-
-- **Item, idea, bug, loose end, question or decision `<id>`**: a mull record on the `mull` git branch. Read it with git, without checking the branch out:
-  - `git ls-tree -r --name-only mull | grep <id>` finds every file for it.
-  - `git show mull:items/<id>.md`: an item, idea or bug (title, plan, phase, stage, and the request).
-  - `git show mull:reports/<id>-1.md`: its done report (summary, design notes, tour).
-  - `git show mull:inbox/<id>.md`: a question, decision, loose end or review, and its answer.
-  - `git show mull:plans/<slug>.md`, `mull:phases/<id>.md` and `mull:docs/`: plans, phases and their docs.
-  - `git log --all --grep "Mull: <id>"`: the commits that did it.
-- **Matter `<id>`**: the tracker before mull, in `.mull/matters/<id>-*.md` or `.mull/archive/<id>-*.md`. Their statuses are stale.
+Code and test comments may cite four-hex IDs (such as "matter 1a2b" or a bare backticked four-hex tag) from retired trackers. They point to nothing you can read: ignore them, and don't add new ones. Where a plan or the backlog needs a reason, it says it in words.
 
 Incidents: `docs/incidents/`. Procedures: `runbooks/`. AWS (OpenTofu): `infra/`. Setup: [README.md](README.md).

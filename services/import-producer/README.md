@@ -2,7 +2,7 @@
 
 A reference producer for the Gallformers import contract (`priv/import/`): turns a Source (a PDF or a saved web page) into a package that passes `validate.py --review`. Phase 1 is local and free; phases 2, 3, 5 and 6 run headless Claude Code on a Claude subscription.
 
-It is a proof of concept used for the pipeline trial (mull matter `8546`): five Sources, about 1% wrong in 177 human-checked statements, $3–10 and 5–25 minutes per Source.
+It is a proof of concept used for the pipeline trial (October 2026): five Sources, about 1% wrong in 177 human-checked statements, $3–10 and 5–25 minutes per Source. On that result the pipeline feeds Gallformers, with cost and time over their targets and accepted for now (Jeff, 2026-10-24).
 
 ## Setup
 
