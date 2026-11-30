@@ -2,7 +2,7 @@
 
 How any tool, person or AI agent delivers what a Source (a paper, book, field guide or web page) says about galls into Gallformers. A producer turns one Source into a **package** of JSON files; Gallformers validates and imports it. This directory is the contract: the rules, the schemas, the vocabularies, examples, and the validator.
 
-Status: format v4, draft (v4, 2026-11-02, matter `d213`: a Trait carries the Source's term and a suggested category, and the reviewer places each term blind; Gallformers still reads v3 packages). It has been tested on five Sources (old scans, a modern paper, a field guide, a web page) with a human-checked error rate of about 1% (`docs/import/producer-guide-background.md` has the decisions; `.mull/archive/8546-pipeline-trial-on-existing-sources-go-no-go.md` has the trial). Gallformers' importer is `Gallformers.Import` (`lib/gallformers/import.ex`).
+Status: format v4, draft (v4, Jeff with Adam's input, 2026-11-02: a Trait carries the Source's term and a suggested category, and the reviewer places each term blind; Gallformers still reads v3 packages). It has been tested on five Sources (old scans, a modern paper, a field guide, a web page) with a human-checked error rate of about 1% (`docs/import/producer-guide-background.md` has the decisions; `services/import-producer/README.md` has the trial). Gallformers' importer is `Gallformers.Import` (`lib/gallformers/import.ex`).
 
 ## A package
 
@@ -67,4 +67,3 @@ uv run --with pytest --with "jsonschema>=4.18" --with "referencing>=0.30" --with
 - **Rules:** `PRODUCER_GUIDE.md` (this directory).
 - **Why the rules are what they are, and what Gallformers does on import:** `docs/import/producer-guide-background.md`.
 - **Open questions** (coordinates on recorded occurrences) are listed at the end of that document.
-- History: the old tracker's matters `294c` (this contract, `.mull/matters/294c-import-schema-and-validator-pipeline-contract.md`), `e381` (the Gallformers side, `.mull/matters/e381-import-interface-pipeline-to-gallformers.md`) and `8546` (the trial, `.mull/archive/8546-pipeline-trial-on-existing-sources-go-no-go.md`).

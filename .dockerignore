@@ -53,7 +53,6 @@
 /infra/
 /runbooks/
 /services/
-/.mull/
 
 # Local tooling state (Fly uploads the working directory, not just tracked files)
 /.worktrees/
