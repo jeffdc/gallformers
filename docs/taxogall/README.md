@@ -158,7 +158,7 @@ Each is settled before the work that depends on it; the decision table under [Ch
 
 ## After release, and out of scope
 
-After release: drop the old `species`-centric tables, `image.species_id` and `host_range`, and track the Source records in the audit layer; delete the old-model domain docs (`general.md`, `admin-domain-reference.md`; Jeff, 2026-11-27: the domain doc replaces them) and update the runbooks that assume the old tables; review records left with no Facts for removal, old genus-level Hosts included; a manual-entry UI for copyright books; search and the API over Source terms; the PDF page view.
+After release: drop the old `species`-centric tables and the `species_id` columns on `image` and `host_range`, and track the Source records in the audit layer; delete the old-model domain docs (`general.md`, `admin-domain-reference.md`; Jeff, 2026-11-27: the domain doc replaces them) and update the runbooks that assume the old tables; review records left with no Facts for removal, old genus-level Hosts included; a manual-entry UI for copyright books; search and the API over Source terms; the PDF page view.
 
 Outside this plan: plant taxonomy as a field of work, Relationships not tied to a Gall, owning Observations, a phylogeny view. Follow-on ideas (phenology, data completeness, notifications, Darwin Core/GBIF/Wikidata, DNA barcodes, deeper iNat integration, GallOnt traits, a host-family filter, a mobile-first ID tool) go in the [backlog](../backlog.md) when they're live.
 
