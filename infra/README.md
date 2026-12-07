@@ -70,6 +70,8 @@ All AWS resources are in **`us-east-1`** (N. Virginia), the region CloudFront re
 - Route53 hosted zones for `gallformers.org` and `gallformers.com`.
 - Apex A and AAAA aliases, and `www` CNAMEs, for both domains, pointing at the site's distribution.
 - The ACM certificate's validation records.
+- Email for `gallformers.org`, hosted on A2 Hosting's cPanel (server `mi3-ss2.a2hosting.com`, 68.66.200.197): `mail.gallformers.org` (A) and the MX pointing at it, since the apex is CloudFront; SPF in the apex TXT record (the only apex TXT record set Route53 allows, so other apex TXT values join it); the DKIM key from cPanel's Email Deliverability page (`default._domainkey`); and DMARC at `p=none`, reporting to `dmarc@gallformers.org`. cPanel's Email Routing for the domain must be "Local Mail Exchanger". Mail clients connect to `mi3-ss2.a2hosting.com`, whose certificate is valid.
+- `gallformers.com` sends and receives no mail: a null MX, `v=spf1 -all` and DMARC `p=reject`.
 - The zones' nameservers are the `nameservers_org` and `nameservers_com` outputs.
 
 ### Downdetector (`lambda.tf`, `lambda/downdetector.mjs`)
@@ -89,7 +91,7 @@ State is in the S3 bucket `gallformers-terraform-state` (key `infra/terraform.tf
 
 ### Outside OpenTofu
 
-The Fly apps, volumes, Postgres and secrets; GitHub Actions secrets; IAM access keys; the personal `jeff` IAM user; Auth0; the domain registrar (Porkbun); the state bucket.
+The Fly apps, volumes, Postgres and secrets; GitHub Actions secrets; IAM access keys; the personal `jeff` IAM user; Auth0; the domain registrar (Porkbun); the A2 Hosting cPanel account with its mailboxes; the state bucket.
 
 ## Deployment
 
