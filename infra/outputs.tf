@@ -14,11 +14,11 @@ output "v2_acm_validation_records" {
 }
 
 output "nameservers_org" {
-  description = "Route53 nameservers for gallformers.org — set these at Namecheap"
+  description = "Route53 nameservers for gallformers.org — set these at Porkbun"
   value       = aws_route53_zone.org.name_servers
 }
 
 output "nameservers_com" {
-  description = "Route53 nameservers for gallformers.com — set these at Namecheap"
+  description = "Route53 nameservers for gallformers.com — set these at Porkbun"
   value       = aws_route53_zone.com.name_servers
 }

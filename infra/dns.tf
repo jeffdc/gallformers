@@ -1,6 +1,6 @@
 # Route53 DNS for gallformers.org and gallformers.com.
 #
-# After applying, update nameservers at Namecheap to the values in the
+# After applying, update nameservers at Porkbun to the values in the
 # "nameservers_org" and "nameservers_com" outputs, then wait for propagation.
 
 # -----------------------------------------------------------------------------
