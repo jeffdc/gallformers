@@ -24,6 +24,7 @@ Guide for managing AWS infrastructure using OpenTofu (an open-source Terraform f
 3. **Never commit `.tfstate` files** - State lives in S3 (`.gitignore` prevents this)
 4. **Test in AWS Console first for complex changes** - Easier to iterate, then codify
 5. **Check for state locks** - If an apply is interrupted, release its lock with `tofu force-unlock <LOCK_ID>` (see Troubleshooting)
+6. **Keep providers pinned by the committed lock file** - `infra/.terraform.lock.hcl` fixes each provider's version and checksums, so `tofu init` on any machine installs exactly what was reviewed. Upgrade a provider on purpose with `tofu init -upgrade`, read its changelog and `tofu plan`, and commit the changed lock file with the change. Commit it whenever `tofu init` changes it.
 
 ---
 
@@ -216,7 +217,7 @@ infra/
 ├── .gitignore
 ├── README.md            # Architecture overview and resource docs
 ├── .terraform/          # Provider plugins (NOT committed)
-├── .terraform.lock.hcl  # Provider version lock file (NOT committed; gitignored at the repo root)
+├── .terraform.lock.hcl  # Provider version and checksum lock file (committed)
 └── (*.tfstate files)    # Local state files (NOT committed, state lives in S3)
 ```
 
@@ -404,7 +405,7 @@ If you applied changes that broke something:
 ## Additional Resources
 
 - [OpenTofu Documentation](https://opentofu.org/docs/)
-- [AWS Provider Docs](https://registry.terraform.io/providers/hashicorp/aws/latest/docs)
+- [AWS Provider Docs](https://search.opentofu.org/provider/hashicorp/aws/latest)
 - [infra/README.md](../infra/README.md) - Architecture overview and resource details
 - [postgres-maintenance.md](./postgres-maintenance.md#backups) - Database backups
 
@@ -415,6 +416,7 @@ If you applied changes that broke something:
 | Task | Command |
 |------|---------|
 | Initialize OpenTofu | `tofu init` |
+| Upgrade providers (then commit the lock file) | `tofu init -upgrade` |
 | Plan changes | `tofu plan` |
 | Apply changes | `tofu apply` |
 | List managed resources | `tofu state list` |
