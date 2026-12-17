@@ -3,25 +3,33 @@ defmodule GallformersWeb.Plugs.RateLimiter do
   Rate limiting plug for API routes.
 
   Limits requests to 100 per minute per IP address (`:limit` in the
-  plug's config; the tests, all from one address, raise it).
-  Returns 429 Too Many Requests with Retry-After header when exceeded.
+  plug's config, which the test suite, all from one address, raises; a
+  `:limit` option overrides both). Returns 429 Too Many Requests with
+  Retry-After header when exceeded.
+
+  The counts live in `Buckets`, an ETS table started by the application.
   """
 
   import Plug.Conn
 
+  defmodule Buckets do
+    @moduledoc "Hammer's ETS store of the per-IP request counts."
+    use Hammer, backend: :ets
+  end
+
   @rate_limit Application.compile_env(:gallformers, [__MODULE__, :limit], 100)
   @scale_ms :timer.minutes(1)
 
-  def init(opts), do: opts
+  def init(opts), do: Keyword.get(opts, :limit, @rate_limit)
 
-  def call(conn, _opts) do
+  def call(conn, limit) do
     client_ip = get_client_ip(conn)
 
-    case check_rate(client_ip) do
+    case Buckets.hit("api:#{client_ip}", @scale_ms, limit) do
       {:allow, _count} ->
         conn
 
-      {:deny, _limit} ->
+      {:deny, _retry_after_ms} ->
         conn
         |> put_resp_header("retry-after", "60")
         |> put_resp_content_type("application/json")
@@ -46,15 +54,6 @@ defmodule GallformersWeb.Plugs.RateLimiter do
         |> String.split(",")
         |> List.first()
         |> String.trim()
-    end
-  end
-
-  defp check_rate(client_ip) do
-    bucket = "api:#{client_ip}"
-
-    case Hammer.check_rate(bucket, @scale_ms, @rate_limit) do
-      {:allow, count} -> {:allow, count}
-      {:deny, limit} -> {:deny, limit}
     end
   end
 end

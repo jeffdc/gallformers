@@ -76,32 +76,31 @@ defmodule Gallformers.Import.FactEdits do
 
         with :ok <- editable(package, batch),
              {:ok, statement} <- statement(batch, ref),
-             :ok <- check(kind, value, statement, batch) do
-          stored = Repo.get_by(StatementEdit, batch_id: batch.id, statement_ref: ref, kind: kind)
-
-          (stored || %StatementEdit{})
-          |> StatementEdit.changeset(actor, %{
-            package_id: package.id,
-            batch_id: batch.id,
-            statement_ref: ref,
-            kind: kind,
-            value: value,
-            note: note
-          })
-          |> Repo.insert_or_update()
-          |> then(fn
-            {:ok, stored} ->
-              log(:fact_edit, package, batch, stored)
-              stored
-
-            {:error, changeset} ->
-              Repo.rollback(changeset)
-          end)
+             :ok <- check(kind, value, statement, batch),
+             {:ok, stored} <- save(actor, package, batch, ref, {kind, value, note}) do
+          log(:fact_edit, package, batch, stored)
+          stored
         else
           {:error, reason} -> Repo.rollback(reason)
         end
       end)
     end
+  end
+
+  # Stores the edit, replacing the one the batch holds for that statement
+  # and kind.
+  defp save(actor, package, batch, ref, {kind, value, note}) do
+    (Repo.get_by(StatementEdit, batch_id: batch.id, statement_ref: ref, kind: kind) ||
+       %StatementEdit{})
+    |> StatementEdit.changeset(actor, %{
+      package_id: package.id,
+      batch_id: batch.id,
+      statement_ref: ref,
+      kind: kind,
+      value: value,
+      note: note
+    })
+    |> Repo.insert_or_update()
   end
 
   @doc """
@@ -287,29 +286,36 @@ defmodule Gallformers.Import.FactEdits do
           :ok
 
         :fact_edit ->
-          with {:ok, value} <- StableRef.decode_decision(payload["value"] || %{}) do
-            input = input(key, value, payload)
-
-            if held?(batch, key["statement_ref"], input) do
-              :ok
-            else
-              with {:ok, _edit} <- edit(actor, package, batch, key["statement_ref"], input),
-                   do: :ok
-            end
-          end
+          replay_edit(actor, package, batch, key, payload)
 
         :fact_edit_removed ->
-          kind = String.to_existing_atom(key["kind"])
-
-          case Repo.get_by(StatementEdit,
-                 batch_id: batch.id,
-                 statement_ref: key["statement_ref"],
-                 kind: kind
-               ) do
-            nil -> :ok
-            stored -> with {:ok, _} <- remove(actor, stored), do: :ok
-          end
+          replay_removal(actor, batch, key)
       end
+    end
+  end
+
+  defp replay_edit(actor, package, batch, key, payload) do
+    with {:ok, value} <- StableRef.decode_decision(payload["value"] || %{}) do
+      input = input(key, value, payload)
+
+      if held?(batch, key["statement_ref"], input) do
+        :ok
+      else
+        with {:ok, _edit} <- edit(actor, package, batch, key["statement_ref"], input), do: :ok
+      end
+    end
+  end
+
+  defp replay_removal(actor, batch, key) do
+    kind = String.to_existing_atom(key["kind"])
+
+    case Repo.get_by(StatementEdit,
+           batch_id: batch.id,
+           statement_ref: key["statement_ref"],
+           kind: kind
+         ) do
+      nil -> :ok
+      stored -> with {:ok, _} <- remove(actor, stored), do: :ok
     end
   end
 

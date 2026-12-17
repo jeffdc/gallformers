@@ -26,6 +26,9 @@ defmodule Gallformers.Application do
       Gallformers.HealthWatchdog,
       # Site-wide settings with persistent_term cache
       Gallformers.SiteSettings,
+      # API rate limit buckets (ETS): kept an hour, swept every 10 minutes
+      {GallformersWeb.Plugs.RateLimiter.Buckets,
+       clean_period: :timer.minutes(10), key_older_than: :timer.hours(1)},
       # Start to serve requests, typically the last entry
       GallformersWeb.Endpoint
     ]
