@@ -89,10 +89,6 @@ config :phoenix, :json_library, Jason
 # Disable Tesla deprecation warning (transitive dependency)
 config :tesla, disable_deprecated_builder_warning: true
 
-# Configure Hammer rate limiting
-config :hammer,
-  backend: {Hammer.Backend.ETS, [expiry_ms: 60_000 * 60, cleanup_interval_ms: 60_000 * 10]}
-
 # Configure ex_aws for S3 image uploads
 # Credentials are set in runtime.exs from environment variables
 config :ex_aws,

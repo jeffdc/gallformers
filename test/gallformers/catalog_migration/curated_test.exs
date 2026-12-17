@@ -1014,7 +1014,8 @@ defmodule Gallformers.CatalogMigration.CuratedTest do
                "999990 into #{ctx.old.rubra}: 999990 is not a species row; the merge is not used"
              ]
 
-      assert Taxa.get_taxon(ctx.old.rubra)
+      assert %{id: id} = Taxa.get_taxon(ctx.old.rubra)
+      assert id == ctx.old.rubra
     end
   end
 
