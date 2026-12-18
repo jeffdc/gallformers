@@ -10,7 +10,7 @@
 
 - **STOP MEANS STOP** — if the user says "STOP", immediately cease all tool execution. No exceptions.
 - **NEVER destroy machines** — causes volume attachment issues and crash loops. Use stop/update/restart.
-- **NEVER use `fly machine run`** — bypasses fly.toml config. Always use `fly deploy`.
+- **NEVER use `fly machine run`** — bypasses fly.toml config. Deploy only through CI, whose `fly deploy` applies it.
 - **Always check machine state first** — `fly machine list` before SSH/SFTP operations.
 - **Always get user approval** before machine stop/start/update operations.
 - **Execute ONE step at a time** — verify success before proceeding to the next step.
@@ -25,8 +25,9 @@
 
 ## Deploy Commands
 
+Production deploys only from `main`, through CI (`.github/workflows/deploy.yml`, after CI passes). Never run `fly deploy` by hand: from another branch it ships that branch to production.
+
 ```bash
-fly deploy              # Deploy to production
 fly status              # Check deployment status
 fly logs                # View application logs (STREAMS - see note below)
 fly ssh console         # SSH into running machine
@@ -109,7 +110,7 @@ Destroying machines causes volume attachment issues. When `fly deploy` runs with
 
 ### Why `fly machine run` must never be used
 
-Manual machine creation bypasses fly.toml configuration. Results in a machine without fly.toml's 1GB of memory, missing health checks, wrong process group. **Always use `fly deploy`** which applies fly.toml config correctly.
+Manual machine creation bypasses fly.toml configuration. Results in a machine without fly.toml's 1GB of memory, missing health checks, wrong process group. **Deploy only through CI**, whose `fly deploy` applies fly.toml config correctly.
 
 ### The "sleep infinity" pattern for volume file operations
 
