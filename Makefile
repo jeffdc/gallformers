@@ -2,7 +2,7 @@
 #
 # Phoenix/LiveView development commands
 
-.PHONY: dev dev-cloudfront dev-lan test test-db test-prod-data test-prod-data-all download-db experiment-db ci preflight help deps assets setup clean check-db build run-local-release dump-schema preview preview-stop preview-destroy wcvp-restore wcvp-check check-full check-bg db-start db-stop db-status hooks done-checks
+.PHONY: dev dev-cloudfront dev-lan test test-db test-prod-data test-prod-data-all download-db experiment-db preflight help deps assets setup clean check-db build run-local-release dump-schema preview preview-stop preview-destroy wcvp-restore wcvp-check db-start db-stop db-status hooks done-checks
 
 # Download production database for local dev
 # Downloads full pg_dump from private S3 bucket and restores into local Postgres
@@ -357,42 +357,29 @@ e2e-changed: load-prod-data-test
 
 # =============================================================================
 
-# The hard checks to pass before handing work over.
+# The hard checks to pass before handing work over: everything CI and the
+# Security Audit require, except the API version check, which compares a pull
+# request with its base.
 # Rebuilds this checkout's test database first: a worktree has its own, and
 # `mix test` only creates and migrates it (no seeds, no catalog migration).
-done-checks: test-db
+# The prod compile catches warnings only prod sees (a ~p to a dev route, say);
+# the release build doesn't fail on them.
+done-checks: assets/node_modules test-db
 	$(HEARTWOOD)/bin/check-toolchain
 	mix precommit
-	mix dialyzer
-	mix heartwood.status
-
-# Run CI checks (same as GitHub Actions)
-ci: assets/node_modules test-db
-	@echo "==> Running precommit checks (format, compile, credo, migrations, tests)..."
-	mix precommit
-	@echo ""
-	@echo "==> Core CI checks passed! Running extended checks..."
-	@echo ""
-	@echo "==> Building assets (validates JS/CSS bundling)..."
 	mix assets.deploy
-	@echo "==> Running Dialyzer..."
+	MIX_ENV=prod mix compile --warnings-as-errors
 	mix dialyzer
-	@echo "==> All CI checks passed!"
-
-# Full check suite (compile + credo + test) — use after major changes
-check-full:
-	mix compile --warnings-as-errors && mix credo --strict && mix test
-
-# Background check — runs check-full and notifies on failure (macOS)
-check-bg:
-	@echo "Running full checks in background..."
-	@($(MAKE) check-full 2>&1 && osascript -e 'display notification "All checks passed" with title "Gallformers"' || osascript -e 'display notification "Check failed — see terminal" with title "Gallformers"') &
+	mix hex.audit
+	mix deps.audit
+	mix sobelow --exit high --private
+	mix heartwood.status
 
 # Run everything before pushing (local only, not for CI)
 # Requires: Playwright browsers (make e2e-setup) and AWS credentials (for prod data tests)
-preflight: ci
+preflight: done-checks
 	@echo ""
-	@echo "==> CI checks passed. Running prod data + E2E tests..."
+	@echo "==> Hard checks passed. Running prod data + E2E tests..."
 	$(MAKE) test-prod-data-all
 	@echo ""
 	@echo "==> All preflight checks passed! Safe to push."
@@ -432,8 +419,8 @@ help:
 	@echo "  make test              Run tests (fast, excludes E2E and prod_data)"
 	@echo "  make test-prod-data    Run context tests against prod data copy (no browser)"
 	@echo "  make test-prod-data-all  Run all prod data tests (context + E2E)"
-	@echo "  make ci                Run all CI checks (format, compile, credo, test, dialyzer)"
-	@echo "  make preflight         Run EVERYTHING before pushing (ci + prod data + E2E)"
+	@echo "  make done-checks       Run everything CI requires (precommit, assets, prod compile, dialyzer, audits)"
+	@echo "  make preflight         Run EVERYTHING before pushing (done-checks + prod data + E2E)"
 	@echo ""
 	@echo "E2E Testing (Playwright):"
 	@echo "  make e2e-setup         Install Playwright browsers"

@@ -60,8 +60,7 @@ make dev                # start the dev server (deps, assets, git hooks first)
 make test               # rebuild the test database, then run the JS and Elixir tests
 mix test                # run the Elixir tests without rebuilding
 mix precommit           # the checks a commit must pass
-make done-checks        # the checks finished work must pass
-make ci                 # most of CI: precommit, the asset build, Dialyzer
+make done-checks        # the checks finished work must pass: everything CI requires
 ```
 
 When each check is required: [AGENTS.md](AGENTS.md). Coding conventions and testing: [CODING_STANDARDS.md](CODING_STANDARDS.md).

@@ -148,9 +148,9 @@ jobs:
         shell: bash
         run: nix build --no-link .#devShells.x86_64-linux.default
 
-      # Its own key: this job builds _build/dev, Phoenix only _build/test. A cache
-      # key is saved once, by whichever job finishes first, so a shared key left
-      # the other job recompiling every dependency.
+      # Its own key: this job builds _build/dev and _build/prod, Phoenix only
+      # _build/test. A cache key is saved once, by whichever job finishes first,
+      # so a shared key left the other job recompiling every dependency.
       - name: Restore dependencies cache
         uses: actions/cache@v6
         with:
@@ -169,13 +169,19 @@ jobs:
       - name: Run JS tests
         run: npm test --prefix assets
 
+      # The other jobs compile in dev and test, where the /dev routes exist; a
+      # warning only a prod compile shows (a ~p to a dev route, say) would
+      # otherwise reach the release, whose build doesn't fail on warnings.
+      - name: Compile for production with warnings as errors
+        run: MIX_ENV=prod mix compile --warnings-as-errors
+
       - name: Build assets
         run: mix assets.deploy
 
-  # Dialyzer in the dev environment, as `make ci` runs it (dev compiles dev/,
-  # the custom Credo checks). Its own job and cache, so it runs alongside the
-  # others; the PLT (priv/plts) is rebuilt only when deps or the toolchain
-  # change. Dropped by accident in January (matter c800) and restored here.
+  # Dialyzer in the dev environment, as `make done-checks` runs it (dev compiles
+  # dev/, the custom Credo checks). Its own job and cache, so it runs alongside
+  # the others; the PLT (priv/plts) is rebuilt only when deps or the toolchain
+  # change.
   # Every cache keys on flake.nix as well as flake.lock: the PLT holds the Nix
   # store paths of OTP's files, so a cache from another toolchain fails
   # ("File not found: /nix/store/...").
