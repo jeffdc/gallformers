@@ -1,16 +1,12 @@
 # Gallformers Domain Model
 
-> This document is Gallformers' shared language: the words the domain uses (galls, the organisms connected to them, and the work of studying and cataloging them), what they mean, and the rules that follow from them. It is for the people who work on Gallformers, curators and developers alike, as much as for agents. **It says nothing about software:** how the system is built is in [the architecture docs](../architecture/README.md). The two are living documents, kept aligned with each other and with what's built; plans point to them rather than repeating them. Production (`main`) still runs the old model, described in [general.md](general.md) and [admin-domain-reference.md](admin-domain-reference.md), until the cutover.
-
-## How this document is built
-
-A term lands here only once a domain expert has confirmed it, and a rule once it's decided; [where each decision came from](#where-the-decisions-came-from) is at the end. Where a word's meaning is still being worked out, it is listed under *Being discovered*, not defined.
+The words Gallformers uses for galls, the organisms connected to them and the work of studying and cataloging them, the way gall researchers and curators use them: what each means, how they relate, and the rules that follow. It says nothing about software; how the system is built is in [the architecture docs](../architecture/README.md).
 
 ## What Gallformers is
 
 A website and database to aid the **Identification** and **Cataloging** of gall-inducing organisms. Gallformers aims to **Source** every **Fact** it states about Galls. It documents galls, not lookalikes.
 
-## Confirmed concepts
+## Concepts
 
 ### Galls
 
@@ -30,53 +26,50 @@ A website and database to aid the **Identification** and **Cataloging** of gall-
   - A **museum specimen** is an Observation.
   - A **Rearing** can generate many Observations: each gall, and each emerged organism that isn't the Inducer, is a discrete entity.
   - A **collection event** (one trip, one site, one day) is a set of *potential* Observations.
-  - Gallformers thinks about Observations the way iNaturalist does, and prefers researchers' data to reach iNaturalist first so it can integrate from there. Linking Observations to each other (this *Torymus* emerged from that gall) is iNaturalist's business, not Gallformers'.
-- **Trait** — a characteristic used to identify a Gall. Most are visible (color, shape, size, plant part); **Place** and **Time** are Traits too, just not visible ones. A **DNA Barcode**, from sequencing a Gall or its contents, is another Trait — it belongs to an observed gall, never to a species.
-- **Rearing** — keeping a collected Gall until its occupants emerge. A Rearing can yield adult Inducers, Inquilines, and/or Parasitoids.
+  - Gallformers thinks about Observations the way iNaturalist does. Linking Observations to each other (this *Torymus* emerged from that gall) is iNaturalist's business, not Gallformers'.
+- **Trait** — a characteristic used to identify a Gall. Most are visible (color, shape, size, plant part); **Place** and **Time** are Traits too, just not visible ones. A **DNA Barcode**, from sequencing a Gall or its contents, is another Trait; it belongs to an observed gall, never to a species.
+- **Rearing** — keeping a collected Gall until its occupants emerge. A Rearing can yield adult Inducers, Inquilines and Parasitoids.
 - **Research Grade** — iNaturalist's mark that an Observation's identification is trustworthy.
 
 ### Identification
 
-- **Identification** — recognizing what an Observation is, using its Traits. It yields both **the Gall** (this is *that* known gall) and the **best-known Taxon for its Inducer**. The goal is the lowest possible Taxon, but that's often not possible; identifying to Genus, Section, or Family is still worthwhile, and an Identification can be as broad as "Life."
+- **Identification** — recognizing what an Observation is, using its Traits. It yields both **the Gall** (this is *that* known gall) and the **best-known Taxon for its Inducer**. The goal is the lowest possible Taxon, but that's often not possible; identifying to Genus, Section or Family is still worthwhile, and an Identification can be as broad as "Life."
 
 ### Taxonomy
 
 - **Taxonomy** and **Taxon** — the standard scientific meanings.
 - **Gallformers' Taxonomy** follows the literature. Names, placements and synonymy come from Sources; a curator accepts or declines each newer Source's taxonomic statement. Gallformers takes a taxonomic position of its own only as a rare exception (an undescribed Gall's Inducer, or a position no Source supports), and then the Source is Gallformers.
-- **Curated and imported taxa** — the taxa of the whole Gall Community, and the rare plant that forms a gall itself, are **curated**: Gallformers keeps their taxonomy from the literature. Plants are **imported**.
-- **Plants** — Gallformers is not an authority on plants. A plant's names, synonymy, placement, common names and range are Facts from POWO/WCVP or iNaturalist, which also backs the higher taxa of non-plants. A curator who corrects one makes a Gallformers statement.
-- **Taxonomic act** — a rename, move, merge (lump) or split. Each is sourced, and the earlier taxonomy stays in the history. A Gall is not renamed by a taxonomic act on its own: the new Gall name is proposed for a curator to review. When a split is accepted, a curator says, for each Gall, which daughter induces it; when a lump is accepted, its Galls move to the taxon they were lumped into.
+- **Curated taxa** — the taxa of the whole Gall Community, and the rare plant that forms a gall itself. Gallformers keeps their taxonomy from the literature.
+- **Plants** — Gallformers is not an authority on plants. A plant's names, synonymy, placement, common names and range are Facts from the botanical authorities, POWO/WCVP, or from iNaturalist, which also backs the higher taxa of non-plants. A curator who corrects one makes a Gallformers statement.
+- **Taxonomic act** — a rename, move, merge (lump) or split. Each is sourced, and the earlier taxonomy stays on record. A Gall is not renamed by a taxonomic act on its own: the new Gall name is proposed for a curator to review. When a split is accepted, a curator says, for each Gall, which daughter induces it; when a lump is accepted, its Galls move to the taxon they were lumped into.
 
 ### Knowledge, Sources, and Facts
 
-- **Source** — documented scientific discovery: a paper, book, website, or database (iNaturalist, as a database, is a Source), research data from pending (unpublished) research — such as a lab's records of galls it is still describing — or other documented work. Sources never cite each other formally in Gallformers' data.
+- **Source** — documented scientific discovery: a paper, book, website or database (iNaturalist, as a database, is a Source), research data from pending (unpublished) research, such as a lab's records of galls it is still describing, or other documented work. Gallformers doesn't record Sources citing each other.
 - **Gallformers as a Source** — Gallformers is two Sources, both authored by "Gallformers Contributors":
-  - **Gallformers legacy data** holds what the old site recorded. It is undated, so any dated statement overrides it, and a Fact only it supports shows as unconfirmed.
+  - **Gallformers legacy data** holds what the old site recorded. It is undated, so any dated statement overrides it, and a Fact only it supports is unconfirmed.
   - **Gallformers** holds the curators' own statements, each dated when it was made: curator knowledge (Hosts seen in Observations, corrections, descriptions) and, rarely, a taxonomic position no other Source supports.
-- **Citation** — a Source is cited on a Gall's page (today, e.g., `/gall/587?source=58`); individual Facts may later get their own links.
 - **Fact** — a statement about a Gall or a taxon: a Gall's Traits, the Species that induces it, its Hosts, its Relationships, where it occurs, its abundance; a taxon's name, placement and synonymy; a plant's range. A Fact stands on its own; Sources **confirm** or **deny** it. Every Fact is attributed to at least one Source.
-- **Editorial content** — what Gallformers writes or keeps that isn't a Fact and needs no Source: a Gall's name parts, its ID notes (guidance for telling it apart, attached to no Source), its photos, and, on an undescribed Gall only, its Gallformers code; also keys, articles, the glossary and the people who use the site.
-- **Attribution** — what ties a Source to a Fact: whether the Source confirms or denies it, the quote that says so and where in the Source it is, the name as the Source wrote it for each taxon it names, any Observations it cites, and the statement in words.
-- **Newer work wins** — what Gallformers currently holds is decided by the most recently authored Source to confirm or deny a Fact, not by when Gallformers learned of it. A Fact a newer Source denies is **withdrawn**; where a Fact has one value (a placement, a current name), a newer value **supersedes** the older one. Both stay visible as history. When two Sources of the same date disagree, a curator decides. Gallformers states its own position on a Gall by making a newer statement as a Source. Taxonomy differs: a newer Source's taxonomic statement counts only once a curator accepts it, and a curator who doesn't follow it declines it with a reason instead of stating a Gallformers position.
-- **Standing** — where a Fact stands: **current**, **withdrawn**, **superseded**, **retracted** (every Source that supported it is retracted), or **unsupported** (nothing that counts supports it, such as a taxonomic statement no curator has accepted; hidden).
-- **Facts are never edited or deleted.** A newer statement overrides an older one, which stays in the record. The only deletion is of data added by mistake or in testing.
-- **Reading** — how Gallformers read a Source: the Facts it took the Source to state, in the Source's own words. A **misreading** (a Host the Source doesn't name, the wrong value) is fixed under that Source's authority, at its date: the Source didn't say it, or said something else. Fixing a reading takes no Gallformers position, and is not a **Correction**, which only a Source publishes.
-- **Correction** and **retraction** — a published correction (erratum, corrigendum) or a later revision is simply a newer Source. A **retracted** Source can no longer be relied on: everything it confirmed or denied stops counting, and it stays visible, marked as retracted.
-- **Relationship** — the formal, general connection between a Gall and another member of its Community, e.g. "the *Andricus weldi* gall has Parasitoid *Torymus* sp." A Relationship is a Fact. The word is not used for connections between individual Observations.
-- **Observations and Facts** — Observations are not Facts and are never Sources, but they can support Facts: a Source's statement can cite them. Typically the Source is Gallformers — e.g. "the *Andricus weldi* gall has Parasitoid *Torymus* sp., according to iNaturalist Observations 12345 and 67890."
-- **Curator** — a person who reviews what Gallformers read a Source to say, settles its conflicts and applies it. Nothing changes on the site until a curator applies it: people stay responsible for what goes in.
-- **Attribution vs. audit** — **attribution** is whose authority stands behind a Fact (for curator knowledge, Gallformers); **audit** is which person made a change. They are different questions.
+- **Editorial content** — what Gallformers writes or keeps that isn't a Fact and needs no Source: a Gall's name parts, its ID notes (guidance for telling it apart, attached to no Source), its photos and, on an undescribed Gall only, its Gallformers code; also keys, articles and the glossary.
+- **Attribution** — a Source confirming or denying a Fact, with what shows it: the quote and where it is in the Source, each taxon's name as the Source wrote it, and any Observations it cites. Attribution says whose authority stands behind a Fact (for curator knowledge, Gallformers), not which person entered it.
+- **Newer work wins** — what Gallformers currently holds is decided by the most recently authored Source to confirm or deny a Fact, not by when Gallformers learned of it. A Fact a newer Source denies is **withdrawn**; where a Fact has one value (a placement, a current name), a newer value **supersedes** the older one. Both stay on record. When two Sources of the same date disagree, a curator decides. Gallformers states its own position on a Gall by making a newer statement as a Source. Taxonomy differs: a newer Source's taxonomic statement counts only once a curator accepts it, and a curator who doesn't follow it declines it with a reason instead of stating a Gallformers position.
+- **Standing** — where a Fact stands: **current**, **withdrawn**, **superseded**, **retracted** (every Source that supported it is retracted), or **unsupported** (nothing that counts supports it, such as a taxonomic statement no curator has accepted).
+- **Facts are never edited or deleted.** A newer statement overrides an older one, which stays on record. The only exception is something entered by mistake.
+- **Reading** — what Gallformers took a Source to state, in the Source's own words. A **misreading** (a Host the Source doesn't name, the wrong value) is fixed as that Source's statement: the Source didn't say it, or said something else. Fixing a reading takes no Gallformers position, and is not a **Correction**, which only a Source publishes.
+- **Correction** and **retraction** — a published correction (erratum, corrigendum) or a later revision is simply a newer Source. A **retracted** Source can no longer be relied on: everything it confirmed or denied stops counting, and it stays on record as retracted.
+- **Observations and Facts** — Observations are not Facts and are never Sources, but they can support Facts: a Source's statement can cite them. Typically the Source is Gallformers, e.g. "the *Andricus weldi* gall has Parasitoid *Torymus* sp., according to iNaturalist Observations 12345 and 67890."
+- **Curator** — a person who reviews what Gallformers read a Source to say, settles its conflicts and applies it. Nothing a Source says enters the catalog until a curator applies it: people stay responsible for what goes in.
 
 ### Ranges
 
 - **Place** — a country or a region within one (ISO), a botanical region (TDWG), or a named area. Any place covers the smallest places within it, so a Fact about a large place counts for each of them.
 - **Host range** — where a plant grows: Facts on the plant, each place **native** or **introduced**, mostly from POWO/WCVP in its own regions.
-- **Potential range** — where a Gall *could* occur: its Hosts' native range, narrowed by the Gall's **only within** and **absent from** Facts. A region where a Host is introduced counts only when there's evidence the Gall occurs there. Every Gall has a Host, and every Host a range, so every Gall has a potential range; for most Galls it's the best information there is, and the site says so.
+- **Potential range** — where a Gall *could* occur: its Hosts' native range, narrowed by the Gall's **only within** and **absent from** Facts. A region where a Host is introduced counts only when there's evidence the Gall occurs there. Every Gall has a Host, and every Host a range, so every Gall has a potential range; for most Galls it's the best information there is.
 - **Only within** and **absent from** — Facts that narrow a Gall's potential range: a Source says the Gall occurs only in certain places, or not in a place its Hosts grow. A curator removing a place is an *absent from* Fact attributed to Gallformers.
 - **Occurrence** — a Fact that a Gall was found somewhere: at a point (with its uncertainty, its date and the Observation it cites) or in a place.
 - **Observed range** — where a Gall has actually been found: its occurrences. An occurrence counts even when it conflicts with an *only within* or *absent from* Fact; the conflict goes to a curator.
-- **A Gall's range never extends beyond its Hosts' ranges** (native or introduced). A Gall recorded where none of its Hosts grows is a statement about a Host's range — the Host grows there, perhaps introduced or planted — not about the Gall's.
-- **Using ranges** — identifying by place, and a place's list of Galls, use both the potential and the observed range, and say why each Gall matched.
+- **A Gall's range never extends beyond its Hosts' ranges** (native or introduced). A Gall recorded where none of its Hosts grows is a statement about a Host's range (the Host grows there, perhaps introduced or planted), not about the Gall's.
+- **Using ranges** — identifying by place, and listing a place's Galls, use both the potential and the observed range.
 
 ### Traits
 
@@ -96,15 +89,13 @@ Traits describe a Gall, and they belong to the Gall: a Trait never varies by Hos
 | **Cells** | its larval chambers |
 | **Season** | when it forms and grows (not when it is seen, nor when the Inducer emerges) |
 
-Each Trait's values, with what each means and how the terms Sources use map onto them, grow as Sources are read. Gallformers' database holds them, published for anyone to read in [`priv/import/vocab/traits.json`](../../priv/import/vocab/traits.json).
+Each Trait's values, what each means and how the terms Sources use map onto them, grow as Sources are read.
 
-**Generations** come in groups, each for the taxa whose life cycle it describes: *heterogony* (agamic and sexual, in Cynipini), *seasonal* (spring, summer and autumn generations, in gall midges and others), *rust stages*, and the *aphid life cycle*. The group for a Gall's Inducer is the one mapped to its nearest ancestor that has one.
-
-**Place**, **Time**, and a **DNA Barcode** are Traits of an observed gall (see *Observations*).
+**Generations** come in groups, each for the taxa whose life cycle it describes: *heterogony* (agamic and sexual, in Cynipini), *seasonal* (spring, summer and autumn generations, in gall midges and others), *rust stages*, and the *aphid life cycle*. A Gall's Inducer takes the group of its nearest higher taxon that has one.
 
 ### Relationships
 
-A Relationship is the formal, general connection between a Gall and a member of its Community. Each is a Fact. The kinds are a fixed list:
+A Relationship is the formal, general connection between a Gall and another member of its Community, e.g. "the *Andricus weldi* gall has Parasitoid *Torymus* sp." Each is a Fact. The word is not used for connections between individual Observations. The kinds are a fixed list:
 
 | Relationship | Inverse | Meaning | Qualifiers |
 |---|---|---|---|
@@ -134,7 +125,7 @@ Parasitism mode covers idiobiont/koinobiont, solitary/gregarious, and ecto/endo.
 - **Every Relationship between two organisms happens in a Gall.** Gallformers records "this wasp parasitizes that wasp *in this Gall*," never a free-standing interaction. This keeps Gallformers a gall database rather than a general species-interaction database.
 - **A genus-level Host** means the Host was identified only to genus, not that the Gall occurs on every species in it.
 - **Hyperparasitism** follows from chains of *parasitoid of*; it isn't a Relationship of its own.
-- **Alternate generations are stated on their own evidence,** not inferred from a shared Inducer: research often shows two Galls alternate before the Taxonomy merges their names. Gallformers flags for a curator two generations of one Inducer that no *alternate generation of* links, and alternate generations whose Inducers differ.
+- **Alternate generations are stated on their own evidence,** not inferred from a shared Inducer: research often shows two Galls alternate before the Taxonomy merges their names. Two generations of one Inducer that no *alternate generation of* links, and alternate generations whose Inducers differ, are for a curator to look into.
 - **Uncertainty lives in the Source**, not in the Relationship: there are no "suspected" or "confirmed" kinds.
 
 **Worked cases:**
@@ -176,19 +167,3 @@ Parasitism mode covers idiobiont/koinobiont, solitary/gregarious, and ecto/endo.
 - Identification goes from an Observation's Traits to a Gall, and through the Gall to the best-known Taxon for its Inducer.
 - Taxonomic changes change names and placements; the Galls an organism induces don't change because its name did.
 - A Gall's potential range follows from its Hosts; its observed range from its occurrences.
-
-## Being discovered
-
-- **Taxonomy in detail** — names, placement, and taxonomic changes as researchers experience them, and how a curator works through them. Later, in the taxonomy design session.
-- Snapshot of the earlier draft, for reference: `docs/plans/domain-model-v1-2026-10-04.md` (local).
-
-## Where the decisions came from
-
-The concepts came from discovery with Jeff and Adam, 2026-09-30 to 2026-10-04. Decisions since then:
-
-- Gallformers owns its taxonomy, sourced like every other Fact (Adam and Jeff, 2026-10-03/04).
-- A Gall's range never extends beyond its Hosts' ranges (Jeff, 2026-10-26).
-- Gallformers as two Sources, legacy data and Gallformers (Jeff, 2026-11-14).
-- Curated and imported taxa; Traits never vary by Host (Jeff, 2026-11-15).
-- Plants, what is a Fact and what is editorial, and ranges (Jeff, 2026-11-16).
-- Galls, not lookalikes; every Fact traced to its Source and never edited or deleted; curation is review (Jeff and Adam to curators, 2026-11-17; [the summary](../presentations/2026-11-reboot-summary.md)).
