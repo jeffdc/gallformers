@@ -1247,8 +1247,9 @@ defmodule Gallformers.Import do
 
         decided =
           for item <- current do
-            this = if item.id in except, do: other_choice(chosen), else: chosen
-            actor |> decide(item, package, this, files) |> unwrap_or_rollback()
+            actor
+            |> decide(item, package, group_choice(item, chosen, except), files)
+            |> unwrap_or_rollback()
           end
 
         settle(package, decided, files)
@@ -1278,6 +1279,9 @@ defmodule Gallformers.Import do
         {:error, :invalid_decision}
     end
   end
+
+  defp group_choice(item, chosen, except),
+    do: if(item.id in except, do: other_choice(chosen), else: chosen)
 
   defp other_choice(%{"keep" => true}), do: %{"skip" => true}
   defp other_choice(%{"skip" => true}), do: %{"keep" => true}

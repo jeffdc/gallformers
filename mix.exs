@@ -61,7 +61,7 @@ defmodule Gallformers.MixProject do
       {:phoenix_live_reload, "~> 1.2", only: :dev},
       {:phoenix_live_view, "~> 1.1.0"},
       {:lazy_html, ">= 0.1.0", only: :test},
-      {:phoenix_live_dashboard, "~> 0.8.3"},
+      {:phoenix_live_dashboard, "~> 0.9.1"},
       {:esbuild, "~> 0.10", runtime: Mix.env() == :dev},
       {:tailwind, "~> 0.3", runtime: Mix.env() == :dev},
       {:swoosh, "~> 1.16"},
@@ -76,7 +76,7 @@ defmodule Gallformers.MixProject do
       # API Documentation
       {:open_api_spex, "~> 3.18"},
       # Rate Limiting
-      {:hammer, "~> 6.1"},
+      {:hammer, "~> 7.6"},
       # Authentication
       {:ueberauth, "~> 0.10"},
       {:ueberauth_auth0, "~> 2.1"},
@@ -86,7 +86,7 @@ defmodule Gallformers.MixProject do
       {:sweet_xml, "~> 0.7"},
       {:hackney, "~> 4.12"},
       # Image processing
-      {:image, "~> 0.54"},
+      {:image, "~> 1.0"},
       # CSV parsing for WCVP reconciliation
       {:nimble_csv, "~> 1.2"},
       # JSON Schema (2020-12) validation of import packages (priv/import/schema)
