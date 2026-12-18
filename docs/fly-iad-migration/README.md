@@ -19,15 +19,15 @@ Done when the app runs only in IAD against the new database, the nightly backup 
 - **Postgres 17.12**, the latest 17 (Jeff, 2026-12-10). Production is on 17.2, ten minor releases behind. Not 18 or 19 now: CI, `db-snapshot.yml` and the dev shell all pin 17, and `pg_dump` refuses a newer server, so the nightly backup would break. 18 is an item in taxogall's [after release](../taxogall/after-release.md).
 - **Jeff runs or approves every Fly command, one at a time,** per `runbooks/fly-operations.md`. Destroying volumes, machines and apps waits for his explicit OK each time.
 
-## Facts the plan rests on (checked 2026-12-10)
+## Facts the plan rests on (checked 2026-12-10; regions and volumes rechecked 2026-12-18)
 
 | What | Value |
 |---|---|
 | App machine | `4d893e0dc36218` (damp-dust-4976), EWR, shared-cpu-1x 1 GB, volume `vol_42lpw56y5wlp5z1r` (`gallformers_data`, 5 GB, logs only) at `/data` |
-| Old database | app `gallformers-db`, machine `85379da4457e68` (black-river-3516), EWR, `flyio/postgres-flex:17.2`, one node, volume `vol_vxmz86pm5mm52on4` (`pg_data`, 5 GB) |
+| Old database | app `gallformers-db`, machine `85379da4457e68` (black-river-3516), EWR, `flyio/postgres-flex:17.2`, one node, volume `vol_vxmz86pm5mm52on4` (`pg_data`, 5 GB). The app's primary region is still `iad`, left from before the March move, so Fly's dashboard lists `gallformers-db` as IAD; `fly machine list` shows where it runs |
 | Databases | the main one (name in `DATABASE_URL`) and `wcvp`; `runtime.exs` derives the `wcvp` URL by swapping the database name, so both must be on one server; extensions: `plpgsql` only |
 | Data size | about 166 MB main (the 2026-11-13 snapshot, restored locally), 749 MB `wcvp`; `taxogall` locally is about 4 GB |
-| Stray IAD volumes | `vol_42k51j2mz0qe3g94` (`gallformers_data`, unattached, origin unknown) and `vol_vz56250m1w58mozv` (`pg_data` on `gallformers-db`, the pre-March database; the March incident doc wrongly marks it deleted). `fly scale count 1 --region iad` attaches an unattached volume of the right name, so the first must go before the app moves |
+| Stray IAD volumes | `vol_42k51j2mz0qe3g94` (`gallformers_data`, 5 GB, unattached, origin unknown) and `vol_vz56250m1w58mozv` (`pg_data` on `gallformers-db`, 2 GB, unattached, the pre-March database; the March incident doc wrongly marks it deleted). `fly scale count 1 --region iad` attaches an unattached volume of the right name, so the first must go before the app moves |
 | Writes during read-only | read-only (`EnforceReadOnly`) blocks admin routes only. Still written: page views (`Analytics.track_page_view`, every public request), users at login (`Accounts.sync_user_from_auth0`), and Oban's one cron job, `Analytics.RollupWorker` at 07:00 UTC. Written to the old database after the dump, these are lost unless copied (the move's optional step) |
 | Region-specific code | none: no `FLY_REGION`, no `<region>.<app>.internal` |
 | Deploys | production deploys from `main` through CI (`.github/workflows/deploy.yml`); CloudFront reaches the app at `gallformers.fly.dev`, so no DNS or OpenTofu change |
