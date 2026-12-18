@@ -3,7 +3,7 @@ defmodule GallformersWeb.DataComponents do
   The design system's data components.
 
   Built: `data_table`, `fact_list`, `name_list`, `chip`, `stat`,
-  `empty_state`. See docs/design-system/components.md ("Data").
+  `empty_state`. See docs/design-system/components.md.
   """
   use Phoenix.Component
 

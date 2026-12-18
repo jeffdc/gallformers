@@ -3,9 +3,8 @@ defmodule Gallformers.Import.NameSuggestions do
   Taxa to suggest for a name that resolves to nothing (queue triage rule
   G): before a name is called new, or left unresolved, the tree is asked
   for it in other spellings. A hit is a proposal for a curator, never a
-  resolution (`docs/import/producer-guide-background.md`, *What
-  Gallformers does on import*: fuzzy matching may only suggest). Without
-  it, an old Source's name the tree holds in another genus or spelling
+  resolution: fuzzy matching may only suggest, since resolving on it joined
+  different species. Without it, an old Source's name the tree holds in another genus or spelling
   would be created again as a new taxon.
 
   Tried in order, stopping at the first that finds anything:

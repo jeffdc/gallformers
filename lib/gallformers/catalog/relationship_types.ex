@@ -1,8 +1,8 @@
 defmodule Gallformers.Catalog.RelationshipTypes do
   @moduledoc """
-  The fixed list of Relationship types (`8567` rule 8; meanings in
-  `docs/domain/domain-model.md`, *Relationships*), matching the contract's
-  `priv/import/vocab/relationships.schema.json`.
+  The fixed list of Relationship types, matching the import contract's
+  `priv/import/vocab/relationships.schema.json`, which lists them by their
+  endpoints: a type outside it can't be imported, so the two must agree.
 
   Each type has a direction (`label`, read subject → object), the label read
   the other way (`inverse_label`), and its endpoint kinds:

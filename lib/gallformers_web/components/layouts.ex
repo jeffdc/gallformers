@@ -10,10 +10,9 @@ defmodule GallformersWeb.Layouts do
   embed_templates "layouts/*"
 
   @doc """
-  The site shell: the public page frame (docs/design-system/components.md,
-  `site_shell`).
+  The site shell: the public page frame.
 
-  A 56px sticky header, the page content in the page column at Reading
+  A 64px sticky header, the page content in the page column at Reading
   density, and a footer at the end of the page (never fixed).
 
   ## Examples
@@ -346,7 +345,7 @@ defmodule GallformersWeb.Layouts do
   end
 
   @doc """
-  The admin shell (docs/design-system/components.md, `admin_shell`).
+  The admin shell.
 
   A sidebar of admin sections, a 44px top bar, and the page at Working
   density. A page not yet on `page_header` passes `page_title` (or the

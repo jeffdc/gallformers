@@ -101,7 +101,7 @@ defmodule GallformersWeb.Admin.ImagesComponentTest do
       assert has_element?(view, "#images [data-image-id='#{second.id}']")
       refute has_element?(view, "#images [data-image-id='#{second.id}'] [data-default-image]")
       refute has_element?(view, "#images [data-image-id='#{theirs.id}']")
-      # The count sits beside the heading, muted (content.md: counts not in parentheses).
+      # The count sits beside the heading, muted, not in parentheses.
       assert has_element?(view, "#images section h3", "Images")
       assert has_element?(view, "#images section [data-part=count]", "2")
     end

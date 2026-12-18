@@ -1,6 +1,6 @@
 defmodule GallformersWeb.Dev.DesignSystemLive do
   @moduledoc """
-  The design system's living reference (docs/design-system/README.md):
+  The design system's living reference (the rules are in DESIGN.md):
   every token and every built component, rendered with the real code in
   light and dark, at both densities. Dev only (`/dev/design-system`).
 
@@ -128,7 +128,7 @@ defmodule GallformersWeb.Dev.DesignSystemLive do
           <:title>Design system</:title>
           <:description>
             Every token and every built component, rendered with the real code in light and dark.
-            The rules are in docs/design-system/; this page shows them.
+            The rules are in DESIGN.md; this page shows them.
           </:description>
         </.page_header>
 
@@ -149,7 +149,7 @@ defmodule GallformersWeb.Dev.DesignSystemLive do
         </nav>
 
         <.section id="color" title="Color">
-          <:aside>assets/css/system/tokens.css · foundations.md</:aside>
+          <:aside>assets/css/system/tokens.css · DESIGN.md</:aside>
           <div class="flex flex-col gap-block">
             <div :for={{group, swatches} <- @colors} class="flex flex-col gap-2">
               <h3 class="text-subsection">{group}</h3>

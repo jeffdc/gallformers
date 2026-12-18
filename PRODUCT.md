@@ -22,7 +22,7 @@ Gallformers (gallformers.org) is a website and database that helps people **iden
 
 What a neighboring site (iNaturalist, BugGuide, a regional gall guide) could not truthfully claim, all three together:
 
-- **Breadth of catalog.** About 3,670 gallformer species across 86 families and 376 genera, including about 1,455 undescribed taxa, from every kingdom that induces galls (as of Feb 2026). Expanding from North America to the whole Western Hemisphere.
+- **Breadth of catalog.** About 3,670 gallformer species across 86 families and 376 genera, including about 1,455 undescribed taxa, from every kingdom that induces galls. Expanding from North America to the whole Western Hemisphere.
 - **Sourced Facts.** Every Fact is attributed to at least one Source. The most recently authored Source wins; withdrawn and superseded Facts stay visible as history; retracted Sources are marked. Taxonomy follows the literature, with Gallformers as the authority only in rare exceptions.
 - **Gall-first identification.** Identify from the gall itself (Host, plant part, Traits, place, season) instead of from the adult organism, plus dichotomous keys.
 
@@ -31,26 +31,26 @@ What a neighboring site (iNaturalist, BugGuide, a regional gall guide) could not
 - Public: the home page; Gall, Host, species (an Inducer), family, genus, section and other rank, Place and Source pages; browse pages; the ID tool; dichotomous keys; glossary; search; articles; public analytics.
 - Admin: review queue for imported Source statements, Edit mode (`?edit`) on the Gall, Host and species pages, taxonomy admin (rename, synonymize, merge, split), Source editor. Admin capabilities are increasingly surfaced on the public pages themselves.
 - Data flows in from the literature (papers, books, BHL), WCVP (Kew's checklist behind POWO) for Host taxonomy and ranges, and iNaturalist for Observations and photos. Data flows out through the public API, a daily PostgreSQL snapshot, and citations.
-- The domain language (Gall, Host, Inducer, Source, Fact, Trait, Observation, Generation) is defined in `docs/domain/domain-model.md`; on-screen wording follows `docs/design-system/content.md`.
+- The domain language (Gall, Host, Inducer, Source, Fact, Trait, Observation, Generation) is defined in `docs/domain/domain-model.md`; on-screen wording follows the Content section of `DESIGN.md`.
 
 ## Capabilities and Constraints
 
-- **The design system is the visual authority.** `docs/design-system/` (start at its README) owns every visual and component decision: semantic tokens in `assets/css/system/tokens.css`, the component catalog in `components.md` (components in `lib/gallformers_web/components/`), page patterns, content rules, and the living style guide at `/dev/design-system`. It has two densities (Reading for public, Working for admin), and `test/gallformers_web/design_system/conformance_test.exs` fails on off-system styling. All UI work uses its components and tokens; a new component, pattern or token needs Jeff's approval first. Don't treat a missing DESIGN.md as a missing design system.
+- **The design system is the visual authority.** `DESIGN.md` holds its rules, foundations and words on screen, and points to the component catalog and page patterns in `docs/design-system/`. All UI work uses its components and tokens; a new component, pattern or token is agreed with the maintainer first.
 - Existing Phoenix LiveView codebase.
 - "Gallformer" is the on-screen noun for the inducing organism. Domain concepts are capitalized when they mean the thing in Gallformers. Scientific names are italic at genus and below, with authors and generation upright.
 - Image licenses and Source attributions must always be shown. Nothing is presented without credit.
-- Roadmap, not yet built: Western Hemisphere expansion, fuller iNaturalist integration (curators already add an Observation's photos, Host and place to a Gall), DNA barcodes, gall associates (Parasitoids, Inquilines and the wider Gall Community), a mobile-first offline ID tool, GBIF/DarwinCore/Wikidata/DOIs, open contribution pathways. Field use on phones is not yet a binding design constraint.
+- Field use on phones is not a binding design constraint.
 
 ## Brand Commitments
 
-- Name: Gallformers. Logo (an oak gall wasp with a spherical oak gall and a white oak leaf) in color, black and white at `priv/static/branding/Wide Logo Versions/`; League Spartan in `priv/static/branding/Font/`. (`priv/static/images/logo.svg` is Phoenix's default, not the brand.) Stipple-style cynipid drawings at `priv/static/images/cynipid.svg`, `cynipid_L.svg`, `cynipid_R.svg`. Original content released under CC-BY 4.0; open source on GitHub (jeffdc/gallformers).
+- Name: Gallformers. Logo (an oak gall wasp with a spherical oak gall and a white oak leaf) in color, black and white at `priv/static/branding/Wide Logo Versions/`; League Spartan in `priv/static/branding/Font/`. (`priv/static/images/logo.svg` is Phoenix's default, not the brand.) Stipple-style cynipid drawings at `priv/static/images/cynipid.svg`, `cynipid_L.svg`, `cynipid_R.svg`. Original content released under CC BY-NC-SA 4.0; open source on GitHub (jeffdc/gallformers).
 - Voice: written for naturalists and curators who know galls, Hosts and the literature. Plain, specific, active, no filler, no exclamation marks. The About page keeps a dry, warm amateur's humor ("touched, if not bitten, by the gall bug"); the catalog itself stays factual.
 - Non-commercial tone: a grant- and Patreon-funded volunteer project. No marketing gloss, no upsell patterns, no dark patterns.
-- Visual identity is recorded in the design system (`docs/design-system/foundations.md`), not here.
+- Visual identity is recorded in `DESIGN.md`, not here.
 
 ## Evidence on Hand
 
-- Catalog figures from the Feb 2026 roadmap (`docs/presentations/2026-02-roadmap-v3.md`): launched May 2021 with about 100 species; about 3,670 species, 1,455 undescribed taxa, 6,500+ images by Feb 2026.
+- Catalog figures (`docs/presentations/2026-02-roadmap-v3.md`): Gallformers launched in 2021 with about 100 species and has grown to about 3,670 species, 1,455 undescribed taxa and 6,500+ images.
 - Support: National Science Foundation Grant No. 2418250; Patreon supporters; a named list of volunteer administrators (rendered on the About page).
 - Licensed photos contributed by individuals, each with a documented license; Source citations throughout the catalog.
 - Public API with interactive docs; daily database snapshot download; public analytics page.

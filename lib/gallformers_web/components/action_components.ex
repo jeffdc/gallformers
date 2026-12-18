@@ -2,7 +2,7 @@ defmodule GallformersWeb.ActionComponents do
   @moduledoc """
   The design system's actions: `button`, `menu` and `segmented_switch`.
 
-  See docs/design-system/components.md ("Actions and navigation").
+  See docs/design-system/components.md.
   """
   use Phoenix.Component
 

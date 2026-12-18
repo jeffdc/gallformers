@@ -1,7 +1,7 @@
 defmodule GallformersWeb.DomainComponentsTest do
   @moduledoc """
   The design system's domain components: gall_card, source_entry,
-  source_quote (docs/design-system/components.md, "Domain").
+  source_quote (docs/design-system/components.md).
   """
   use GallformersWeb.ConnCase, async: true
   import Phoenix.LiveViewTest

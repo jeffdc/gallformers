@@ -112,8 +112,6 @@ defmodule GallformersWeb.CoreComponents do
     """
   end
 
-  # button/1 moved to GallformersWeb.ActionComponents (docs/design-system/components.md).
-
   @doc """
   Renders an input with label and error messages.
 
@@ -371,8 +369,6 @@ defmodule GallformersWeb.CoreComponents do
     <span class={[@name, @class]} />
     """
   end
-
-  # chip/1 moved to GallformersWeb.DataComponents (docs/design-system/components.md).
 
   ## JS Commands
 

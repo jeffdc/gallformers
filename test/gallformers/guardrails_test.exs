@@ -1,6 +1,7 @@
 defmodule Gallformers.GuardrailsTest do
-  # heartwood_guardrails' ratchets and hooks, as gallformers uses them
-  # (docs/cleanup, step 11); heartwood tests the framework and the hooks.
+  # heartwood_guardrails' ratchets and hooks as gallformers sets them up
+  # (its baselines, its copy of the hook shim); heartwood tests the framework
+  # and the hooks themselves.
   # DuplicateCode runs Credo, which toggles a global output switch: not async.
   use ExUnit.Case, async: false
 

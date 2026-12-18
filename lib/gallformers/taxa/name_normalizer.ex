@@ -1,9 +1,8 @@
 defmodule Gallformers.Taxa.NameNormalizer do
   @moduledoc """
   The normalized form of a scientific name, under which import resolution
-  matches names (`docs/import/producer-guide-background.md`, *What
-  Gallformers does on import* step 2). Two names that normalize alike are the
-  same name for resolution; nothing fuzzier (fuzzy matching joined different
+  matches names. Two names that normalize alike are the same name for
+  resolution; nothing fuzzier (fuzzy matching joined different
   species).
 
     * Unicode compatibility forms are folded (NFKC: ligatures from OCR).

@@ -1,5 +1,5 @@
 /* Gallformers stylesheet entry point.
-   The design system lives in ./system and is documented in docs/design-system/.
+   The design system lives in ./system and is documented in DESIGN.md.
    Order matters: Tailwind, then tokens and fonts, then element defaults
    (@layer base), then components (@layer components). Nothing here is
    unlayered except vendor CSS, so utility classes always win. */

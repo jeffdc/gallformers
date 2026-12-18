@@ -1,9 +1,10 @@
 defmodule GallformersWeb.CspReportController do
   @moduledoc """
-  Logs what the Content-Security-Policy blocked (rules.md X4), one warning
-  per violation; nothing is stored. Browsers send the policy's `report-uri`
-  reports as an `application/csp-report` object, which no body parser
-  reads, so it is read here; one sent as `application/json` arrives parsed.
+  Logs what the Content-Security-Policy blocked, one warning per violation,
+  so a blocked script shows up in the logs; nothing is stored. Browsers
+  send the policy's `report-uri` reports as an `application/csp-report`
+  object, which no body parser reads, so it is read here; one sent as
+  `application/json` arrives parsed.
   """
   use GallformersWeb, :controller
 
