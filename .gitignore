@@ -107,6 +107,9 @@ api/bin/
 .direnv/
 .envrc.local
 
+# Machine-local notes for agents (AGENTS.md says what goes there)
+/AGENTS.local.md
+
 # Local env files. Nothing loads them; ignored so a stray credential is never committed.
 .env
 .env.local
