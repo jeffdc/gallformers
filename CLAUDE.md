@@ -22,7 +22,7 @@ This file (AGENTS.md is the same file) holds the rules for every agent working o
 - When a reply could answer more than one open question, ask which one it answers before acting. Act on an approval for anything outward (production, data, another agent's brief) only when it named that thing.
 - A brief to another agent stands on its own: sessions get cleared, so it carries everything the agent needs. Give parallel agents separate files; two tasks that share a file go to one agent or run in turn. A subagent's report is a claim: compile and run the tests before treating its work as done.
 - Never start an import-producer run, or anything else that spends model or API money, without a go for that run. Run one at a time unless asked for parallel.
-- Write UI copy and prose plainly, the way a gall person would say it out loud: full sentences, ordinary verbs, the thing named and what happens to it. Keep the terms in [content.md](docs/design-system/content.md).
+- Write UI copy and prose plainly, the way a gall person would say it out loud: full sentences, ordinary verbs, the thing named and what happens to it. Keep the terms in [DESIGN.md](DESIGN.md#content).
 
 ## Before you commit
 
@@ -55,12 +55,12 @@ Use `Oban` for durable, retryable or scheduled work (dashboard `/admin/jobs`); p
 
 ## Design system
 
-**CRITICAL**: All UI follows [docs/design-system/](docs/design-system/README.md); read its README first. Check its components ([catalog](docs/design-system/components.md)) and existing pages; never build custom inline versions. If one almost fits, extend it and its entry; if none fits, ASK, with a proposed catalog entry. Never raise the conformance baseline. Details: [CODING_STANDARDS.md](./CODING_STANDARDS.md).
+**CRITICAL**: All UI follows the design system in [DESIGN.md](DESIGN.md); read it first. Check its components ([catalog](docs/design-system/components.md)) and existing pages; never build custom inline versions. If one almost fits, extend it and its entry; if none fits, ASK, with a proposed catalog entry. Never raise the conformance baseline. Details: [CODING_STANDARDS.md](./CODING_STANDARDS.md).
 
 ## Domain model
 
 - On `taxogall` the code runs on the new back-end, described in [docs/architecture/](docs/architecture/README.md); the plan: `docs/taxogall/`. The old tables stay until cutover, read only by the catalog migration.
-- [domain-model.md](docs/domain/domain-model.md) is the shared language: the domain's words, how gall researchers and curators actually talk, what the words mean and the rules that follow from them. It says nothing about software; mapping it onto the system is a separate, later step. [docs/architecture/](docs/architecture/README.md) describes what's built and its guardrails ([rules.md](docs/architecture/rules.md)); the design system counts as architecture. [general.md](docs/domain/general.md) and [admin-domain-reference.md](docs/domain/admin-domain-reference.md) describe the old model on `main`; don't design new work from them.
+- [domain-model.md](docs/domain/domain-model.md) is the shared language: the domain's words, how gall researchers and curators actually talk, what the words mean and the rules that follow from them. It says nothing about software; mapping it onto the system is a separate, later step. [docs/architecture/](docs/architecture/README.md) describes what's built and its guardrails ([rules](docs/architecture/README.md#rules)); the design system counts as architecture. The old model, still live on `main`, is described only by the catalog migration's code (`lib/gallformers/catalog_migration/`); don't design new work from it.
 
 ## Docs
 
