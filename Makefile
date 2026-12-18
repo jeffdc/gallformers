@@ -166,7 +166,7 @@ run-local-release:
 
 # This checkout's test databases (config/test_db_names.exs): a worktree gets
 # its own. Worked out once, and only by the targets that use them.
-TEST_DB_NAMES = $(eval TEST_DB_NAMES := $(shell elixir -e '{f, _} = Code.eval_file("config/test_db_names.exs"); n = f.(File.cwd!()); IO.puts("#{n.app} #{n.wcvp}")'))$(TEST_DB_NAMES)
+TEST_DB_NAMES = $(eval TEST_DB_NAMES := $(shell elixir -e '{f, _} = Code.eval_file("config/test_db_names.exs"); n = f.(File.cwd!()); IO.puts(n.app <> " " <> n.wcvp)'))$(TEST_DB_NAMES)
 TEST_DB = $(word 1,$(TEST_DB_NAMES))
 WCVP_TEST_DB = $(word 2,$(TEST_DB_NAMES))
 
