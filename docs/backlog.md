@@ -10,6 +10,7 @@ Nothing is ordered yet; the maintainer orders this list.
 
 These are on `main` only; the new back-end doesn't have them. Each is a small fix branch off `main`.
 
+- **`main`'s dependencies carry known advisories,** so its weekly Security Audit fails: `mdex` 0.14.9 (several medium and low) and `yaml_elixir` 2.12.2 (medium), among others. `taxogall` has cleared them, so they leave production at cutover; patching `main` before then means a deploy, so this waits for cutover unless an advisory turns serious.
 - **The admin Sources list crashes on species–Source events.** `SourceLive.Index`'s `handle_info/2` handles only the Source created, updated and deleted events, but creating or updating a species–Source link broadcasts on the same topic, so every open list raises. It also makes `SourceLive.FormTest` flaky.
 - **`/api/v2/genera` returns 500** with a `KeyError` for `:parent_id`: `taxonomy_to_map/1` reads a field that `fetch_genera/3` doesn't return.
 - **Warning flashes, field errors and place names render wrongly.** `flash_group` renders only `:info` and `:error`, so `:warning` flashes ("deleted by another user") never show. The `.input` error text uses `text-error`, a class nothing defines, so error text isn't red. The places browse tree gives leaves no rank, so place names render in italics as if they were species.
@@ -18,6 +19,7 @@ These are on `main` only; the new back-end doesn't have them. Each is a small fi
 
 These hold on both branches unless they say otherwise.
 
+- **Sobelow flags the read-only maintenance page as XSS** (`XSS.SendResp`, medium confidence) in `EnforceReadOnly`, which sends its HTML with `send_resp`. The body is a fixed string with nothing interpolated, so it looks like a false positive: confirm, then mark it for Sobelow or render the page through the error views.
 - **Bots and the rate limiter.** The API rate limiter keys on the first `x-forwarded-for` entry, which any client can set, so it can be bypassed. Page routes have no rate limiting at all, and crawler bursts have caused several incidents. A limiter in the app acts only after a request has already cost something, so the incidents pointed to a self-hosted reverse proxy that blocks by address range and user agent. CloudFront already sits in front of Fly, which may mean `fly-client-ip` is an edge address rather than the visitor's: check that first, then settle the limiter, page limits and the proxy as one approach. robots.txt also lacks rules for Barkrowler and meta-externalagent.
 - **Errors reach no one** (rule O7). There is no error tracking, no metrics export and no alerting, and the downdetector sees only the home page. Logs are JSON lines on the volume, read by hand, and `/health` only runs `SELECT 1`. Two directions are open: a small self-hosted metrics and alerting machine on Fly's private network, or shipping logs to an outside service, which sends data to a third party. The maintainer chooses.
 - **Missing production secrets fail silently.** `config/runtime.exs` raises only for `DATABASE_URL` and `SECRET_KEY_BASE`; a deploy without the Auth0 or S3 keys boots and passes the health check and smoke tests, and `PHX_HOST` defaults to `example.com`.
@@ -35,6 +37,7 @@ These hold on both branches unless they say otherwise.
 
 ## New back-end bugs
 
+- **Dates are written four ways.** The design system's rule is `Oct 28, 2026`, which the Facts views follow. `format_date/2` (articles, a Source's added and updated line, admin lists) gives `January 04, 2026` by default and `Jan 04, 2026` short, both with a zero-padded day, and the undo log and Sources' day words give `28 Oct 2026`. Make them all follow the rule.
 - **The content admins write unaudited and are guarded only by plugs.** Glossary, article and key forms write with no actor, their tables aren't tracked by Carbonite, and their screens and `/admin/profile` sit in the plug-only scope with no on_mount guard. `UsersLive` doesn't re-check its role in its event handler.
 - **Roles live in the session until the next login,** so a role removed in Auth0 keeps working until the user logs in again.
 - **Image variants are lost on a restart.** `Gallformers.Async.run/1` is an unsupervised `Task.start`; variant generation waits five seconds for the CDN and then resizes, so a deploy or crash in between leaves an image without variants. The iNat photo import and key PDFs run the same way. Durable work belongs on Oban.
