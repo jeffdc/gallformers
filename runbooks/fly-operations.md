@@ -93,14 +93,34 @@ The database connection string, `DATABASE_URL`, is a Fly secret, not a `fly.toml
 
 ## Secrets
 
+Keep every secret in a password manager. Never type a value on a command line or save it in a file: pipe it from the password manager's CLI into `fly secrets import`, which reads `NAME=value` lines from stdin, so it never lands in shell history.
+
+**Fly secrets**, on the app (`gallformers`) and on preview (`gallformers-preview`); `config/runtime.exs` reads them:
+
+| Secret | What it is |
+|---|---|
+| `DATABASE_URL` | The Postgres connection string |
+| `SECRET_KEY_BASE` | Phoenix's signing and encryption key (`mix phx.gen.secret` makes one) |
+| `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET` | The Auth0 application admins log in through |
+| `S3_PUT_AWS_ACCESS_KEY_ID`, `S3_PUT_AWS_SECRET_ACCESS_KEY` | The AWS key that uploads images and documents to S3 |
+
 ```bash
-fly secrets list
-fly secrets set DATABASE_URL=xxx
-fly secrets set SECRET_KEY_BASE=xxx
-fly secrets set AUTH0_CLIENT_ID=xxx AUTH0_CLIENT_SECRET=xxx AUTH0_DOMAIN=xxx
-fly secrets set S3_PUT_AWS_ACCESS_KEY_ID=xxx S3_PUT_AWS_SECRET_ACCESS_KEY=xxx
-# WCVP data lives in a separate Postgres database — no secret needed
+fly secrets list -a gallformers
+# <read> is your password manager's command that prints one secret to stdout
+printf 'AUTH0_CLIENT_SECRET=%s\n' "$(<read> ...)" | fly secrets import --stage -a gallformers
+fly secrets deploy -a gallformers   # apply staged secrets now, rather than at the next deploy
 ```
+
+**GitHub Actions secrets**, set in the repository's settings:
+
+| Secret | Used by |
+|---|---|
+| `FLY_API_TOKEN` | `deploy.yml`, to deploy and smoke-test |
+| `PG_DBNAME`, `PG_USERNAME`, `PG_PASSWORD` | `db-snapshot.yml`, to dump the production database |
+| `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` | `db-snapshot.yml`, to upload the snapshots to S3 (named for the SQLite days) |
+| `DISCORD_WEBHOOK_URL` | `discord-release.yml`, to post releases |
+
+The WCVP data lives in a separate Postgres database and needs no secret.
 
 ## Infrastructure Operations
 
