@@ -43,7 +43,7 @@ What a neighboring site (iNaturalist, BugGuide, a regional gall guide) could not
 
 ## Brand Commitments
 
-- Name: Gallformers. Logo (an oak gall wasp with a spherical oak gall and a white oak leaf) in color, black and white at `priv/static/branding/Wide Logo Versions/`; League Spartan in `priv/static/branding/Font/`. (`priv/static/images/logo.svg` is Phoenix's default, not the brand.) Stipple-style cynipid drawings at `priv/static/images/cynipid.svg`, `cynipid_L.svg`, `cynipid_R.svg`. Original content released under CC-BY 4.0; open source on GitHub (jeffdc/gallformers).
+- Name: Gallformers. Logo (an oak gall wasp with a spherical oak gall and a white oak leaf) in color, black and white at `priv/static/branding/Wide Logo Versions/`; League Spartan in `priv/static/branding/Font/`. (`priv/static/images/logo.svg` is Phoenix's default, not the brand.) Stipple-style cynipid drawings at `priv/static/images/cynipid.svg`, `cynipid_L.svg`, `cynipid_R.svg`. Original content released under CC BY-NC-SA 4.0; open source on GitHub (jeffdc/gallformers).
 - Voice: written for naturalists and curators who know galls, Hosts and the literature. Plain, specific, active, no filler, no exclamation marks. The About page keeps a dry, warm amateur's humor ("touched, if not bitten, by the gall bug"); the catalog itself stays factual.
 - Non-commercial tone: a grant- and Patreon-funded volunteer project. No marketing gloss, no upsell patterns, no dark patterns.
 - Visual identity is recorded in `DESIGN.md`, not here.
