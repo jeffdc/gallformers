@@ -3,8 +3,8 @@ defmodule GallformersWeb.UIComponents do
   Shared UI components for the Gallformers application.
 
   Provides spinners, alerts, pagination, the glossary tooltip, the region
-  scope and see-also links, styled from the design system's tokens
-  (docs/design-system/). `alert` is retiring: new code uses `notice`.
+  scope and see-also links, styled from the design system's tokens.
+  `alert` is retiring: new code uses `notice`.
   """
   use Phoenix.Component
   use Gettext, backend: GallformersWeb.Gettext

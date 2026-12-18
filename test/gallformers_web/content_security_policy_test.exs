@@ -1,6 +1,6 @@
 defmodule GallformersWeb.ContentSecurityPolicyTest do
-  # The policy is the router's literal (rules.md X4); the plug adds a nonce
-  # only on the third-party pages that need one.
+  # The policy is the router's literal, enforced with a report endpoint; the
+  # plug adds a nonce only on the third-party pages that need one.
   use GallformersWeb.ConnCase, async: false
 
   import ExUnit.CaptureLog

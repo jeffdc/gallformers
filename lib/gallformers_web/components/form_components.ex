@@ -5,10 +5,10 @@ defmodule GallformersWeb.FormComponents do
   Provides enhanced form inputs, multi-select controls, and other
   form-related UI elements that extend Phoenix's core form components.
 
-  The design system's form components (docs/design-system/components.md,
-  "Forms") are `field`, `search_field`, `facet_group`, `filter_select`,
-  `file_drop` and `radio_card`; the others here are restyled or retired as
-  pages move onto the system.
+  The design system's form components are `field`, `search_field`,
+  `facet_group`, `filter_select`, `file_drop` and `radio_card` (see
+  docs/design-system/components.md); the others here are restyled or
+  retired as pages move onto the system.
   """
   use Phoenix.Component
   use Gettext, backend: GallformersWeb.Gettext
@@ -23,7 +23,6 @@ defmodule GallformersWeb.FormComponents do
   alias Phoenix.LiveView.JS
 
   # ── Design system: field, search_field, facet_group ──────────────────────
-  # docs/design-system/components.md ("Forms").
 
   @doc """
   A control with its label, help and errors.
@@ -289,7 +288,7 @@ defmodule GallformersWeb.FormComponents do
 
   @doc """
   A single-value filter: a labelled select in its own form, for a row of
-  filters (the ID page). See docs/design-system/components.md (`filter_select`).
+  filters (the ID page).
 
   The form carries whatever change event and values the page passes
   (`phx-change`, `phx-value-*`), so the page's handlers stay as they are.
@@ -348,7 +347,7 @@ defmodule GallformersWeb.FormComponents do
 
   @doc """
   Where to drop or choose files, for the upload hooks (`ImageUpload`,
-  `ContentImageUpload`). See docs/design-system/components.md (`file_drop`).
+  `ContentImageUpload`).
 
   Renders the `data-dropzone` element and its hidden `data-file-input`; the
   hook, on an enclosing element, handles the click, the drop and its
@@ -402,8 +401,7 @@ defmodule GallformersWeb.FormComponents do
 
   @doc """
   One option of a question as a card: a radio (or checkbox) with its name,
-  what it does, and what it needs once chosen. See
-  docs/design-system/components.md (`radio_card`).
+  what it does, and what it needs once chosen.
 
   The card is plain, recommended (a brand border and a "Recommended" chip,
   `data-recommended`) or chosen (a brand border on a brand tint,

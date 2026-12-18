@@ -1,10 +1,9 @@
 defmodule GallformersWeb.ReviewComponents do
   @moduledoc """
-  The pieces of the import review pages (`6611` Task 6; the steps and the
-  question layout after matter `d213`, Tasks 15 and 16): the step bar on
-  every page of a Source, the overview of its steps and a step page's
-  head; a section card of questions with its count, what leaving them
-  means and a bulk action; a question's row, a button that opens it, and
+  The pieces of the import review pages: the step bar on every page of a
+  Source, the overview of its steps and a step page's head; a section
+  card of questions with its count, what leaving them means and a bulk
+  action; a question's row, a button that opens it, and
   its parts when open (the question and its scope, the Source's quotes,
   the options as radio cards with their follow-up input, the Decide bar,
   the notes, and disclosures for details); progress; the two readers' cases and the
@@ -18,9 +17,8 @@ defmodule GallformersWeb.ReviewComponents do
   vocabulary page uses.
 
   Built from the design system's components (`panel`, `chip`, `notice`,
-  `button`, `search_field`, `source_quote`) and its tokens
-  (docs/design-system/); the review LiveViews
-  (`GallformersWeb.Admin.ReviewLive`) use them.
+  `button`, `search_field`, `source_quote`) and its tokens; the review
+  LiveViews (`GallformersWeb.Admin.ReviewLive`) use them.
   """
   use Phoenix.Component
   use GallformersWeb, :verified_routes

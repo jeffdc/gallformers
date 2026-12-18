@@ -9,9 +9,6 @@ defmodule Gallformers.Ranges do
   ranges); its map split comes from `get_display_range_for_taxa/1`. The old
   model's stored Gall range (`gall_range`) is read only by the data
   migration and the old ID filter (`Gallformers.Galls.Identification`).
-
-  How ranges and places fit together: `docs/architecture/README.md`,
-  "Ranges and places".
   """
   use Boundary,
     deps: [

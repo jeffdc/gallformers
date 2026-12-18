@@ -7,7 +7,7 @@ defmodule GallformersWeb.DomainComponents do
   They take plain values (strings, URLs, booleans), not database structs, so
   any page can map its own read model onto them.
 
-  See docs/design-system/components.md ("Domain").
+  See docs/design-system/components.md.
   """
   use Phoenix.Component
 

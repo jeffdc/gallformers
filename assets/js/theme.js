@@ -1,5 +1,4 @@
-// The site theme (design system, matter bc0d; docs/design-system/foundations.md,
-// "Dark mode"). A chosen theme is saved as "gf-theme" ("light" or "dark") and
+// The site theme. A chosen theme is saved as "gf-theme" ("light" or "dark") and
 // set as data-theme on <html>; with none saved the page follows the OS
 // setting (no data-theme). data-theme-choice ("system", "light", "dark")
 // tells the theme switch what to show. The root layout's #theme-init script

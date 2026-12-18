@@ -1,6 +1,6 @@
 /* ==========================================================================
    Gallformers design system — tokens
-   Documentation: docs/design-system/foundations.md
+   Documented in DESIGN.md.
 
    Three tiers:
    1. Raw tokens (--gf-*) hold values. Light values on :root and on
@@ -105,8 +105,8 @@
   --gf-page-x: 1.75rem;
 }
 
-/* PROPOSED (mockup: the review, one thing at a time): back to the Reading
-   sizes inside the admin shell, for admin pages that are reading work. */
+/* Back to the Reading sizes inside the admin shell, for admin pages that
+   are reading work (the review page). */
 .gf-density-reading {
   --gf-fs-page: 2.125rem;
   --gf-fs-section: 1.375rem;
@@ -125,7 +125,9 @@
 
 /* Dark values. Applied where data-theme="dark" is set (a chosen theme on
    <html>, or a previewed region), and by the OS setting when <html> has no
-   data-theme (docs/design-system/foundations.md, "Dark mode"). */
+   data-theme, so a visitor who chose nothing gets their device's theme.
+   Every color is a token with a dark value here: a color right in light and
+   wrong in dark is fixed in its token, never with a dark: variant. */
 [data-theme="dark"] {
   color-scheme: dark;
   --gf-maroon: #e48a8f;

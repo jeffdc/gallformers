@@ -2,7 +2,7 @@ defmodule GallformersWeb.DesignSystem.Conformance do
   @moduledoc """
   Finds styling that bypasses the design system, so it can only shrink.
 
-  The design system (docs/design-system/) styles through semantic tokens and
+  The design system (DESIGN.md) styles through semantic tokens and
   components. This ratchet scans templates and stylesheets for the things it
   replaces: Tailwind's raw palette and type scale, off-system radii and
   shadows, arbitrary values, `dark:` variants, inline styles, hex colors and
@@ -37,7 +37,7 @@ defmodule GallformersWeb.DesignSystem.Conformance do
   def baseline_path, do: "test/support/design_system_baseline.json"
 
   @impl Heartwood.Guardrails.Patterns
-  def intro, do: "New styling bypasses the design system (docs/design-system/)."
+  def intro, do: "New styling bypasses the design system (DESIGN.md)."
 
   @impl Heartwood.Guardrails.Patterns
   def outro,
@@ -91,7 +91,7 @@ defmodule GallformersWeb.DesignSystem.Conformance do
         name: :arbitrary_value,
         files: @templates,
         pattern: ~r/#{@start}#{@variants}-?[a-z][a-z0-9-]*-\[[^\]\s"]+\]/,
-        hint: "Use a token. If none fits, propose one in docs/design-system/foundations.md first."
+        hint: "Use a token. If none fits, propose one in DESIGN.md first."
       ],
       [
         name: :dark_variant,

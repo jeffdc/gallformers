@@ -185,6 +185,16 @@ defmodule GallformersWeb.AboutControllerTest do
       assert html =~ "Gallformers Contributors"
     end
 
+    test "states the site's licence, CC BY-NC-SA 4.0, as the footer does", %{conn: conn} do
+      conn = get(conn, ~p"/about")
+      html = html_response(conn, 200)
+
+      assert html =~
+               ~r{released under a\s*<a[^>]*href="https://creativecommons\.org/licenses/by-nc-sa/4\.0/"[^>]*>\s*CC BY-NC-SA 4\.0\s*</a>}
+
+      refute html =~ "https://creativecommons.org/licenses/by/4.0/"
+    end
+
     test "displays NSF funding information", %{conn: conn} do
       conn = get(conn, ~p"/about")
       html = html_response(conn, 200)

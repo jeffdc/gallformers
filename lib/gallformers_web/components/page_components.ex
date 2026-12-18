@@ -7,7 +7,7 @@ defmodule GallformersWeb.PageComponents do
   A page is a `page_header` (its only `h1`), then `section`s: headings on a
   rule, not boxes. A `panel` is a separate object on the page; a `rail` is
   the side column of a detail or edit page. See
-  docs/design-system/components.md ("Page structure") and patterns.md.
+  docs/design-system/components.md.
   """
   use Phoenix.Component
 
@@ -239,8 +239,8 @@ defmodule GallformersWeb.PageComponents do
   @doc """
   Tabs that are links: each tab is its own page (Browse's "By what causes
   them", "By host plant", "By place"). The current tab carries
-  `aria-current="page"`. For tabs that switch content within a page, use
-  `tabs`.
+  `aria-current="page"`. Not for tabs that switch content within a page:
+  there is no component for those yet.
 
       <.tab_nav label="Browse by">
         <:tab navigate={~p"/galls"} current>By what causes them</:tab>

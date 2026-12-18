@@ -5,11 +5,12 @@ defmodule GallformersWeb.Plugs.ContentSecurityPolicy do
   Swagger UI).
 
   The policy itself is the router's literal, passed to
-  `put_secure_browser_headers` (rules.md X4); this plug runs after it. It
-  puts the nonce in `script-src` and in `conn.assigns.csp_nonce`, where the
-  pages' `csp_nonce_assign_key` option finds it, and adds the `:sources`
-  option's hosts to `script-src` and `style-src`. `style-src` gets no
-  nonce: one would turn off its `'unsafe-inline'`.
+  `put_secure_browser_headers` and enforced on every page; this plug runs
+  after it. It puts the nonce in `script-src` and in
+  `conn.assigns.csp_nonce`, where the pages' `csp_nonce_assign_key` option
+  finds it, and adds the `:sources` option's hosts to `script-src` and
+  `style-src`. `style-src` gets no nonce: one would turn off its
+  `'unsafe-inline'`.
   """
 
   import Plug.Conn

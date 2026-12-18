@@ -1,7 +1,6 @@
 /* ==========================================================================
    Gallformers design system — element defaults
    In @layer base, so any utility class on an element overrides these.
-   Documentation: docs/design-system/foundations.md
    ========================================================================== */
 
 @layer base {

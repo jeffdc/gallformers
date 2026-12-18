@@ -2,9 +2,8 @@ defmodule Gallformers.Import.NameVariants do
   @moduledoc """
   Spelling and ending variants of a Latin epithet, for the import's
   suggestions (queue triage rules F and G): a name the tree or WCVP holds in
-  another spelling is offered to a curator, never resolved
-  (`docs/import/producer-guide-background.md`, *What Gallformers does on
-  import*: fuzzy matching may only suggest).
+  another spelling is offered to a curator, never resolved: fuzzy matching
+  may only suggest, since resolving on it joined different species.
 
     * Endings: -us/-a/-um, -er/-ra/-rum, -is/-e (gender), -a/-ae, -i/-ii.
     * Spellings: ii/i inside the word ("vacciniifoliae", "vaccinifoliae"),

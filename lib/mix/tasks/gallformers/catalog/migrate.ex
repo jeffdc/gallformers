@@ -18,7 +18,7 @@ defmodule Mix.Tasks.Gallformers.Catalog.Migrate do
   ## Usage
 
       MIX_ENV=dev mix gallformers.catalog.migrate
-      MIX_ENV=dev mix gallformers.catalog.migrate --skip-pending --reports docs/plans/catalog --no-s3
+      MIX_ENV=dev mix gallformers.catalog.migrate --skip-pending --reports tmp/catalog --no-s3
       MIX_ENV=dev mix gallformers.catalog.migrate --name-suffixes path/to/name_suffixes.csv
       MIX_ENV=test mix gallformers.catalog.migrate --curated test/support/fixtures/catalog_migration --no-s3
 

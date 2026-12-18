@@ -1,7 +1,6 @@
 defmodule GallformersWeb.HostLive do
   @moduledoc """
-  The Host page, on the design system (matter bc0d; layout in
-  docs/design-system/patterns.md, "Detail page"): a plant from
+  The Host page, on the design system: a plant from
   `Gallformers.Taxa.host_page/1` (its names, each with its authority
   upright after the italic name, and lineage), "Identify a gall
   on …", the Galls on it as the rank pages' list (`GallformersWeb.RankGalls`,
@@ -9,10 +8,10 @@ defmodule GallformersWeb.HostLive do
   exclusions), a pointer to the Galls on its genus as a whole, its photos,
   its range (framed on the native range; Enlarge opens a large map), its
   synonyms and See also. Citations on plants were not migrated, so the page
-  has no Sources (`803b`, decision 1). An unknown or malformed ID, a Gall or
+  has no Sources. An unknown or malformed ID, a Gall or
   a plant above species rank is a 404.
 
-  Edit mode (`?edit`, curators; matter `ec2c`): the plant's name, its
+  Edit mode (`?edit`, curators): the plant's name, its
   authorship, synonyms and range are edited into the curator's tray (`GallformersWeb.HostLive.Editor`;
   the range on the Host range editor,
   `GallformersWeb.Admin.TaxonomyLive.RangeEditor`, in a dialog), delete and

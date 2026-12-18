@@ -4,7 +4,7 @@ defmodule GallformersWeb.RankGalls do
   current Inducer is in the taxon's subtree) or a place page (the Galls that
   known there), as photo cards or a table, with
   facets (Host genus, plant part, form, season), the page's name filter, its
-  sort, and pagination (docs/design-system/patterns.md, "Rank pages").
+  sort, and pagination.
 
   `load/1` reads the Galls; the rest is pure. A list is a map: the Galls
   (`all`), the facet selection, the view, the page, and what the last

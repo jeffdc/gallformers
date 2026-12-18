@@ -5,8 +5,7 @@ defmodule GallformersWeb.FeedbackComponents do
 
   A `notice` is a message inline in the page; a `dialog` is the one modal,
   opened with `show_dialog/2` and closed with `hide_dialog/2`. See
-  docs/design-system/components.md ("Feedback", "Overlays") and patterns.md
-  ("Confirmation", "Errors").
+  docs/design-system/components.md.
   """
   use Phoenix.Component
 

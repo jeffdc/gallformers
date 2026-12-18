@@ -4,8 +4,9 @@ defmodule GallformersWeb.Router do
   alias GallformersWeb.Plugs.ContentSecurityPolicy
   alias GallformersWeb.Plugs.FetchCurrentUser
 
-  # The Content-Security-Policy (rules.md X4). A literal string, because
-  # that is the only form Sobelow's Config.CSP check reads. The images CDN is
+  # The Content-Security-Policy, enforced on every page, with violations
+  # reported to /csp-reports. A literal string, because that is the only
+  # form Sobelow's Config.CSP check reads. The images CDN is
   # config :gallformers, :images, cdn_url; the script hash is the root
   # layout's theme-init script; LiveDashboard's fonts are data: URLs;
   # frame-src is for dev's live-reload frame.
@@ -358,9 +359,10 @@ defmodule GallformersWeb.Router do
       forward "/mailbox", Plug.Swoosh.MailboxPreview
     end
 
-    # The design system's living reference and page mockups
-    # (docs/design-system/README.md, mockups.md). Dev only; the modules live
-    # in dev/gallformers_web, compiled only in the dev environment.
+    # The design system's living reference, and page mockups: proposed pages
+    # made of the real components and data, so they render as the built page
+    # would. Dev only; the modules live in dev/gallformers_web, compiled only
+    # in the dev environment.
     scope "/dev", GallformersWeb.Dev do
       pipe_through :browser
 

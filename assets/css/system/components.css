@@ -252,8 +252,8 @@
   /* ---------------------------------------------------------------------
      Form controls (CoreComponents.input, the typeahead family, search_input):
      one height (h-ctl, from the density), one border and radius, one focus.
-     Look only: the components' markup and behavior are unchanged
-     (docs/design-system/components.md, "Forms").
+     Look only: this sets how the controls look, not their markup or
+     behavior.
      --------------------------------------------------------------------- */
   .gf-label {
     display: block;

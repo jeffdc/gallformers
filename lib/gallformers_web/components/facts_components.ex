@@ -1469,10 +1469,10 @@ defmodule GallformersWeb.FactsComponents do
     do: Map.get(@trait_labels, trait, trait |> humanize() |> String.capitalize())
 
   @doc """
-  A Fact-backed value on a page (`components.md`, `fact_ref`): the value
-  with a dotted underline, a button that sends `on_select` with the Fact's
-  key (`GallformersWeb.FactKey`) to open the `fact_inspector` on it. The
-  Fact is one of `Gallformers.Import.gall_facts/1`'s. With `proposed`, a
+  A Fact-backed value on a page: the value with a dotted underline, a
+  button that sends `on_select` with the Fact's key
+  (`GallformersWeb.FactKey`) to open the `fact_inspector` on it. The Fact
+  is one of `Gallformers.Import.gall_facts/1`'s. With `proposed`, a
   value an open action would add: `text`, marked proposed, not selectable.
   """
   attr :fact, :map, default: nil, doc: "a Fact from `Gallformers.Import.gall_facts/1`"
@@ -1557,9 +1557,8 @@ defmodule GallformersWeb.FactsComponents do
   defp ref_value(%{fact: %{kind: :alias}} = assigns), do: ~H|{@fact.value.name}|
 
   @doc """
-  Who says so about one Fact, beside the page (`components.md`,
-  `fact_inspector`): its kind, its value, what it is of, its standing, and
-  one block per Source, Gallformers first, then the others newest first
+  Who says so about one Fact, beside the page: its kind, its value, what
+  it is of, its standing, and one block per Source, Gallformers first, then the others newest first
   (`Gallformers.Import.gall_facts/1` orders them). A labelled region
   placed by `gf-sheet`: a bottom sheet on phones, in the rail on wide
   screens; each `fact_ref` controls it by `id`.

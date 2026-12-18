@@ -1,8 +1,7 @@
 defmodule GallformersWeb.RankPageComponents do
   @moduledoc """
-  The rank pages' parts (genus, section, family and the intermediate ranks;
-  docs/design-system/patterns.md, "Rank pages" and "Plant pages"): the
-  Galls list with facets (`rank_galls`), the plants table (`plant_table`)
+  The rank pages' parts (genus, section, family and the intermediate
+  ranks): the Galls list with facets (`rank_galls`), the plants table (`plant_table`)
   with its Gallformer-genus filter (`inducer_genera_panel`), the Galls on a
   taxon as a whole (`galls_on_panel`), the taxa within (`children_list`),
   and the admin edit button.

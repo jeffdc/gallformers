@@ -1,9 +1,9 @@
 defmodule GallformersWeb.RecordRemoval do
   @moduledoc """
-  Delete and merge for a Gall or a taxon, where its page is edited (matter
-  `ec2c`, "Deletes"): the Gall page in Edit mode, a plant's page in Edit
-  mode and the taxonomy admin's page of a taxon. A `:danger` panel at the
-  foot of the rail (patterns.md, "Admin edit page") with Delete… and, for a
+  Delete and merge for a Gall or a taxon, where its page is edited: the
+  Gall page in Edit mode, a plant's page in Edit mode and the taxonomy
+  admin's page of a taxon. A `:danger` panel at the foot of the rail, where
+  every edit page keeps its destructive actions, with Delete… and, for a
   Gall or a plant, Merge into another….
 
     * **Delete** works out what the delete would do
