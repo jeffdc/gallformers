@@ -114,7 +114,7 @@ In outline (`mix xref graph` has the detail):
 
 - **Toolchain**: one Nix flake for dev and CI, loaded by direnv; the project's Postgres runs on `127.0.0.1:54317` (`scripts/dev-db`). The Dockerfiles must match the flake, which heartwood_guardrails' `check-toolchain` checks.
 - **Checks**: what `mix precommit` and `make done-checks` run is in AGENTS.md and CODING_STANDARDS.md; which check holds which rule is under [Rules](#rules). The guardrails (commit gate, push guard, ratchets, retirements, `check-toolchain`, the architecture review) come from heartwood_guardrails, pinned by tag and configured in `dev/guardrails/config.sh`.
-- **Release**: PRs to `main`, merged by the maintainer. A green CI run on `main` deploys to Fly, then runs `mix smoke_test` against the site.
+- **Release**: PRs to `main`, merged by the maintainer. A green CI run on `main` deploys the commit it tested to Fly, then runs `mix smoke_test` against the site. A manual Deploy run is refused unless started from `main`, and a deploy run restores CI's cache without saving it.
 - **Preview**: a second Fly app (`fly.preview.toml`), deployed by hand with `make preview`. It writes images under a `preview/` prefix and shares the private bucket with production.
 - **Infrastructure**: AWS (S3, CloudFront, IAM, Route53, the downdetector Lambda) is in OpenTofu under `infra/` ([infra/README.md](../../infra/README.md)); the Fly apps, Postgres and secrets, Auth0 and the registrar are outside it.
 - **Environments**: dev with private storage on local disk and the auth bypass; tests on a database per checkout, rebuilt from `priv/repo/test_seeds.sql` through the catalog migration, with S3 off, iNaturalist through `Req.Test` and Oban inline.
@@ -198,5 +198,5 @@ The rules the code must follow. A check fails when its rule is broken, or, for a
 |---|---|---|
 | O5 | Environment variables are read only in `config/runtime.exs`. | review |
 | O6 | Production fails loudly on a missing secret. | review |
-| O8 | Only `main` deploys to production. | review |
+| O8 | Only `main` deploys to production. | `deploy.yml`'s guard on manual runs; the rest: review |
 | O9 | Production runs one machine, and code may assume it. | review |

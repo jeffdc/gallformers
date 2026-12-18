@@ -15,10 +15,16 @@ on:
       - 'flake.lock'
       - 'Dockerfile'
       - 'Dockerfile.preview'
+      - '.dockerignore'
+      - 'fly.toml'
+      - 'docker-entrypoint.sh'
+      - 'rel/**'
+      - 'API_VERSION'
       - 'scripts/**'
       - 'dev/**'
       - '.credo.exs'
       - '.github/workflows/ci.yml'
+      - '.github/workflows/deploy.yml'
   pull_request:
     branches: [main, taxogall]
   workflow_dispatch:
