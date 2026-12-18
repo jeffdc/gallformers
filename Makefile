@@ -121,7 +121,7 @@ hooks:
 # =============================================================================
 
 # Start development server (ensures deps and assets are ready).
-# Development needs no secrets (.env.sample); run it inside the dev shell.
+# Development needs no secrets; run it inside the dev shell.
 dev: setup
 	PREVIEW_DEPLOY=true mix phx.server
 

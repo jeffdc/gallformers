@@ -107,7 +107,7 @@ api/bin/
 .direnv/
 .envrc.local
 
-# Environment secrets (copy .env.sample to .env)
+# Local env files. Nothing loads them; ignored so a stray credential is never committed.
 .env
 .env.local
 .env*.local

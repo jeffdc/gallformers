@@ -21,6 +21,8 @@ make dev                # start the dev server
 
 Visit [localhost:4000](http://localhost:4000) in your browser.
 
+Development needs no secrets and loads no `.env`: admin pages use the dev auth bypass (`config/dev.exs`), private storage is on local disk and the database is the dev shell's Postgres. Never keep production credentials in a file or your shell profile.
+
 ## Prerequisites
 
 - **[Nix](https://github.com/NixOS/nix-installer)** with flakes enabled. The NixOS community installer: `curl -sSfL https://artifacts.nixos.org/nix-installer | sh -s -- install --enable-flakes`

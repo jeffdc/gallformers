@@ -39,8 +39,8 @@ if System.get_env("PHX_BIND") == "0.0.0.0" do
 end
 
 # Auth0 configuration
-# In development, these can be set in .env or config/dev.secret.exs
-# In production, these must be set as environment variables
+# Development needs none: admin login uses the dev auth bypass (config/dev.exs).
+# In production, these are set as Fly secrets
 # Note: callback_url is set in prod.exs (compile-time) because Ueberauth.init runs at compile time
 if auth0_domain = System.get_env("AUTH0_DOMAIN") do
   config :ueberauth, Ueberauth.Strategy.Auth0.OAuth,
