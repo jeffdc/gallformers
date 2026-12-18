@@ -1,4 +1,4 @@
-Gallformers' rules are in the [Rules](../../docs/architecture/README.md#rules) section of `docs/architecture/README.md`, each with its check, or "review" where no check holds it; known violations are in `docs/backlog.md`. These questions cover the rules that need judgement, or whose checks see only part of them. For each, report new violations, and say whether a check could now hold the rule.
+Gallformers' rules are in the [Rules](../../docs/architecture/README.md#rules) section of `docs/architecture/README.md`, each with its check, or "review" where no check holds it; the [2026-11-26 baseline review](../../docs/architecture/reviews.md) recorded the violations and the gaps in the checks, and known violations are in `docs/backlog.md`. These questions cover the rules that need judgement, or whose checks see only part of them. For each, report new violations, and say whether a check could now hold the rule.
 
 1. **Contexts and their tables (S1, S4).** Has any module started querying another context's schemas, associations or string table names, beyond S1's accepted exceptions? Is each accepted exception still needed? Does the gall system still reach taxonomy other than through its API?
 2. **One write path and audit (S5, S6).** Does any new write path bypass the code the editing screen and the import share? Does any write to a tracked table lack an actor? Has a new table been left out of the audit layer?
@@ -11,4 +11,4 @@ Gallformers' rules are in the [Rules](../../docs/architecture/README.md#rules) s
 9. **Tests (T3, T5, T6).** Hard-coded seed IDs, `Process.sleep`, flash-only assertions?
 10. **Configuration (O5).** Is an environment variable read outside `config/runtime.exs`?
 11. **Shared code.** Is there code gallformers has that Oak Compendium has too and that should move to heartwood? Is any guardrail code copied rather than used from the dependency?
-12. **The gaps.** Which rules marked "review" or "advisory" could a check now hold, and which advisory checks could now fail the build?
+12. **The gaps.** Which of the baseline review's gaps in the checks are closed, and which could close now?
