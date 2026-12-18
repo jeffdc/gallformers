@@ -24,6 +24,8 @@ The decisions that shape the system, each one a newcomer might plausibly undo wi
 
 **The new back-end is built in place on `taxogall`, with no facade and no dual-write.** The model changes so much that it is a rewrite, and old and new meet only at one rehearsed cutover, so a facade over the old tables would never pay off. Until cutover the old tables stay, read only by the catalog migration (S10). Rules out building alongside the old system: a separate schema, duplicate pages behind a route flip, or new tables shipped dark.
 
+**Only `main` deploys to production; a production fix goes through `main` first.** Until cutover `taxogall` holds the new back-end, and a deploy from it would put that on production. A fix gets its own small branch off `main` and reaches `taxogall` with the next merge of `main`. Rules out deploying from any other branch, by hand or by a manual Deploy run, and fixing production on `taxogall`.
+
 **Real data is built on preview and replayed onto production at cutover.** Real data is never built on a developer's machine, and the live site must stay editable while Sources are processed. At cutover production is migrated fresh and preview's work replayed from the replay log, rehearsed until boring; Sources made on preview are numbered from a reserved range, so a Source ID means the same Source everywhere. Rules out curating on a local copy and a one-shot data copy at cutover.
 
 **The public API is kept, released on the new back-end as `/api/v3`, with `/api/v2` answering 410.** The old API has real users. Rules out dropping the public API, and serving the old shape from the new model.

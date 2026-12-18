@@ -49,8 +49,8 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
 
     # Toolchain from the flake's dev shell (flake.nix), same as CI and local dev.
-    # Not yet a required check: it fails until Earmark (retired) is replaced and the
-    # vulnerable deps are upgraded; then the ruleset on main requires it.
+    # Not a required check: the ruleset on main doesn't list it. `make done-checks`
+    # runs the same audits.
     defaults:
       run:
         shell: 'nix develop -c bash -e {0}'
