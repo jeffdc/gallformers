@@ -23,6 +23,10 @@ HEARTWOOD_LIB="lib/"
 # Gallformers' questions for the reuse reviewer, added to its packet.
 HEARTWOOD_CHECKLIST=dev/guardrails/checklist.md
 
+# The maintainer's dev server, which heartwood's bin/stop-dev-server refuses
+# to stop: 4000, the port make dev uses.
+HEARTWOOD_PROTECTED_PORTS="4000"
+
 # The architecture review (mix heartwood.architecture) reads the docs in
 # docs/architecture/ and gallformers' questions in
 # dev/guardrails/architecture.md; contexts are named by three path segments
