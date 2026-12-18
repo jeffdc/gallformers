@@ -1,8 +1,24 @@
 # Design and the UI
 
-Child 2 of [Taxogall](README.md). Not yet planned: this doc holds its backlog until it is next (the README's [child plans](README.md#child-plans) say what it needs and what can start early).
+Child 2 of [Taxogall](README.md). Started 2026-11-30.
 
 **Finished when:** The open cross-cutting decisions are recorded, every needed screen is accounted for, and Jeff has used the missing or changed screens with stubs clearly marked. The overview and curator guide have an agreed shape.
+
+## Plan
+
+Each decision is a brief for Jeff (the code rechecked, options, a recommendation, the real screens or mockups), settled with him and recorded where it belongs: the domain doc, the architecture docs, or the child docs it shapes. They come in the order the spine needs them; the README's decision table says what each gates. The backlog below holds each one's input until it is next. The 2026-11-30 backlog read found nothing new for this child: the Host-range proposal idea is already in Ranges.
+
+| Decision | Status |
+|---|---|
+| Editing (with Undo, the curation rules, and taxon creation against all-or-nothing packages) | In progress: brief with Jeff (2026-11-30; his markup copy `docs/plans/editing-decision.md`, gitignored) |
+| Audit | Not started |
+| Plants | Not started |
+| UI: the screen accounting, then interfaces and stubs | Not started; after editing, which decides how many screens there are |
+| Taxonomy | Not started |
+| Notes | The categories' analysis in review |
+| Ranges, Vocabulary, Public, Overview | Not started |
+
+Building in this child starts only after the editing decision.
 
 ## Backlog
 

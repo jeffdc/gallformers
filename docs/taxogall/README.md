@@ -26,7 +26,7 @@ Done when:
 |---|---|---|---|---|---|
 | 0 | House in order: the [cleanup plan](../cleanup/README.md), including the architecture baseline | | | Done (2026-11-27) | [cleanup](../cleanup/README.md) |
 | 1 | Regroup the old tracker's phases into children 2–15, and order them | 0 | 0 | Done (2026-11-27); its content now lives in this table and the child docs | |
-| 2 | Design and the UI | 1 | its decisions, each before the work it shapes | Next: the editing decision first | [design-and-ui](design-and-ui.md) |
+| 2 | Design and the UI | 1 | its decisions, each before the work it shapes | In progress: the editing decision, brief with Jeff | [design-and-ui](design-and-ui.md) |
 | 3 | Collecting Source documents | 1 | 1 | Can start | [source-documents](source-documents.md) |
 | 4 | Review cleanup | 2 editing | 2 editing | Not started | [review-cleanup](review-cleanup.md) |
 | 5 | One write path and editor | 2 editing (the writer inventory alongside 4) | writers: 4, 2 audit, 2 plants; editor: writers, 2 UI, 2 taxonomy | Not started | [write-path-and-editor](write-path-and-editor.md) |
