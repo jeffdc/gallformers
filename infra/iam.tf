@@ -19,6 +19,12 @@ resource "aws_iam_user" "litestream_gallformers" {
     Project   = var.project
     ManagedBy = "opentofu"
   }
+
+  # The console stores an access key's description as a user tag keyed by the
+  # key ID, and keys are rotated by hand, so tags change outside OpenTofu.
+  lifecycle {
+    ignore_changes = [tags, tags_all]
+  }
 }
 
 resource "aws_iam_user" "s3_upload" {
@@ -27,6 +33,12 @@ resource "aws_iam_user" "s3_upload" {
   tags = {
     Project   = var.project
     ManagedBy = "opentofu"
+  }
+
+  # The console stores an access key's description as a user tag keyed by the
+  # key ID, and keys are rotated by hand, so tags change outside OpenTofu.
+  lifecycle {
+    ignore_changes = [tags, tags_all]
   }
 }
 

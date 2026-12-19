@@ -83,6 +83,7 @@ All AWS resources are in **`us-east-1`** (N. Virginia), the region CloudFront re
 
 - **`s3-upload`** - The app's S3 user (policy `GallformersImageUpload`): `GetObject`, `Put*` and `DeleteObject` on objects, and `ListBucket`, in the images and private buckets. Its keys are the Fly secrets `S3_PUT_AWS_ACCESS_KEY_ID` and `S3_PUT_AWS_SECRET_ACCESS_KEY`.
 - **`litestream-gallformers`** - The database snapshot workflow's user (policy `LitestreamGallformersBackup`): get, put, delete and list in `gallformers-backups` and `gallformers-full-backups`. Its keys are the GitHub Actions secrets `LITESTREAM_ACCESS_KEY_ID` and `LITESTREAM_SECRET_ACCESS_KEY`. The names are historical from the SQLite/Litestream era.
+- Both users' access keys are created and rotated by hand in the console, outside OpenTofu. The console stores a key's description as a user tag keyed by the key ID, so OpenTofu ignores both users' tags.
 - The downdetector Lambda's role, allowed to write its logs and publish to its SNS topic.
 
 ### State
