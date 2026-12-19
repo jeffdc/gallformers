@@ -176,13 +176,12 @@ resource "aws_route53_record" "org_dkim" {
   records = ["v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA9Whgx9AobrXsAknL3rYvPfVbGGZxqiqTlRaJO7uU9cXrXVPsKU1v2jBqdejoK1I1XnriNRI+6yD446/P7ccyd4Xng+gkEaqKnFQgM6XH6tvY2lAR0uTPJNu2Ujz9yYJF0lmcZ4+YFvNM5jqd51xr8VfY/3JZYrfrin4GKNGlVVoz+W1VL9+tbPX3xTDd9kHxD\"\"q1Rl0XJ8eprsMQbEew/aP4DbOnG5FYKjILW4x7DMN+/PtuEXPXWm+eTD7VpZYimgEm2b2hg8mOL8+Ge8bT6dSerbbaG0HtK4YOEsXhEXhclf0YPQ2hHB++R9Ie3y2q9FwUEMFBjTzFBs5+n8RTnQQIDAQAB;"]
 }
 
-# Monitoring only for now; move to p=quarantine once mail is known to pass.
 resource "aws_route53_record" "org_dmarc" {
   zone_id = aws_route53_zone.org.zone_id
   name    = "_dmarc.gallformers.org"
   type    = "TXT"
   ttl     = 3600
-  records = ["v=DMARC1; p=none; rua=mailto:dmarc@gallformers.org"]
+  records = ["v=DMARC1; p=quarantine; rua=mailto:dmarc@gallformers.org"]
 }
 
 # -----------------------------------------------------------------------------
