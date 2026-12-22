@@ -118,20 +118,26 @@ defmodule Gallformers.Import.Queue do
 
   # -- validating decisions ----------------------------------------------------
 
-  @doc "Checks `decision` fits `item`, adding errors on `:decision` to `changeset`."
-  @spec validate_decision(Ecto.Changeset.t(), QueueItem.t(), map()) :: Ecto.Changeset.t()
-  def validate_decision(changeset, item, decision) when is_map(decision) do
+  @doc """
+  Checks `decision` fits `item`, adding errors on `:decision` to `changeset`.
+  `opts` are the decision's (`Gallformers.Import.decide_queue_item/4`).
+  """
+  @spec validate_decision(Ecto.Changeset.t(), QueueItem.t(), map(), keyword()) ::
+          Ecto.Changeset.t()
+  def validate_decision(changeset, item, decision, opts \\ [])
+
+  def validate_decision(changeset, item, decision, opts) when is_map(decision) do
     {choice, rest} = Map.split(decision, Map.keys(decision) -- ["note"])
 
     with :ok <- check_note(rest),
-         :ok <- check_host_or_choice(item, choice) do
+         :ok <- check_host_or_choice(item, choice, opts) do
       changeset
     else
       {:error, message} -> add_error(changeset, :decision, message)
     end
   end
 
-  def validate_decision(changeset, _item, _decision),
+  def validate_decision(changeset, _item, _decision, _opts),
     do: add_error(changeset, :decision, "must be a map")
 
   # A decision's note (older decisions; notes are saved on their own now).
@@ -139,13 +145,13 @@ defmodule Gallformers.Import.Queue do
   defp check_note(_rest), do: :ok
 
   # The questions of no package take their own shapes.
-  defp check_host_or_choice(%QueueItem{kind: :taxonomy_acceptance}, choice),
+  defp check_host_or_choice(%QueueItem{kind: :taxonomy_acceptance}, choice, _opts),
     do: TaxonomyQueue.check(choice)
 
-  defp check_host_or_choice(%QueueItem{kind: :split_inducer} = item, choice),
+  defp check_host_or_choice(%QueueItem{kind: :split_inducer} = item, choice, _opts),
     do: SplitQuestions.check(item, choice)
 
-  defp check_host_or_choice(item, choice) do
+  defp check_host_or_choice(item, choice, opts) do
     cond do
       GallDecisions.gall?(item) ->
         {extras, choice} = GallDecisions.split(choice)
@@ -163,14 +169,14 @@ defmodule Gallformers.Import.Queue do
              do: Disputes.check_extras(item, extras, choice)
 
       true ->
-        or_choice(check_name(item, choice), item, choice)
+        or_choice(check_name(item, choice, opts), item, choice)
     end
   end
 
   # A name decided new, else a Host decision.
-  defp check_name(item, choice) do
+  defp check_name(item, choice, opts) do
     with other when other in [false, :other] <-
-           NewTaxonDecisions.name?(item) && NewTaxonDecisions.check(item, choice),
+           NewTaxonDecisions.name?(item) && NewTaxonDecisions.check(item, choice, opts),
          do: HostDecisions.host?(item) && HostDecisions.check(item, choice)
   end
 

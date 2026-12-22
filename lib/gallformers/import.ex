@@ -1500,7 +1500,7 @@ defmodule Gallformers.Import do
     changeset =
       item
       |> QueueItem.decide_changeset(decision, actor)
-      |> Queue.validate_decision(item, decision)
+      |> Queue.validate_decision(item, decision, opts)
 
     if changeset.valid? do
       # What carrying it out logged, and what it says it moved besides

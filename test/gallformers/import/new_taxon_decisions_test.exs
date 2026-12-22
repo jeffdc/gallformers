@@ -680,5 +680,36 @@ defmodule Gallformers.Import.NewTaxonDecisionsTest do
       assert {:ok, 4} = Replay.run(entries, actor: test_actor())
       assert {:ok, _the_only_one} = Taxa.resolve_name("Zzfixtus ignotus")
     end
+
+    test "an older log, a waiting question's name created by another approval, replays", ctx do
+      new = %{"new" => true, "parent_id" => ctx.genus.id}
+
+      {first, _} =
+        logged_and_undone(fn ->
+          package = one_name()
+          decide!(item(package), new)
+          {:ok, _} = Import.approve_package(test_actor(), package)
+        end)
+
+      {second, _} =
+        logged_and_undone(fn ->
+          package =
+            deliver(
+              [{"t7", "Zzfixtus ignotus", "species"}, {"t8", "Zzalia una", "species"}],
+              for(
+                {id, ref} <- [{"a1", "t7"}, {"a2", "t8"}],
+                do: act(id, "name", %{"taxon" => ref})
+              )
+            )
+
+          decide!(item(package, "t8"), %{"skip" => true})
+          decide!(item(package), new)
+          {:ok, _} = Import.approve_package(test_actor(), package)
+        end)
+
+      [skip | rest] = before_taxa(second)
+      assert {:ok, 5} = Replay.run([skip | before_taxa(first)] ++ rest, actor: test_actor())
+      assert {:ok, _the_only_one} = Taxa.resolve_name("Zzfixtus ignotus")
+    end
   end
 end

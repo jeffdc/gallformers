@@ -47,29 +47,31 @@ defmodule Gallformers.Import.NewTaxonDecisions do
   @doc """
   Checks the choice of a decision (without its note) on a name `item`:
   `:ok`, `{:error, message}`, or `:other` when it doesn't decide it new.
+  With `opts[:create]` false (`carry_out/4`) the tree may hold the name
+  already: approving the package then finds it.
   """
-  @spec check(QueueItem.t(), map()) :: :ok | {:error, String.t()} | :other
-  def check(item, choice) do
+  @spec check(QueueItem.t(), map(), keyword()) :: :ok | {:error, String.t()} | :other
+  def check(item, choice, opts) do
     case Map.drop(choice, ["parent_id", "taxon_id"]) do
-      %{"new" => true} = rest when map_size(rest) == 1 -> check_new(item, choice)
+      %{"new" => true} = rest when map_size(rest) == 1 -> check_new(item, choice, opts)
       _ when is_map_key(choice, "parent_id") -> {:error, "parent_id goes only with new"}
       _ -> :other
     end
   end
 
   # Decided already (a decision replayed): its taxon was created before it.
-  defp check_new(_item, %{"taxon_id" => id}) do
+  defp check_new(_item, %{"taxon_id" => id}, _opts) do
     if is_integer(id) and Taxa.get_taxon(id),
       do: :ok,
       else: {:error, "taxon_id must be the taxon created"}
   end
 
-  defp check_new(item, choice) do
+  defp check_new(item, choice, opts) do
     new = new_taxon(item, choice)
 
     with :ok <- check_rank(new),
          :ok <- check_parent(new, choice),
-         do: check_unheld(new)
+         do: if(opts[:create] == false, do: :ok, else: check_unheld(new))
   end
 
   defp check_rank(%{name: ""}), do: {:error, "the Source gives no name"}
