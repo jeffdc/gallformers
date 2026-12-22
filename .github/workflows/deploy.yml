@@ -20,6 +20,8 @@ jobs:
   deploy:
     name: Deploy to Fly.io
     runs-on: ubuntu-latest
+    # The deploy token is a secret of this environment, which only main may use.
+    environment: production
     # Only deploy main: a manual run started from main, or a successful CI run for a push
     # to this repository. The branches filter above matches on name alone, so without the
     # event and repository checks a fork's pull request from a branch named main would match.
