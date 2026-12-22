@@ -70,7 +70,7 @@ The Undo rule these refine (Jeff, 2026-11-05: acceptable): Undo of a decided rev
 
 ### Taxonomy
 
-- **The taxonomy API design session** (Jeff, 2026-11-15: a separate design session, learning from prior art, such as iNaturalist's curation of taxon swaps, splits and merges): how taxonomic acts (rename, move, merge, split, synonymy) are stated, accepted and applied, and what the Gall side sees. Prepare a short brief on prior art (in the README's open design work) and on today's taxonomy writes (`Taxa`, `Import.ApplyTaxonomy`, `Taxa.Sync`), run the session and record the decisions. It reviews the ten taxonomy rules above.
+- **The taxonomy API design session** (Jeff, 2026-11-15: a separate design session, learning from prior art, such as iNaturalist's curation of taxon swaps, splits and merges): how taxonomic acts (rename, move, merge, split, synonymy) are stated, accepted and applied, and what the Gall side sees. Prepare a short brief on prior art (in [open design work](open-design-work.md)) and on today's taxonomy writes (`Taxa`, `Import.ApplyTaxonomy`, `Taxa.Sync`), run the session and record the decisions. It reviews the ten taxonomy rules above.
 
 ### Ranges
 
@@ -97,4 +97,4 @@ The Undo rule these refine (Jeff, 2026-11-05: acceptable): Undo of a decided rev
 
 ### Overview
 
-- **The Gallformers overview, for curators, developers and agents**: how Gallformers works now and how that differs from the old site; the README and AGENTS.md point to it rather than repeating it (one source of truth, Jeff, 2026-11-15), and the domain language stays in the domain doc. Drafted once this child's decisions are settled, reviewed by Jeff, and finished against the actual workflow before curators process Sources on preview. The curator guide (`docs/domain/admin-onboarding.md`, marked out of date) is rewritten as part of it (Jeff, 2026-11-27: a curator guide is user documentation, durable and kept aligned with the domain doc); what is stale in it, and Adam's walk-through, are carried by Process Sources and notes on preview. Input from who it serves is in the README's open design work.
+- **The Gallformers overview, for curators, developers and agents**: how Gallformers works now and how that differs from the old site; the README and AGENTS.md point to it rather than repeating it (one source of truth, Jeff, 2026-11-15), and the domain language stays in the domain doc. Drafted once this child's decisions are settled, reviewed by Jeff, and finished against the actual workflow before curators process Sources on preview. The curator guide (`docs/domain/admin-onboarding.md`, marked out of date) is rewritten as part of it (Jeff, 2026-11-27: a curator guide is user documentation, durable and kept aligned with the domain doc); what is stale in it, and Adam's walk-through, are carried by Process Sources and notes on preview. Input from who it serves is in [open design work](open-design-work.md).

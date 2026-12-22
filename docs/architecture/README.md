@@ -113,7 +113,7 @@ In outline (`mix xref graph` has the detail):
 ## Delivery
 
 - **Toolchain**: one Nix flake for dev and CI, loaded by direnv; the project's Postgres runs on `127.0.0.1:54317` (`scripts/dev-db`). The Dockerfiles must match the flake, which heartwood_guardrails' `check-toolchain` checks.
-- **Checks**: what `mix precommit` and `make done-checks` run is in AGENTS.md and CODING_STANDARDS.md; which check holds which rule is under [Rules](#rules). The guardrails (commit gate, push guard, ratchets, retirements, `check-toolchain`, the architecture review) come from heartwood_guardrails, pinned by tag and configured in `dev/guardrails/config.sh`.
+- **Checks**: what `mix precommit` and `make done-checks` run is in `mix.exs`'s `precommit` alias and the Makefile's `done-checks` target, and when each is required is in AGENTS.md; which check holds which rule is under [Rules](#rules). The guardrails (commit gate, push guard, ratchets, retirements, `check-toolchain`, the architecture review) come from heartwood_guardrails, pinned by tag and configured in `dev/guardrails/config.sh`.
 - **Release**: PRs to `main`, merged by the maintainer. A green CI run on `main` deploys the commit it tested to Fly, then runs `mix smoke_test` against the site. A manual Deploy run is refused unless started from `main`, and a deploy run restores CI's cache without saving it.
 - **Preview**: a second Fly app (`fly.preview.toml`), deployed by hand with `make preview`. It writes images under a `preview/` prefix and shares the private bucket with production.
 - **Infrastructure**: AWS (S3, CloudFront, IAM, Route53, the downdetector Lambda) is in OpenTofu under `infra/` ([infra/README.md](../../infra/README.md)); the Fly apps, Postgres and secrets, Auth0 and the registrar are outside it.

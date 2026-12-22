@@ -359,7 +359,7 @@ can be evaluated deliberately.
 - [ ] **Bump RAM to 1GB** — `fly scale memory 1024`. $3.57/mo increase. Buys headroom while
   investigating memory behavior.
 - [ ] **Extend rate limiting to all routes** — plan written at
-  [docs/plans/2026-02-15-extend-rate-limiting.md](../plans/2026-02-15-extend-rate-limiting.md).
+  `docs/plans/2026-02-15-extend-rate-limiting.md` (a scratch plan, not kept).
   Refactor existing `RateLimiter` plug to be configurable (scope + limit), add to `:browser`
   pipeline at 60 req/min/IP, fix IP detection to use `fly-client-ip`, add 429 error page.
 - [ ] **Add external monitoring** — set up response time monitoring via UptimeRobot or
@@ -407,5 +407,5 @@ The request logger writes JSON with these fields:
 - [20260205-id-tool-n-plus-one-query.md](20260205-id-tool-n-plus-one-query.md) — Previous
   incident with similar overnight degradation pattern. The N+1 query was fixed but the
   underlying memory/contention vulnerability remains.
-- [litestream.yml](../../litestream.yml) — Litestream configuration
+- `litestream.yml` — Litestream configuration (removed when production moved to Postgres)
 - [fly.toml](../../fly.toml) — Fly.io deployment configuration

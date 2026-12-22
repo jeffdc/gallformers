@@ -13,6 +13,7 @@ Public functions have `@doc` and `@spec`; nothing checks that they do, but Dialy
 - **Preload, don't hand-join.** The associations exist; use them.
 - **Count your queries.** Know the query count before and after a change.
 - **Don't cast user input and programmatic fields together.** Cast what the user sends, then set the rest with `put_change/3`.
+- **Durable, retryable or scheduled work runs on `Oban`** (dashboard `/admin/jobs`; [decision D3](docs/architecture/decisions.md)); a plain `GenServer` or `Process.send_after/3` only where persistence and retries don't matter.
 
 Stop and discuss when you see:
 
@@ -54,7 +55,7 @@ Start with a function component; make a LiveComponent only for state or event ha
 </div>
 ```
 
-**Shells.** A LiveView template begins with `<Layouts.app flash={@flash}>` on public pages or `<Layouts.admin flash={@flash} current_user={@current_user}>` on admin pages. The shells render `<.flash_group>`; never call it from a template. What each shell holds: [components.md](docs/design-system/components.md#shell).
+**Shells.** A LiveView template begins with `<Layouts.app flash={@flash}>` on public pages or `<Layouts.admin flash={@flash} current_user={@current_user}>` on admin pages. The shells render `<.flash_group>`; never call it from a template. What each shell holds: [the component catalog](docs/design-system/components/shell-and-page.md#shell).
 
 ## JavaScript
 
@@ -64,7 +65,7 @@ No `<script>` tags and no inline `on*=` handlers; the Content-Security-Policy bl
 
 ## Styling and icons
 
-Style with the design system's token utilities, never Tailwind's palette, type scale or `@apply`; the tokens and the rules for using them are in [DESIGN.md](DESIGN.md), and its conformance test holds them.
+Style with the design system's token utilities, never Tailwind's palette, type scale or `@apply`; the tokens and the rules for using them are in [DESIGN.md](DESIGN.md) and its full text, [.impeccable/design-full.md](.impeccable/design-full.md), and its conformance test holds them.
 
 Icons go through `<.icon>`: Phosphor icons with the `ph-` prefix, the domain icons with `gf-`. Never inline an SVG for an icon. To use a Phosphor icon for the first time, check `assets/vendor/phosphor/`, and if it isn't there:
 
