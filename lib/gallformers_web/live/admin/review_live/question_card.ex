@@ -44,8 +44,8 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
 
   Attributes: `entry` (`GallformersWeb.Admin.ReviewLive.Loader.entry/0`),
   `actor`, `definitions`, `source_name`, `affects` (the Galls and Facts it
-  settles, for the card's Affects), `skip_key`, `readable` (whether "Read
-  the Source" can open its text).
+  settles, for the card's Affects), `skip_key`, `document` (its package's,
+  or nil: each quote's excerpt and passage, and "Read the Source").
   """
   use GallformersWeb, :live_component
 
@@ -53,11 +53,12 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
 
   alias Gallformers.Import
   alias GallformersWeb.Admin.ReviewLive.Answer
+  alias GallformersWeb.Admin.ReviewLive.Document
   alias GallformersWeb.ReviewComponents
 
   @impl true
   def mount(socket),
-    do: {:ok, assign(socket, state() ++ [trait: %{}, passage: []])}
+    do: {:ok, assign(socket, state() ++ [trait: %{}, document: nil])}
 
   # The card's searches reach iNaturalist too (matter `cb28`).
   defp state, do: Answer.state() ++ [noting: false, inat: true]
@@ -89,7 +90,11 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
           |> Answer.read_host(),
         else: socket
 
-    {:ok, assign(socket, choices: Answer.visible_choices(entry))}
+    {:ok,
+     assign(socket,
+       choices: Answer.visible_choices(entry),
+       quotes: card_quotes(entry, socket.assigns.document)
+     )}
   end
 
   # -- events ----------------------------------------------------------------------
@@ -247,8 +252,7 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
       assign(assigns,
         q: q,
         item_id: entry.item.id,
-        trait?: trait?(entry),
-        quotes: if(trait?(entry), do: [], else: entry.quotes)
+        trait?: trait?(entry)
       )
 
     ~H"""
@@ -261,16 +265,15 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
         affects={@affects}
         heading={@q.question}
         scope={if @trait?, do: nil, else: @q.scope}
-        quotes={@quotes}
+        quotes={if @trait?, do: [], else: @quotes}
         notes={@notes}
         item_id={@item_id}
         skip_key={@skip_key}
         on_note="toggle_note"
         note_target={@myself}
-        on_read={@readable && "reader_open"}
+        on_read={@document && "reader_open"}
         on_skip="skip"
       >
-        <ReviewComponents.review_passage :if={@passage != []} blocks={@passage} />
         <ReviewComponents.review_wcvp_panel
           :if={Answer.wcvp_panel?(@entry) and @host != :failed}
           id={"#{@id}-wcvp"}
@@ -320,6 +323,8 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
         :definitions,
         :source_name,
         :entry,
+        :quotes,
+        :document,
         :myself,
         :trait,
         :q
@@ -413,6 +418,7 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
           members={Map.get(@ctx.entry, :members, [])}
           unticked={@ctx.unticked}
           target={@myself}
+          document={@ctx.document}
         />
         <.picker
           :if={@c.picker not in [:keep_galls, :galls]}
@@ -489,6 +495,7 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
         myself: ctx.myself,
         q: q,
         entry: entry,
+        quotes: ctx.quotes,
         trait: ctx.trait,
         term: q.written || "",
         trait_name: Answer.humanize(trait),
@@ -506,9 +513,16 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
     >
       <% answer = @trait[g.ref] %>
       <p class="text-body font-semibold text-ink">{g.name}</p>
-      <.source_quote :for={quote <- gall_quotes(g, @entry)} page={quote[:where]}>
-        <p>“{quote.text}”</p>
-      </.source_quote>
+      <ReviewComponents.review_quote
+        :for={quote <- List.wrap(@quotes[g.ref])}
+        text={quote.text}
+        where={quote[:where]}
+        excerpt={quote[:excerpt] || []}
+        passage={quote[:passage]}
+        on_read={quote[:excerpt] && "reader_open"}
+        item_id={@entry.item.id}
+        ref={quote[:item]}
+      />
       <p data-role="pipeline" class="text-body text-ink-2">{g.line}</p>
       <ReviewComponents.review_disclosure :if={g.said != []} summary="What each AI said">
         <p :for={line <- g.said}>{line}</p>
@@ -577,9 +591,27 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
     """
   end
 
+  # What the card quotes, placed in the document: a Trait term's by Gall
+  # (`ref`), one each; the first place a name we didn't read appears, its
+  # passage open, since the name alone says nothing; else the entry's own.
+  defp card_quotes(%{item: %{kind: :missed_name}} = entry, %{} = doc) do
+    for quote <- Document.placed(doc, entry |> Document.quotes() |> Enum.take(1)),
+        do: Map.merge(quote, %{where: nil, open: true})
+  end
+
+  defp card_quotes(entry, doc) do
+    if trait?(entry) do
+      galls = for g <- entry.question.galls, quote <- gall_quote(g, entry), do: {g.ref, quote}
+      placed = Document.placed(doc, Enum.map(galls, &elem(&1, 1)))
+      galls |> Enum.map(&elem(&1, 0)) |> Enum.zip(placed) |> Map.new()
+    else
+      Document.placed(doc, entry.quotes)
+    end
+  end
+
   # A Gall's quote; a dispute's are the entry's own.
-  defp gall_quotes(%{quotes: [_ | _] = quotes}, _entry), do: Enum.take(quotes, 1)
-  defp gall_quotes(_gall, entry), do: Enum.take(entry.quotes, 1)
+  defp gall_quote(%{quotes: [_ | _] = quotes}, _entry), do: Enum.take(quotes, 1)
+  defp gall_quote(_gall, entry), do: Enum.take(entry.quotes, 1)
 
   # The Trait's values, those a reader chose first, each with its definition.
   defp value_pairs(suggested, defs) do

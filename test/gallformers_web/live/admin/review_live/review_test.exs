@@ -380,6 +380,28 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
       assert decided.decision == %{"categories" => %{"g1" => ["white"], "g2" => ["tan"]}}
     end
 
+    test "a Gall's quote is read in the Source, and the next Gall's from there", %{conn: conn} do
+      %{package: package, item: item} = delivered!()
+      {:ok, view, _html} = review(conn, package, "?stage=traits")
+      gall = "#q-#{item.id}-gall-g2"
+
+      assert has_element?(view, "#{gall} [data-role=excerpt]", "“pale tan and lumpy”")
+      assert has_element?(view, "#{gall} [data-role=passage] mark", "pale tan and lumpy")
+
+      # Both quotes are from one block: only the one asked for is marked.
+      view |> element("#{gall} [data-role=look]") |> render_click()
+      assert has_element?(view, "#source-reader-quotes", "Quote 2 of 2")
+      assert has_element?(view, "#source-reader-body mark", "pale tan and lumpy")
+      refute has_element?(view, "#source-reader-body mark", "pale tan, rough")
+
+      view |> element("#source-reader-find") |> render_change(%{"find" => "lumpy"})
+      view |> element("#source-reader-quotes button", "Previous") |> render_click()
+      assert has_element?(view, "#source-reader-quotes", "Quote 1 of 2")
+      assert has_element?(view, "#source-reader-body mark", "pale tan, rough")
+      # Stepping leaves the find.
+      refute has_element?(view, "#source-reader-hits")
+    end
+
     test "one Gall's answer can be used for the others", %{conn: conn} do
       %{package: package, item: item} = delivered!()
       {:ok, view, _html} = review(conn, package, "?stage=traits")
@@ -536,6 +558,13 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
       assert has_element?(view, "#unit li[data-id='#{item.id}']", "Quercus alba · p. 12")
 
       view |> element("#unit li[data-id='#{item.id}'] button", "Look at it…") |> render_click()
+
+      # Where the Source prints it is open to read, and to look at in place.
+      assert has_element?(view, "#q-#{item.id} button[aria-expanded=true]", "Hide the passage")
+      assert has_element?(view, "#q-#{item.id} [data-role=passage] [data-cited]", "parasitoid")
+      view |> element("#q-#{item.id} [data-role=look]") |> render_click()
+      assert has_element?(view, "#source-reader-body [data-cited]", "parasitoid")
+
       use_answer(view, "Not needed")
 
       assert Import.get_queue_item!(item.id).decision == %{"dismiss" => true}

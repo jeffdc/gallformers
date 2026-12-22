@@ -18,8 +18,8 @@ Part of the [component catalog](../components.md): what each component is for an
 | `review_section` | A collapsible card of questions with a count and a bulk action. |
 | `review_question_row`, `review_row` | A question's row, opening to its detail; the older compact row (vocabulary page). |
 | `review_ask` | The question in plain words. |
-| `review_quote`, `review_passage` | A quote from the Source; the passage around it. |
-| `review_read_source`, `review_reader` | "Read the Source ▸" and the reader panel, with a find box. |
+| `review_quote`, `review_passage` | A quote from the Source with its page, a table row under its column headings, with "Show the passage" and "Look at it in the Source"; the passage around it, the quoted words marked. |
+| `review_read_source`, `review_reader` | "Read the Source ▸" and the reader panel: the whole text, one quote marked at a time, Previous and Next between them, with a find box. |
 | `review_decide_bar`, `review_decided` | Decide; what was decided, and by whom. |
 | `review_notes`, `review_note_list` | A question's notes and the box to add one. |
 | `review_chips` | What a Gallformers note adds and set aside. |

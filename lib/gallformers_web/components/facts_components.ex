@@ -47,7 +47,7 @@ defmodule GallformersWeb.FactsComponents do
   import GallformersWeb.FormComponents, only: [typeahead: 1]
 
   import GallformersWeb.ReviewComponents,
-    only: [review_quote: 1, review_passage: 1, review_value_list: 1]
+    only: [review_quote: 1, review_value_list: 1]
 
   alias Gallformers.Catalog.RelationshipTypes
   alias GallformersWeb.FactKey
@@ -1039,12 +1039,9 @@ defmodule GallformersWeb.FactsComponents do
           where={e.page && "p. #{e.page}"}
           on_passage={@on_passage && passage_key(@entry.batch_id, e.item) && @on_passage}
           passage_key={passage_key(@entry.batch_id, e.item)}
-          passage_open={true}
-        >
-          <:passage :if={Map.has_key?(@passages, passage_key(@entry.batch_id, e.item))}>
-            <.review_passage blocks={Map.fetch!(@passages, passage_key(@entry.batch_id, e.item))} />
-          </:passage>
-        </.review_quote>
+          passage={@passages[passage_key(@entry.batch_id, e.item)]}
+          passage_open
+        />
       </div>
       <div :if={@editing == @key and @editor != []} class="mt-1">
         {render_slot(@editor, @entry)}

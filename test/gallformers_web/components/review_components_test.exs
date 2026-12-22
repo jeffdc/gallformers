@@ -547,11 +547,14 @@ defmodule GallformersWeb.ReviewComponentsTest do
       assert has?(html, "h2.text-wrap")
       assert text(html, "h2") =~ "Which plant is “N. crepideneus”?"
       assert html |> LazyHTML.from_fragment() |> LazyHTML.query("blockquote") |> Enum.count() == 2
-      assert text(html, "blockquote") =~ "p. 12"
+      assert html =~ "p. 12"
       assert text(html, "[data-role=notes]") =~ "Checked POWO."
       assert text(html, "[data-role=answers]") =~ "the answers"
       assert has?(html, "button[phx-click=note][phx-value-id='7']")
-      assert has?(html, "button[phx-click=read][phx-value-item='7']")
+
+      assert text(html, "button[phx-click*='\"event\":\"read\"'][phx-click*='\"item\":7']") =~
+               "Read the Source"
+
       assert has?(html, "button[phx-click=note][phx-target='#q-7']")
       assert has?(html, "button[phx-click=skip][phx-value-key=q-7]")
     end

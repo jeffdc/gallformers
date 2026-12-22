@@ -328,11 +328,16 @@ defmodule GallformersWeb.Admin.ReviewLive.ItemRow do
             </.review_ask>
             <.notice :if={@q.warning} kind={:danger}>{@q.warning}</.notice>
             <div :if={@evidence.quotes != []} id={"item-#{@item.id}-quotes"} class="grid gap-2">
-              <.review_quote :for={quote <- @evidence.quotes} text={quote.text} where={quote.where}>
-                <:passage :if={@document}>
-                  <.review_passage blocks={Document.passage(@document, quote)} />
-                </:passage>
-              </.review_quote>
+              <.review_quote
+                :for={quote <- Document.placed(@document, @evidence.quotes)}
+                text={quote.text}
+                where={quote.where}
+                excerpt={quote[:excerpt] || []}
+                passage={quote[:passage]}
+                on_read={@document && "reader_open"}
+                item_id={@item.id}
+                ref={quote[:item]}
+              />
               <p :if={@evidence.more > 0} class="text-meta text-muted">
                 Used for {@evidence.more} more {if @evidence.more == 1, do: "Gall", else: "Galls"}; {@evidence.see}
               </p>
@@ -486,13 +491,9 @@ defmodule GallformersWeb.Admin.ReviewLive.ItemRow do
               :for={g <- @q.galls}
               id={"item-#{@item.id}-said-#{g.ref}"}
               name={g.name}
-              quotes={g.quotes}
+              quotes={Document.placed(@document, g.quotes)}
               said={g.said}
-            >
-              <:passage :let={quote} :if={@document}>
-                <.review_passage blocks={Document.passage(@document, quote)} />
-              </:passage>
-            </.review_term_gall>
+            />
           </.review_disclosure>
           <.review_disclosure
             :if={@q.voices && (@q.voices.checker != [] or @q.voices.producer != [])}
@@ -561,11 +562,8 @@ defmodule GallformersWeb.Admin.ReviewLive.ItemRow do
         :for={g <- @q.galls}
         id={"#{@id}-gall-#{g.ref}"}
         name={g.name}
-        quotes={Enum.take(g.quotes, 1)}
+        quotes={Document.placed(@document, Enum.take(g.quotes, 1))}
       >
-        <:passage :let={quote} :if={@document}>
-          <.review_passage blocks={Document.passage(@document, quote)} />
-        </:passage>
         <.review_segmented
           id={"#{@id}-gall-#{g.ref}-category"}
           key={g.ref}

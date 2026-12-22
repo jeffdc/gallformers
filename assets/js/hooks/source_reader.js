@@ -1,7 +1,7 @@
-// SourceReader hook: the review pages' reader panel (review_reader, matter d213).
-// On opening it brings the question's first quoted block into view; when the
-// question or the find changes, the first match (or, with no find, the first
-// quoted block). The server marks the blocks and the matches.
+// SourceReader hook: the review pages' reader panel (review_reader).
+// On opening, and when the quote or the find changes, it brings the first
+// marked words into view: what is looked for, or else the quote. With no
+// words marked (a find with no match), the quoted block. The server marks them.
 const SourceReader = {
   mounted() {
     this.find = this.el.dataset.find || ""
@@ -17,7 +17,7 @@ const SourceReader = {
     this.reveal()
   },
   reveal() {
-    const target = (this.find && this.el.querySelector("mark")) || this.el.querySelector("[data-cited]")
+    const target = this.el.querySelector("mark") || this.el.querySelector("[data-cited]")
     if (target) target.scrollIntoView({block: "center"})
   }
 }

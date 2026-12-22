@@ -851,11 +851,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
         :for={m <- @open}
         id={"#{@id}-#{m.item.id}"}
         name={m.question.about || "a Gall"}
-        quotes={m.quotes}
+        quotes={Document.placed(@document, m.quotes)}
       >
-        <:passage :let={quote} :if={@document}>
-          <.review_passage blocks={Document.passage(@document, quote)} />
-        </:passage>
         <label for={"#{@id}-#{m.item.id}-tick"} class="inline-flex items-center gap-2 text-meta">
           <input
             type="checkbox"

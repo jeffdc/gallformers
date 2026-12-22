@@ -24,6 +24,12 @@ defmodule Gallformers.Sources.Docling do
           position: non_neg_integer()
         }
 
+  @typedoc "One row of a table (`table_rows/1`)."
+  @type table_row :: %{
+          heading?: boolean(),
+          cells: [%{text: String.t(), span: pos_integer()}]
+        }
+
   @doc """
   The item a reference like `"#/texts/42"` points at, or nil when the
   reference is malformed or points past the end of its array.
@@ -68,16 +74,45 @@ defmodule Gallformers.Sources.Docling do
   item without text (a picture) has `""`.
   """
   @spec item_text(item()) :: String.t()
-  def item_text(%{"data" => data}) when is_map(data) do
-    Enum.map_join(data["grid"] || [], "\n", fn row ->
-      row
-      |> Enum.with_index()
-      |> Enum.filter(fn {cell, col} -> cell["start_col_offset_idx"] == col end)
-      |> Enum.map_join(" | ", fn {cell, _col} -> cell["text"] end)
-    end)
+  def item_text(%{"data" => data} = item) when is_map(data) do
+    item
+    |> table_rows()
+    |> Enum.map_join("\n", &row_text/1)
   end
 
   def item_text(item) when is_map(item), do: item["text"] || ""
+
+  @doc """
+  A table's rows, each with its cells in order and whether it is a heading
+  row (one with a column heading in it); nil for an item that isn't a
+  table. A cell spanning several columns is given once, with how many
+  (`span`); one spanning several rows is given in each, so that a row
+  shown alone is whole. `item_text/1` is these rows joined up.
+  """
+  @spec table_rows(item()) :: [table_row()] | nil
+  def table_rows(%{"data" => data}) when is_map(data) do
+    for row <- data["grid"] || [] do
+      cells =
+        for {cell, col} <- Enum.with_index(row), cell["start_col_offset_idx"] == col, do: cell
+
+      %{
+        heading?: Enum.any?(cells, &(&1["column_header"] == true)),
+        cells: Enum.map(cells, &%{text: &1["text"] || "", span: span(&1)})
+      }
+    end
+  end
+
+  def table_rows(item) when is_map(item), do: nil
+
+  @doc "A table row's text, its cells joined as `item_text/1` joins them."
+  @spec row_text(table_row()) :: String.t()
+  def row_text(%{cells: cells}), do: Enum.map_join(cells, " | ", & &1.text)
+
+  defp span(%{"start_col_offset_idx" => from, "end_col_offset_idx" => to})
+       when is_integer(to) and to > from,
+       do: to - from
+
+  defp span(_cell), do: 1
 
   @doc """
   The page an item starts on, from its first provenance entry: the PDF page

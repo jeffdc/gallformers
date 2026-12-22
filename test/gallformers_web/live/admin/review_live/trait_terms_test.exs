@@ -435,7 +435,7 @@ defmodule GallformersWeb.Admin.ReviewLive.TraitTermsTest do
   end
 
   # The Source in context (d213, Task 22).
-  test "each Gall's quote shows its passage, and Read the Source marks them all",
+  test "each Gall's quote shows its passage, and Read the Source marks its words",
        %{conn: conn} do
     %{package: package, item: item} = delivered!()
     {:ok, view, _html} = page(conn, package)

@@ -362,9 +362,11 @@ defmodule GallformersWeb.Admin.ReviewLive.Step do
         title={@name}
         question={@reader.question}
         blocks={@reader.blocks}
-        cited={@reader.cited}
+        quotes={@reader.quotes}
+        at={@reader.at}
         find={@reader.find}
         on_find="reader_find"
+        on_quote="reader_quote"
         on_close="reader_close"
       />
     </Layouts.admin>

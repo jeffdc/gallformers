@@ -473,17 +473,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   defp what(%{category: :aliases}), do: "a common name"
   defp what(%{category: c}), do: "its #{c}"
 
-  defp readable?(documents, entry), do: Document.for_item(documents, entry.item) != nil
-
-  # The first passage a missed name appears in, its block marked.
-  defp first_passage(documents, entry) do
-    case {Document.for_item(documents, entry.item), List.wrap(entry.item.subject["items"])} do
-      {nil, _items} -> []
-      {_doc, []} -> []
-      {doc, [first | _]} -> Document.passage(doc, %{item: first})
-    end
-  end
-
   defp suggestion(%{question: %{proposal: %{firm: true}}, rejected: false}), do: :suggested
   defp suggestion(%{question: %{proposal: %{}}, rejected: false}), do: :guess
   defp suggestion(_entry), do: nil
@@ -619,9 +608,11 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
         title={@name}
         question={@reader.question}
         blocks={@reader.blocks}
-        cited={@reader.cited}
+        quotes={@reader.quotes}
+        at={@reader.at}
         find={@reader.find}
         on_find="reader_find"
+        on_quote="reader_quote"
         on_close="reader_close"
       />
 
@@ -678,7 +669,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
       source_name={@name}
       affects={[]}
       skip_key={nil}
-      readable={readable?(@documents, @hedge)}
+      document={Document.for_item(@documents, @hedge.item)}
     />
     <ReviewComponents.review_card
       id="unit"
@@ -709,8 +700,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
     assigns =
       assign(assigns,
         rows: rows,
-        open: open,
-        passage: open && first_passage(assigns.documents, open)
+        open: open
       )
 
     ~H"""
@@ -724,8 +714,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
       source_name={@name}
       affects={[]}
       skip_key={nil}
-      readable={readable?(@documents, @open)}
-      passage={@passage}
+      document={Document.for_item(@documents, @open.item)}
     />
     <ReviewComponents.review_card
       id="unit"
@@ -802,7 +791,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
       source_name={@name}
       affects={affects(@preview, @entry.item.id)}
       skip_key={Units.key(@current)}
-      readable={readable?(@documents, @entry)}
+      document={Document.for_item(@documents, @entry.item)}
     />
     """
   end
@@ -857,7 +846,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
               source_name={@name}
               affects={affects(@preview, e.item.id)}
               skip_key={Units.key({:one, e.question.section, e})}
-              readable={readable?(@documents, e)}
+              document={Document.for_item(@documents, e.item)}
             />
           </:detail>
           <div :if={suggestion(e) != nil} class="flex justify-end pb-2">
