@@ -374,6 +374,9 @@ defmodule GallformersWeb.Router do
           {GallformersWeb.Live.ContinentScope, :default}
         ] do
         live "/design-system", DesignSystemLive
+
+        # Reading the Source during a review: one text style, page numbers, real tables.
+        live "/mockups/source-reading", Mockups.SourceReadingLive
       end
     end
   end

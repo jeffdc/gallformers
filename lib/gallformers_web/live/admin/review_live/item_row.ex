@@ -63,10 +63,7 @@ defmodule GallformersWeb.Admin.ReviewLive.ItemRow do
   has nothing, and under "Another plant…"'s search, which searches the tree
   live, so it then finds the plant created there; matter f14c). Follow-ups: what a
   synonym becomes when the Source is right (a species of its own again, or
-  a synonym of a taxon picked); the Source's statements a chosen Gall
-  disagrees with, each kept or left out, a Host also read as another plant
-  picked, or (a genus Host) put "On another plant" for this Gall only, the
-  genus's sections listed first (Decide waits until each is settled); a new Gall's generation; a
+  a synonym of a taxon picked); a new Gall's generation; a
   new taxon's parent (a new species' genus, when the tree holds it, picked
   to start with; else searched among the ranks above it; none picked, it
   is added unplaced). The

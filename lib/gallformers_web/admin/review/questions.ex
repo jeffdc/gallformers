@@ -72,13 +72,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
   A taxon answer shows at most three candidates; the others are listed in
   the search (`others`). A Gall answer compares the candidate with what the
   Source says field by field (`proposal["comparisons"]`), is tagged as the
-  best match or with what it conflicts on, and, when the Source disagrees
-  with it, asks of each such statement whether to keep it, leave it out
-  (`"drop"`), or for a Host read it as another plant (`"host_reading"`).
-  A Source Host above species rank (a genus, `source.hosts[].rank`) is the
-  Source's name for many Galls: it is not read so, but goes "On another
-  plant", the plant picked for this Gall only (`"host_taxon_id"`), the
-  genus's sections listed first in the search (`Choice.sections`).
+  best match or with what it conflicts on.
 
   ## Decisions
 
