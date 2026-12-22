@@ -20,9 +20,14 @@ jobs:
   deploy:
     name: Deploy to Fly.io
     runs-on: ubuntu-latest
-    # Only deploy main: after CI succeeds on it, or a manual run started from main
-    # (a manual run from any other branch would put that branch in production).
-    if: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || github.event.workflow_run.conclusion == 'success' }}
+    # Only deploy main: a manual run started from main, or a successful CI run for a push
+    # to this repository. The branches filter above matches on name alone, so without the
+    # event and repository checks a fork's pull request from a branch named main would match.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
     steps:
       # Check out the exact commit CI tested, not whatever main is now.
       - uses: actions/checkout@v7
@@ -30,7 +35,7 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Setup Flyctl
-        uses: superfly/flyctl-actions/setup-flyctl@1.6
+        uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
 
       - name: Deploy to Fly.io
         run: flyctl deploy --remote-only
