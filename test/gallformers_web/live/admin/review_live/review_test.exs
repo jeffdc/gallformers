@@ -415,7 +415,7 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
       Enum.count(
         Import.list_queue_items(package),
         &(&1.status == :open and
-            &1.kind not in [:set_aside_term, :set_aside_statement, :trait_term])
+            &1.kind not in [:set_aside_statement, :trait_term])
       )
     end
 
@@ -607,7 +607,7 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
   describe "everything" do
     test "lists every open question by section; a row opens its card", %{conn: conn} do
       package = awaiting!()
-      [item | _] = open_items(package) |> Enum.reject(&(&1.kind == :set_aside_term))
+      [item | _] = open_items(package)
       {:ok, view, _html} = review(conn, package, "?view=all")
 
       assert has_element?(view, "#everything")

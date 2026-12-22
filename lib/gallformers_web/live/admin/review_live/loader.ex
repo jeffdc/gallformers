@@ -60,7 +60,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   alias GallformersWeb.Admin.ReviewLive.Notes
 
   @reviewable [:validated, :resolving, :awaiting_review]
-  @set_aside_kinds [:set_aside_term, :set_aside_statement, :trait_term]
+  @set_aside_kinds [:set_aside_statement, :trait_term]
 
   @kind_labels %{
     "publication" => "Publication",
@@ -1263,7 +1263,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   defp picked_text(%{"gall_id" => id}, names), do: names.galls[id] || "a Gall"
   defp picked_text(%{"source_id" => id}, names), do: names.sources[id] || "a Source"
   defp picked_text(%{"wcvp_id" => _}, _names), do: "A plant added from WCVP"
-  defp picked_text(%{"trait_value" => v}, _names), do: "Mapped to #{v}"
 
   defp picked_text(%{"place" => [_ | _] = values}, _names),
     do: "Placed under #{and_list(values)} for every Source"

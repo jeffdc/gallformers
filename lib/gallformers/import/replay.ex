@@ -59,9 +59,8 @@ defmodule Gallformers.Import.Replay do
     * `:source_edit` (`%{"op", "source"}`) — the Source editor's edit, made
       again on the Sources found by title
       (`Gallformers.Import.SourceEdits.from_entry/2`).
-    * `:trait_value_added` (`%{"trait", "value"}`), `:trait_term_edit`
-      (`%{"op", "trait", "term"}`) and 6611's `:term_mapping_added`
-      (`%{"trait", "term"}`) — a change to the Trait vocabulary (a value
+    * `:trait_value_added` (`%{"trait", "value"}`) and `:trait_term_edit`
+      (`%{"op", "trait", "term"}`) — a change to the Trait vocabulary (a value
       added; a term placed, marked ambiguous or unambiguous or as fitting
       no category, moved or spot-checked), made again unless the database
       holds it (`Gallformers.Import.VocabEdits`). A term a superadmin placed
@@ -397,7 +396,7 @@ defmodule Gallformers.Import.Replay do
   end
 
   defp replay(actor, %{kind: kind, key: key, payload: payload})
-       when kind in [:trait_value_added, :trait_term_edit, :term_mapping_added],
+       when kind in [:trait_value_added, :trait_term_edit],
        do: VocabEdits.replay(actor, kind, key, payload)
 
   defp replay(actor, %{kind: kind, key: %{"package" => key} = entry_key, payload: payload})

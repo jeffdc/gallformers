@@ -169,8 +169,8 @@ defmodule GallformersWeb.Admin.ReviewLive.NotesTest do
 
     test "counts what was set aside, terms and statements apart" do
       items = [
-        item(:set_aside_term, :open),
-        item(:set_aside_term, :decided, %{"keep" => true}),
+        item(:trait_term, :open),
+        item(:trait_term, :decided, %{"keep" => true}),
         item(:set_aside_statement, :open),
         item(:dispute, :open)
       ]
@@ -180,7 +180,7 @@ defmodule GallformersWeb.Admin.ReviewLive.NotesTest do
 
     test "a term mapped or a statement stated is no longer set aside" do
       items = [
-        item(:set_aside_term, :decided, %{"trait_value" => "globular"}),
+        item(:trait_term, :decided, %{"category" => "globular"}),
         item(:set_aside_statement, :decided, %{"state" => %{"kind" => "host"}})
       ]
 

@@ -325,11 +325,14 @@ defmodule Gallformers.Import.VocabEditsTest do
         key: %{"trait" => "season", "value" => "Spring"},
         payload: %{"definition" => "Another definition."}
       },
-      # 6611's term mappings, logged before terms were one per row.
       %{
-        "kind" => "term_mapping_added",
-        "key" => %{"trait" => "shape", "term" => "ovoid"},
-        "payload" => %{"maps_to" => ["globular"], "candidates" => [], "rule" => nil}
+        kind: :trait_term_edit,
+        key: %{"op" => "place", "trait" => "shape", "term" => "ovoid"},
+        payload: %{
+          "category" => "globular",
+          "placed_by" => "curator",
+          "at" => "2026-11-01T12:00:00Z"
+        }
       }
     ]
 
@@ -341,29 +344,5 @@ defmodule Gallformers.Import.VocabEditsTest do
 
     assert %TraitTermMapping{categories: ["globular"], placed_by: :seed} =
              Catalog.get_term("shape", "ovoid")
-  end
-
-  test "6611's term mappings replay as placed or ambiguous terms" do
-    entries = [
-      %{
-        "kind" => "term_mapping_added",
-        "key" => %{"trait" => "shape", "term" => "orb"},
-        "payload" => %{"maps_to" => ["sphere"], "candidates" => [], "rule" => nil}
-      },
-      %{
-        "kind" => "term_mapping_added",
-        "key" => %{"trait" => "shape", "term" => "roundish"},
-        "payload" => %{"maps_to" => [], "candidates" => ["globular", "sphere"], "rule" => nil}
-      }
-    ]
-
-    assert {:ok, 2} = Replay.run(entries, actor: test_actor())
-    Gallformers.ImportFixtures.assert_replays_again(entries, test_actor())
-
-    assert %TraitTermMapping{status: :placed, categories: ["sphere"], placed_by: :curator} =
-             Catalog.get_term("shape", "orb")
-
-    assert %TraitTermMapping{status: :ambiguous, candidates: ["globular", "sphere"]} =
-             Catalog.get_term("shape", "roundish")
   end
 end

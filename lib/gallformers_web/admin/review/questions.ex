@@ -670,9 +670,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
 
   defp section_id(%QueueItem{kind: :unresolved_host}, _ctx), do: :hosts
 
-  defp section_id(%QueueItem{kind: kind}, _ctx) when kind in [:trait_term, :set_aside_term],
-    do: :trait_terms
-
+  defp section_id(%QueueItem{kind: :trait_term}, _ctx), do: :trait_terms
   defp section_id(%QueueItem{kind: :set_aside_statement}, _ctx), do: :set_aside_statements
   defp section_id(%QueueItem{kind: :same_date_conflict}, _ctx), do: :same_date
   defp section_id(%QueueItem{kind: :generation_outside_group}, _ctx), do: :generation_outside
@@ -1128,25 +1126,6 @@ defmodule GallformersWeb.Admin.Review.Questions do
       galls: galls,
       definitions: term_definitions(item, reading),
       choices: term_choices(item, ctx, reading, galls, rec)
-    }
-  end
-
-  # A Trait term set aside before terms were settled this way: there is
-  # nothing left to decide.
-  defp build(:trait_terms, item, ctx) do
-    term = item.subject["term"]
-    tn = trait_name(item.subject["slot"])
-
-    %{
-      written: term,
-      context: covered_names(item),
-      trait: item.subject["slot"],
-      question:
-        "“#{term}” (#{tn}) was set aside before Trait terms were settled on this page; it " <>
-          "stays as #{poss(ctx.who)} words on the Gall.",
-      proposal: nil,
-      undecided: acknowledged(),
-      choices: [acknowledge("It stays as text on the Gall.")]
     }
   end
 

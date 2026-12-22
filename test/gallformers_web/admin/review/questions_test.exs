@@ -1563,25 +1563,6 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
     assert q.undecided.label == "No recommendation"
   end
 
-  test "a Trait term set aside before terms were settled is only acknowledged" do
-    item = %QueueItem{
-      kind: :set_aside_term,
-      statement_ref: "u:walls:hollow",
-      subject: %{
-        "term" => "hollow",
-        "slot" => "walls",
-        "covers" => [cover("g1", "Mordwilkoja vagabunda", "hollow")]
-      },
-      proposal: %{"keep" => true}
-    }
-
-    q = present(item, %{source: "Floate"})
-    assert q.section.id == :trait_terms
-    assert labels(q) == ["Acknowledge"]
-    assert hd(q.choices).decision == %{}
-    assert_plain(q)
-  end
-
   # -- what producers set aside as hedged (matter d213, Hedges step) ----------------
 
   defp cover(gall, name, term, opts \\ []),

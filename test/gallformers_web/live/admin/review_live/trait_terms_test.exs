@@ -168,7 +168,6 @@ defmodule GallformersWeb.Admin.ReviewLive.TraitTermsTest do
     assert has_element?(view, "#{section} #item-#{item.id}", "New term")
     # The readers split on g1: nothing is recommended.
     assert has_element?(view, "#item-#{item.id}-row [data-role=answer]", "No recommendation")
-    refute has_element?(view, "#section-set_aside_terms")
     refute has_element?(view, "#section-trait_disputes")
 
     refute has_element?(view, "#approve-wait", "Traits")

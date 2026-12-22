@@ -36,8 +36,6 @@ defmodule Gallformers.Import.QueueItem do
       readers placed differently, a format 3 term
       (`Gallformers.Import.TraitTerms`). One per term within a package,
       covering its Galls. Never blocking.
-    * `:set_aside_term` — before `:trait_term`, a Trait term the producer
-      set aside. No longer made; kept so that older rows load.
     * `:taxonomy_acceptance` — a Source's taxonomic statement (placement,
       name, synonymy, split, common name) that differs from the tree and is
       newer than the latest accepted statement in its slot: accept it (the
@@ -79,7 +77,6 @@ defmodule Gallformers.Import.QueueItem do
     :taxonomy_disagreement,
     :generation_outside_group,
     :gall_rename,
-    :set_aside_term,
     :set_aside_statement,
     :trait_term,
     :taxonomy_acceptance,
@@ -97,7 +94,6 @@ defmodule Gallformers.Import.QueueItem do
           | :taxonomy_disagreement
           | :generation_outside_group
           | :gall_rename
-          | :set_aside_term
           | :set_aside_statement
           | :trait_term
           | :taxonomy_acceptance

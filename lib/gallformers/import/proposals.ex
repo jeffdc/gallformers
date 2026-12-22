@@ -62,11 +62,8 @@ defmodule Gallformers.Import.Proposals do
   defp answer(%QueueItem{kind: :trait_term, proposal: %{"category" => c}}) when is_binary(c),
     do: {:ok, %{"category" => c}}
 
-  defp answer(%QueueItem{kind: kind}) when kind in [:trait_term, :set_aside_term],
-    do: {:none, :no_proposal}
-
   defp answer(%QueueItem{kind: kind})
-       when kind in [:dispute, :same_date_conflict, :generation_outside_group],
+       when kind in [:trait_term, :dispute, :same_date_conflict, :generation_outside_group],
        do: {:none, :no_proposal}
 
   defp answer(%QueueItem{statement_ref: "source", proposal: proposal}), do: candidates(proposal)

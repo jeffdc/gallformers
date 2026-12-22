@@ -173,18 +173,17 @@ defmodule GallformersWeb.Admin.ReviewLive.Notes do
   defp humanize(text), do: String.replace(text, "_", " ")
 
   @doc """
-  What a note set aside, as muted chips: its terms and statements set
-  aside (`:set_aside_term` and `:set_aside_statement` queue items, and
-  questions about its Trait terms, `:trait_term`) still open or kept as
-  they are; one mapped to a value or stated is no longer set aside.
+  What a note set aside, as muted chips: its Trait terms (`:trait_term`
+  queue items) and statements (`:set_aside_statement`) still open or kept
+  as they are; one placed or stated is no longer set aside.
   """
   @spec set_aside([QueueItem.t()]) :: [String.t()]
   def set_aside(items) do
     aside = Enum.filter(items, &still_aside?/1)
 
-    [{[:set_aside_term, :trait_term], "term"}, {[:set_aside_statement], "statement"}]
-    |> Enum.flat_map(fn {kinds, noun} ->
-      case Enum.count(aside, &(&1.kind in kinds)) do
+    [trait_term: "term", set_aside_statement: "statement"]
+    |> Enum.flat_map(fn {kind, noun} ->
+      case Enum.count(aside, &(&1.kind == kind)) do
         0 -> []
         1 -> ["1 #{noun} set aside"]
         n -> ["#{n} #{plural(noun)} set aside"]
@@ -193,7 +192,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Notes do
   end
 
   defp still_aside?(%QueueItem{kind: kind} = item)
-       when kind in [:set_aside_term, :set_aside_statement, :trait_term],
+       when kind in [:set_aside_statement, :trait_term],
        do: item.status == :open or match?(%{"keep" => true}, item.decision)
 
   defp still_aside?(_item), do: false

@@ -657,7 +657,6 @@ defmodule Gallformers.Import.TraitTermsTest do
       ]
 
       package = deliver(gall_batch([], version: 3, unmapped: unmapped))
-      assert Import.list_queue_items(package, kind: :set_aside_term) == []
       assert [q] = questions(package)
       assert q.statement_ref == "u:texture:lumpy"
 

@@ -25,10 +25,6 @@ defmodule Gallformers.Import.VocabEdits do
         (`Gallformers.Catalog.move_term_attributions/5`), and so again on
         replay
       * `"spot_check"` — `%{"at"}`
-    * `:term_mapping_added` — 6611's term mappings, logged before terms
-      were one per row: key `%{"trait", "term"}`, payload `%{"maps_to",
-      "candidates", "rule"}`. No longer written; replayed as a placed term
-      (one value) or an ambiguous one (candidates).
 
   Replaying an entry whose change the database already holds (the
   committed `traits.json` seeds a fresh database) leaves the database's
@@ -164,9 +160,8 @@ defmodule Gallformers.Import.VocabEdits do
   def logged_categories_of(_payload), do: :error
 
   @doc """
-  Replays a `:trait_value_added`, `:trait_term_edit` or
-  `:term_mapping_added` entry: makes the change again, recording it,
-  unless the database holds it.
+  Replays a `:trait_value_added` or `:trait_term_edit` entry: makes the
+  change again, recording it, unless the database holds it.
   """
   @spec replay(Actor.t(), ReplayEntry.kind(), map(), map()) :: :ok | {:error, term()}
   def replay(actor, :trait_value_added, %{"trait" => trait, "value" => value}, payload) do
@@ -189,26 +184,6 @@ defmodule Gallformers.Import.VocabEdits do
       if done?(edit, Catalog.get_term(trait, term), at),
         do: :ok,
         else: actor |> record_term_edit(edit, at: at) |> ok()
-    end
-  end
-
-  def replay(actor, :term_mapping_added, %{"trait" => trait, "term" => term}, payload) do
-    edit =
-      case payload do
-        %{"maps_to" => [category]} ->
-          {:place, trait, term, category, :curator}
-
-        %{"candidates" => [_ | _] = candidates} ->
-          {:mark_ambiguous, trait, term, candidates, :curator}
-
-        _ ->
-          nil
-      end
-
-    cond do
-      Catalog.get_term(trait, term) -> :ok
-      edit -> actor |> record_term_edit(edit) |> ok()
-      true -> {:error, {:unreplayable_term_mapping, trait, term}}
     end
   end
 
