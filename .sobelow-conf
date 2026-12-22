@@ -1,1 +1,3 @@
-[exit: false, format: "txt", ignore_files: [], ignore: ["Config.HTTPS"], out: nil, private: true, router: nil, skip: false, threshold: :medium, verbose: false, version: false]
+# Config.CSP: the browser pipeline's policy comes from GallformersWeb.Plugs.ContentSecurityPolicy,
+# which Sobelow doesn't detect. That policy is report-only on main; taxogall enforces one.
+[exit: false, format: "txt", ignore_files: [], ignore: ["Config.HTTPS", "Config.CSP"], out: nil, private: true, router: nil, skip: false, threshold: :medium, verbose: false, version: false]
