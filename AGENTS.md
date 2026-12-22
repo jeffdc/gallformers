@@ -53,5 +53,5 @@ The docs are a few stable references, a backlog and plans that end.
 - **Plans:** one doc per piece of planned work, written with the maintainer just in time. A plan holds the scope and the decisions, not build specs, status, history or quotes, and it is deleted when the work ships; a decision that still holds moves to `docs/architecture/decisions.md`. `docs/taxogall/` and `docs/fly-iad-migration/` are older, folder-shaped plans: leave their shape alone until they are reworked.
 - **History** (what was built, how, and why it changed) goes in commit messages and PR bodies, not docs.
 - **Code comments** explain the why themselves. They never cite a plan or a doc section, nor IDs from retired trackers (four-hex tags like "matter 1a2b"); where you meet one, it points to nothing you can read.
-- **`docs/plans/` is gitignored scratch.** No tracked doc or code points into it.
+- **Plans live in `docs/plans/`**, committed, so a plan in progress travels with the branch and every checkout sees the same one. A plan's research and markup sit beside it and are deleted with it.
 - **Branches:** short descriptive names.

@@ -20,9 +20,6 @@ cspell.json
 .worktrees/
 .claude/worktrees
 
-# Plan docs (ephemeral working documents, not committed)
-/docs/plans/
-
 # Generated boundary tiles for maps (build artifact from services/boundaries/)
 /priv/static/data/boundaries.pmtiles
 
