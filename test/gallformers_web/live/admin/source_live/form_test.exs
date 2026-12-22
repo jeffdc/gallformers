@@ -125,4 +125,23 @@ defmodule GallformersWeb.Admin.SourceLive.FormTest do
       refute Sources.get_source(source.id)
     end
   end
+
+  describe "index view and species-source events" do
+    setup %{conn: conn} do
+      {:ok, conn: setup_admin_session(conn)}
+    end
+
+    # Sources broadcasts species-source changes on the topic the index subscribes to;
+    # they don't change its list, so it must ignore them rather than crash.
+    test "ignores species-source events", %{conn: conn} do
+      source = create_source!()
+      {:ok, view, _html} = live(conn, ~p"/admin/sources")
+
+      for event <- [:species_source_created, :species_source_updated, :species_source_deleted] do
+        send(view.pid, {event, %Gallformers.Species.SpeciesSource{source_id: source.id}})
+      end
+
+      assert render(view) =~ source.title
+    end
+  end
 end

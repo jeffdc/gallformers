@@ -135,6 +135,12 @@ defmodule GallformersWeb.Admin.SourceLive.Index do
     {:noreply, load_sources(socket)}
   end
 
+  # Species-source links share the "sources" topic but don't change this list.
+  def handle_info({event, _species_source}, socket)
+      when event in [:species_source_created, :species_source_updated, :species_source_deleted] do
+    {:noreply, socket}
+  end
+
   defp load_sources(socket) do
     sources =
       case socket.assigns.search_query do
