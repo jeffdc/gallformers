@@ -302,6 +302,26 @@ defmodule Gallformers.ImportFixtures do
   end
 
   @doc """
+  Runs `fun`, returning the replay entries it logged and its result, then
+  rolls it all back, so the entries can be replayed onto the state before.
+  """
+  def logged_and_undone(fun) do
+    before = MapSet.new(Gallformers.Import.list_replay_entries(), & &1.id)
+
+    {:error, {:undone, entries, result}} =
+      Gallformers.Repo.transaction(fn ->
+        result = fun.()
+
+        entries =
+          Enum.reject(Gallformers.Import.list_replay_entries(), &MapSet.member?(before, &1.id))
+
+        Gallformers.Repo.rollback({:undone, entries, result})
+      end)
+
+    {entries, result}
+  end
+
+  @doc """
   Replays `entries` again, as a stopped replay is run again
   (`Gallformers.Import.Replay.run/2`), and asserts that each was replayed
   and that the database holds what it held: an entry whose effect is in
@@ -310,8 +330,8 @@ defmodule Gallformers.ImportFixtures do
   statements written afresh) is the same.
 
   The replay log must not grow either, unless `relogs: true`: a log that
-  makes a change and later takes it back (a retraction lifted, a decision
-  undone) makes both again, logging them again, as nothing in the data
+  makes a change and later takes it back (a retraction lifted, a rename
+  proposal's decision undone) makes both again, logging them again, as nothing in the data
   says the first was done. Even then each entry it logs is one of the
   log's, and no table gains or loses a row (the rows made again are
   compared by count; the test checks what they hold). Returns the

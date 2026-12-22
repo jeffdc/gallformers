@@ -301,10 +301,12 @@ defmodule Gallformers.Import.GallDecisions do
         do: name
   end
 
-  defp content(%QueueItem{batch_id: batch_id}) when is_integer(batch_id),
+  @doc "The decoded content of `item`'s batch; empty for an item of none."
+  @spec content(QueueItem.t()) :: map()
+  def content(%QueueItem{batch_id: batch_id}) when is_integer(batch_id),
     do: Repo.get!(Batch, batch_id).content || %{}
 
-  defp content(_item), do: %{}
+  def content(_item), do: %{}
 
   # -- carrying out ------------------------------------------------------------
 
@@ -319,7 +321,7 @@ defmodule Gallformers.Import.GallDecisions do
     sensu = r["sensu"] || sensu(content["source"])
     spelling = Spelling.written_out(name, Spelling.genera(List.wrap(content["taxa"])))
 
-    with :ok <- Spelling.ensure_synonym(actor, id, spelling, sensu) do
+    with :ok <- Spelling.ensure_synonym(actor, id, spelling, sensu: sensu) do
       {:ok, Map.put(d, "host_reading", Map.put(r, "sensu", sensu))}
     end
   end

@@ -588,17 +588,4 @@ defmodule Gallformers.Import.DisputeGroupsTest do
       assert {:ok, %{text_terms: %{"shape" => ["globular"]}}} = Catalog.gall_page(ctx.gall.id)
     end
   end
-
-  defp logged_and_undone(fun) do
-    before = MapSet.new(Import.list_replay_entries(), & &1.id)
-
-    {:error, {:undone, entries, result}} =
-      Repo.transaction(fn ->
-        result = fun.()
-        entries = Enum.reject(Import.list_replay_entries(), &MapSet.member?(before, &1.id))
-        Repo.rollback({:undone, entries, result})
-      end)
-
-    {entries, result}
-  end
 end

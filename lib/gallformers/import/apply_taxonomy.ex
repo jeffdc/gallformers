@@ -5,9 +5,10 @@ defmodule Gallformers.Import.ApplyTaxonomy do
 
     1. **New taxa.** Each taxon the Source presents as new (`taxa[].new`,
        resolved `:new`) is created in the editorial tree — under the parent
-       a curator chose deciding it new, else the parent its `placement` act
-       names when that parent resolves (or is itself new), otherwise
-       unplaced (flagged `"unplaced"` for a curator).
+       its `placement` act names when that parent resolves (or is itself
+       new), otherwise unplaced (flagged `"unplaced"` for a curator). One a
+       curator decided new is in the tree already
+       (`Gallformers.Import.NewTaxonDecisions`).
     2. **Every act is recorded** as a Fact (`Gallformers.Taxa.assert_*`)
        with the Source's attribution: quotes as evidence, `status_as_written`,
        the name act's `authorship_as_written`, and the taxa it names
@@ -32,9 +33,10 @@ defmodule Gallformers.Import.ApplyTaxonomy do
        act stays a `:taxonomy_disagreement` for a curator to apply
        editorially or leave (plant data is editorial), a first common name
        for a plant that holds none being new information, with no item.
-       The name and placement a taxon created here is created with (its
-       statements agreeing with the tree) are accepted with it: the
-       curator's approval created the taxon from the paper.
+       The name and placement a taxon created here, or by a curator's
+       decision, is created with (its statements agreeing with the tree)
+       are accepted with it: the curator created the taxon from the paper.
+       So is the placement of one decided new and still unplaced.
     4. **Original combinations are history.** The name and placement acts
        of a taxon the resolver flags `"original_combination"` (the
        Source's original description of a combination the tree now holds
@@ -65,6 +67,7 @@ defmodule Gallformers.Import.ApplyTaxonomy do
   alias Gallformers.Import.ApplyGall
   alias Gallformers.Import.Attributions
   alias Gallformers.Import.Diff
+  alias Gallformers.Import.NewTaxonDecisions
   alias Gallformers.Import.TaxonomyQueue
   alias Gallformers.Taxa
 
@@ -75,7 +78,8 @@ defmodule Gallformers.Import.ApplyTaxonomy do
     declared = Map.new(List.wrap(content["taxa"]), &{&1["ref"], &1})
     acts = List.wrap(content["acts"])
 
-    with {:ok, taxa, created, updates} <- taxa(ctx, declared, placements(acts)) do
+    with {:ok, taxa, created, updates} <-
+           taxa(ctx, declared, NewTaxonDecisions.placements(content)) do
       diff = %{
         actor: ctx.actor,
         source: ctx.source,
@@ -84,7 +88,12 @@ defmodule Gallformers.Import.ApplyTaxonomy do
         assert: &Taxa.assert_act/4
       }
 
-      refs = %{taxa: taxa, declared: declared, created: created}
+      refs = %{
+        taxa: taxa,
+        declared: declared,
+        created: created ++ decided_new(ctx),
+        decided_new: decided_new(ctx)
+      }
 
       with {:ok, outcomes, questions} <- write_all(ctx, diff, acts, refs),
            stated = for({_ref, %{fact_id: id}} <- outcomes, is_integer(id), do: id),
@@ -106,14 +115,14 @@ defmodule Gallformers.Import.ApplyTaxonomy do
   defp imported_only(diff),
     do: %{diff | existing: Map.reject(diff.existing, fn {_id, a} -> is_nil(a.batch_id) end)}
 
-  # The parent each taxon's (confirmed) placement act names, by ref.
-  defp placements(acts) do
-    for %{"kind" => "placement", "stance" => "confirm"} = a <- acts,
-        reduce: %{},
-        do: (acc -> Map.put_new(acc, a["taxon"], a["parent"]))
-  end
-
   # -- taxa --------------------------------------------------------------------
+
+  # The taxa a curator's decisions created for the batch's names.
+  defp decided_new(ctx) do
+    for {_ref, %{resolution: :new, method: "decision", taxon_id: id} = s} <- ctx.taxa,
+        is_integer(id) and "skipped" not in s.flags,
+        do: id
+  end
 
   defp taxa(ctx, declared, placements) do
     known =
@@ -202,6 +211,8 @@ defmodule Gallformers.Import.ApplyTaxonomy do
   @doc """
   The parent a curator chose for a taxon decided new
   (`Gallformers.Import.Queue`), from its statement; nil when none was.
+  Only a name decided before deciding one new created its taxon still needs
+  it, in a package waiting since.
   """
   @spec chosen_parent(map() | nil) :: integer() | nil
   def chosen_parent(%{detail: %{"chosen_parent_id" => id}}) when is_integer(id), do: id
@@ -288,18 +299,27 @@ defmodule Gallformers.Import.ApplyTaxonomy do
           accept_created(ctx, act, attribution, key, refs)
 
         {attribution, reason} ->
-          differs(ctx, act, attribution, reason)
+          differs(ctx, act, attribution, reason, key, refs)
       end
     end
   end
 
   # A statement that differs from the tree: asked, or accepted when a
-  # reading fix's curator accepts it in the same step.
-  defp differs(ctx, act, attribution, reason) do
-    if accepted_reading?(ctx, act),
+  # reading fix's curator accepts it in the same step, or when it places a
+  # taxon decided new before the parent the Source gives it was held (and
+  # the tree takes it there: a refusal would stop the whole batch).
+  defp differs(ctx, act, attribution, reason, key, refs) do
+    if accepted_reading?(ctx, act) or places_created?(act, key, refs),
       do: accept(ctx, attribution),
       else: {:ok, List.wrap(TaxonomyQueue.question(attribution.id, reason, act["id"]))}
   end
+
+  defp places_created?(%{"kind" => "placement", "stance" => "confirm"}, key, refs),
+    do:
+      key.taxon_id in refs.decided_new and Taxa.get_taxon!(key.taxon_id).parent_id == nil and
+        Taxa.check_place(key.taxon_id, key.parent_id) == :ok
+
+  defp places_created?(_act, _key, _refs), do: false
 
   # A reading fix the curator accepts in the same step (`reading_of.accept`,
   # matter `87a1`): what it states in place of a misread act is accepted,

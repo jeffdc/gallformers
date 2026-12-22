@@ -1230,10 +1230,11 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   defp picked_text(%{"keep" => true, "host_taxon_id" => id}, names),
     do: "Kept, its Host set to #{taxon_label(id, names)}"
 
-  defp picked_text(%{"taxon_id" => id}, names), do: names.taxa[id] || "a taxon"
-
   defp picked_text(%{"new" => true, "parent_id" => id}, names),
     do: "Created under #{names.taxa[id] || "the taxon picked"}"
+
+  defp picked_text(%{"new" => true, "taxon_id" => _id}, _names), do: "Created new"
+  defp picked_text(%{"taxon_id" => id}, names), do: names.taxa[id] || "a taxon"
 
   defp picked_text(%{"new" => true, "generation" => v}, _names),
     do: "Created as the #{v} generation's Gall"

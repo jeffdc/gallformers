@@ -9,7 +9,7 @@ defmodule Gallformers.Import.Batch do
       (waiting: a gall batch waits for its taxonomy batch and for every Host
       name to resolve), `:ready` (resolved, nothing waiting), `:applied`
       (with `applied_at`), `:denied` (with `denied_reason`;
-      `Gallformers.Import.deny_batch/3`).
+      `Gallformers.Import.deny_batch/4`).
   """
   use Ecto.Schema
   import Ecto.Changeset

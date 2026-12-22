@@ -46,6 +46,7 @@ These hold on both branches unless they say otherwise.
 - **A taxon with no accepted name is shown under its parent's name.** `Taxa.lineages/1` leaves such a taxon out of its own lineage, so callers that take the lineage's last entry as the taxon's name get the one above it: the review's names (`ReviewLive.Loader.names/2`), `Catalog.Records`, the Gall name builder, the Gall index and the name suggestions. Deleting reads the names with `Import.FactsView.taxon_names/1`, which is right; the others should too, once that lookup has moved to `Taxa`; no such taxon should exist, so also ask why one does.
 - **`review_components.ex` puts unescaped text into `raw/1`.** Today's callers pass literals.
 - **Carbonite rollbacks may be refused.** About twenty migrations record a Carbonite transaction with no `meta:`, mostly in `down/0`, and the attribution CHECK would likely reject those rollbacks. Not run to confirm.
+- **Replay stops on a name decided after its spelling was added by hand elsewhere** (found 2026-12-22 in review, reproduced): a package is resolved and asks about a name; someone then adds that name by hand as a synonym of another taxon; the name, still asked, is decided new. Replayed, the synonym comes first, the package's name resolves to that taxon, nothing is asked and the replay stops with `:no_queue_item`. It happened before names decided new created their taxon too.
 
 ## Checks, tests and tooling
 

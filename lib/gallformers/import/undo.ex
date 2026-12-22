@@ -18,16 +18,16 @@ defmodule Gallformers.Import.Undo do
       (Carbonite's `changes` on `queue_items`). Any later change, by
       anyone, to a record row that transaction changed (the import's own
       tables left out: they are worked out again), to a row naming a taxon
-      it created (a synonym added to a plant it added, a taxon placed under
-      it), or a decision on a question it raised, blocks the undo with who
+      it created and still there (a synonym added to a plant it added, a
+      taxon placed under it), or a decision on a question it raised, blocks the undo with who
       and when (`{:edited, edit}`), pointing to the taxonomy admin (or the
       Gall's page) for the record.
 
   ## What undo puts back, by kind
 
     * Tree edits a decision made (a Host's synonym, a plant from WCVP with
-      the genus and family it was added under, a synonym question's split
-      or move) are what it logged for replay before itself; the decision's
+      the genus and family it was added under, a taxon decided new, a
+      synonym question's split or move) are what it logged for replay before itself; the decision's
       `:queue_decision` entry keeps them (`"carried_out"`), and undo makes
       the reverse edits (`reversal/1`), the newest first: a synonym added
       is removed, a synonym removed is added back (its sensu and
@@ -84,6 +84,7 @@ defmodule Gallformers.Import.Undo do
   alias Gallformers.Import.GallDecisions
   alias Gallformers.Import.GallRenames
   alias Gallformers.Import.HostDecisions
+  alias Gallformers.Import.NewTaxonDecisions
   alias Gallformers.Import.Package
   alias Gallformers.Import.QueueItem
   alias Gallformers.Import.StableRef
@@ -167,14 +168,14 @@ defmodule Gallformers.Import.Undo do
   end
 
   @doc """
-  Whether `decision` may have changed the tree (a Host's synonym or plant,
+  Whether `decision` may have changed the tree (a Host's synonym or plant, a new taxon,
   a Host read in the Source's sense, a synonym question's split or move):
   its decision keeps what it changed (`"carried_out"`).
   """
   @spec tree_changing?(map()) :: boolean()
   def tree_changing?(decision) when is_map(decision) do
     HostDecisions.adds?(decision) or SynonymDecisions.changes_tree?(decision) or
-      Map.has_key?(decision, "host_reading")
+      Map.has_key?(decision, "host_reading") or NewTaxonDecisions.created?(decision)
   end
 
   def tree_changing?(_decision), do: false
@@ -194,7 +195,8 @@ defmodule Gallformers.Import.Undo do
 
   def tree_item?(%QueueItem{decision: decision} = item) do
     (HostDecisions.host?(item) or GallDecisions.gall?(item) or Disputes.host?(item) or
-       SynonymDecisions.synonym?(item)) and tree_changing?(decision)
+       SynonymDecisions.synonym?(item) or NewTaxonDecisions.name?(item)) and
+      tree_changing?(decision)
   end
 
   # -- the audit trail ---------------------------------------------------------
@@ -250,10 +252,11 @@ defmodule Gallformers.Import.Undo do
 
   @doc """
   The first change, after audit transaction `transaction_id`, that depends
-  on what it changed (see "The rule"), or nil.
+  on what it changed (see "The rule"), or nil. `questions: false` leaves out
+  the decisions on questions it raised: a denied package's hold nothing.
   """
-  @spec edited_since(integer()) :: edit() | nil
-  def edited_since(transaction_id) when is_integer(transaction_id) do
+  @spec edited_since(integer(), keyword()) :: edit() | nil
+  def edited_since(transaction_id, opts \\ []) when is_integer(transaction_id) do
     sql = """
     WITH mine AS (
       SELECT table_name, table_pk, op, data
@@ -273,13 +276,17 @@ defmodule Gallformers.Import.Undo do
       WHERE c.transaction_id > $1 AND c.table_name <> ALL($2)
         AND (c.data->>'taxon_id' IN (SELECT id FROM created)
           OR (c.table_name = 'taxa' AND c.data->>'parent_id' IN (SELECT id FROM created)))
+        AND NOT EXISTS (
+          SELECT 1 FROM carbonite_default.changes d
+          WHERE d.table_prefix = c.table_prefix AND d.table_name = c.table_name
+            AND d.table_pk = c.table_pk AND d.op = 'delete' AND d.transaction_id > $1)
       UNION ALL
       SELECT c.id, c.transaction_id, c.table_name, c.op, c.data
       FROM mine m
       JOIN carbonite_default.changes c
         ON c.table_prefix = 'public' AND c.table_name = 'queue_items' AND c.table_pk = m.table_pk
       WHERE m.table_name = 'queue_items' AND m.op = 'insert' AND c.transaction_id > $1
-        AND c.op = 'update' AND c.data->>'status' = 'decided'
+        AND c.op = 'update' AND c.data->>'status' = 'decided' AND $3
     )
     SELECT l.table_name, l.data, t.meta->'actor'->>'name', t.inserted_at
     FROM later l
@@ -289,7 +296,9 @@ defmodule Gallformers.Import.Undo do
     LIMIT 1
     """
 
-    case Repo.query!(sql, [transaction_id, @machinery]) do
+    questions? = Keyword.get(opts, :questions, true)
+
+    case Repo.query!(sql, [transaction_id, @machinery, questions?]) do
       %{rows: [[table, data, by, at]]} -> describe(table, data) |> Map.merge(%{by: by, at: at})
       %{rows: []} -> nil
     end
@@ -377,7 +386,9 @@ defmodule Gallformers.Import.Undo do
          "key" => %{"op" => "create_taxon", "name" => n, "rank" => r},
          "payload" => payload
        }),
-       do: %{"name" => n, "rank" => r, "kingdom" => payload["kingdom"]}
+       do:
+         %{"name" => n, "rank" => r, "kingdom" => payload["kingdom"]}
+         |> StableRef.with_sensu(payload["sensu"])
 
   defp created_ref(_entry), do: nil
 

@@ -50,7 +50,8 @@ defmodule Gallformers.Import.SpellingTest do
       for sensu <- [nil, nil, "Weld 1959", "Weld 1959"],
           do:
             assert(
-              :ok = Spelling.ensure_synonym(test_actor(), plant.id, "Quercus hindsii", sensu)
+              :ok =
+                Spelling.ensure_synonym(test_actor(), plant.id, "Quercus hindsii", sensu: sensu)
             )
 
       assert synonyms(plant) == [{"Quercus hindsii", nil}, {"Quercus hindsii", "Weld 1959"}]

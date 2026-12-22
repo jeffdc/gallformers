@@ -363,20 +363,6 @@ defmodule Gallformers.Import.ProposalsTest do
     end
   end
 
-  # Runs `fun`, then undoes it: the replay entries it appended, and what it returned.
-  defp logged_and_undone(fun) do
-    before = MapSet.new(Import.list_replay_entries(), & &1.id)
-
-    {:error, {:undone, entries, result}} =
-      Repo.transaction(fn ->
-        result = fun.()
-        entries = Enum.reject(Import.list_replay_entries(), &MapSet.member?(before, &1.id))
-        Repo.rollback({:undone, entries, result})
-      end)
-
-    {entries, result}
-  end
-
   defp snapshot(package, ctx) do
     decisions =
       for item <- Import.list_queue_items(package, status: :all),

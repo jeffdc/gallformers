@@ -15,8 +15,8 @@ defmodule Gallformers.Import.RecordRefs do
   What is still being decided blocks a delete or merge: an open queue item
   (but a rename proposal for a Gall that goes, which is moot), an edit or
   statement of a batch not yet applied or denied, and — for a delete — a
-  decided item of a package still under review (resolving it again would
-  honour a decision naming what is gone). What is history is cleaned up
+  decided item of a package still under review, unless its own batch is
+  denied (resolving it again would honour a decision naming what is gone). What is history is cleaned up
   with it (`clean_up/3`): a decided item keeps its decision with the IDs
   that go taken out (a rename proposal for a Gall that goes is deleted),
   an applied or denied batch's edits are deleted and its statements stop
@@ -32,6 +32,7 @@ defmodule Gallformers.Import.RecordRefs do
   alias Gallformers.Import.StatementEdit
   alias Gallformers.Repo
   alias Gallformers.Sources
+  alias Gallformers.Taxa
 
   @entity_keys ~w(taxon_id host_taxon_id gall_id parent_id synonym_of chosen_parent_id
                   chosen_host_taxon_id inducer_id gallformers_gall_id gallformers_taxon_id
@@ -81,7 +82,7 @@ defmodule Gallformers.Import.RecordRefs do
 
     {blocking_items, decided} =
       Enum.split_with(items, fn item ->
-        item.status == :open or (not merge? and in_review?(item.package_id))
+        item.status == :open or (not merge? and in_review?(item))
       end)
 
     {open_edits, old_edits} = Enum.split_with(edits, &open_batch?.(&1.batch_id))
@@ -93,13 +94,29 @@ defmodule Gallformers.Import.RecordRefs do
     }
   end
 
-  # A package still under review: a batch of it is neither applied nor denied.
-  defp in_review?(nil), do: false
+  @doc """
+  Whether anything but the rows of the denied `batch_ids` names taxon
+  `taxon_id`: another batch's rows, or a foreign key other than its own Host
+  range's.
+  """
+  @spec used_outside?(integer(), [integer()]) :: boolean()
+  def used_outside?(taxon_id, batch_ids) do
+    %{blocking: blocking, history: history} = find([taxon_id], [])
+    rows = Enum.flat_map([blocking, history], &(&1 |> Map.values() |> List.flatten()))
 
-  defp in_review?(package_id) do
-    Repo.exists?(
-      from(b in Batch, where: b.package_id == ^package_id and b.status not in ^@settled)
-    )
+    Enum.any?(rows, &(&1.batch_id not in batch_ids)) or
+      Enum.any?(Taxa.references(taxon_id), &(&1.table not in ["batch_statements", "host_range"]))
+  end
+
+  # Of a package still under review: a batch of it is neither applied nor
+  # denied. A denied batch's decisions are honoured no more.
+  defp in_review?(%QueueItem{package_id: nil}), do: false
+
+  defp in_review?(%QueueItem{package_id: package_id, batch_id: batch_id}) do
+    (batch_id == nil or batch_status(batch_id) != :denied) and
+      Repo.exists?(
+        from(b in Batch, where: b.package_id == ^package_id and b.status not in ^@settled)
+      )
   end
 
   defp moot_rename?(%QueueItem{kind: :gall_rename, subject: %{"gall_id" => id}}, gall_ids),

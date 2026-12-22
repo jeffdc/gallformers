@@ -73,17 +73,17 @@ defmodule Gallformers.Import.Spelling do
   end
 
   @doc """
-  Makes `name` a name of `taxon_id`, in the sense of `sensu` when given:
-  added as its synonym, and to the replay log, unless the taxon already
-  holds it in that sense.
+  Makes `name` a name of `taxon_id`, in the sense of `opts[:sensu]` when
+  given: added as its synonym (with `opts[:authorship]`), and to the replay
+  log, unless the taxon already holds it in that sense.
   """
-  @spec ensure_synonym(Actor.t(), integer(), String.t(), String.t() | nil) ::
+  @spec ensure_synonym(Actor.t(), integer(), String.t(), keyword()) ::
           :ok | {:error, term()}
-  def ensure_synonym(actor, taxon_id, name, sensu \\ nil) do
-    if holds?(Taxa.get_taxon!(taxon_id), name, sensu) do
+  def ensure_synonym(actor, taxon_id, name, opts \\ []) do
+    if holds?(Taxa.get_taxon!(taxon_id), name, opts[:sensu]) do
       :ok
     else
-      with {:ok, _name} <- Import.record_synonym_added(actor, taxon_id, name, sensu: sensu),
+      with {:ok, _name} <- Import.record_synonym_added(actor, taxon_id, name, opts),
            do: :ok
     end
   end

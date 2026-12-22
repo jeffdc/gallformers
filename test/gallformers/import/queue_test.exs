@@ -346,12 +346,15 @@ defmodule Gallformers.Import.QueueTest do
       package = new_name_package()
       decision = %{"new" => true, "parent_id" => ctx.andricus.id}
 
-      assert {:ok, %QueueItem{decision: ^decision}} =
+      assert {:ok, %QueueItem{decision: %{"taxon_id" => id} = decided}} =
                Import.decide_queue_item(test_actor(), name_item(package), decision)
+
+      assert Map.delete(decided, "taxon_id") == decision
 
       {:ok, _} = Import.approve_package(test_actor(), package)
 
       taxon = created_taxon(package)
+      assert taxon.id == id
       assert Gallformers.Taxa.accepted_name(taxon) == "Andricus ignotus"
       assert taxon.parent_id == ctx.andricus.id
 
@@ -410,19 +413,6 @@ defmodule Gallformers.Import.QueueTest do
       assert_replays_again(entries, test_actor())
       assert created_taxon(package).parent_id == genus.id
     end
-  end
-
-  defp logged_and_undone(fun) do
-    before = MapSet.new(Import.list_replay_entries(), & &1.id)
-
-    {:error, {:undone, entries, result}} =
-      Repo.transaction(fn ->
-        result = fun.()
-        entries = Enum.reject(Import.list_replay_entries(), &MapSet.member?(before, &1.id))
-        Repo.rollback({:undone, entries, result})
-      end)
-
-    {entries, result}
   end
 
   describe "generations" do

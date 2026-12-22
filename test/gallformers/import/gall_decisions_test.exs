@@ -429,7 +429,7 @@ defmodule Gallformers.Import.GallDecisionsTest do
 
       {:ok, _} = Import.approve_package(test_actor(), package)
 
-      assert %BatchStatement{method: "created", taxon_id: id} =
+      assert %BatchStatement{method: "decision", taxon_id: id} =
                statements(package)[{:taxon, "t1"}]
 
       assert Taxa.get_taxon!(id).parent_id == ctx.andricus.id
@@ -473,18 +473,5 @@ defmodule Gallformers.Import.GallDecisionsTest do
         ),
       synonyms: for(n <- Taxa.list_synonyms(ctx.marilandica.id), do: {n.name, n.sensu})
     }
-  end
-
-  defp logged_and_undone(fun) do
-    before = MapSet.new(Import.list_replay_entries(), & &1.id)
-
-    {:error, {:undone, entries, result}} =
-      Repo.transaction(fn ->
-        result = fun.()
-        entries = Enum.reject(Import.list_replay_entries(), &MapSet.member?(before, &1.id))
-        Repo.rollback({:undone, entries, result})
-      end)
-
-    {entries, result}
   end
 end

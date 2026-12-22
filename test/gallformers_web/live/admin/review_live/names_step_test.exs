@@ -297,10 +297,12 @@ defmodule GallformersWeb.Admin.ReviewLive.NamesStepTest do
       view |> element("#item-#{item.id}-decide") |> render_click()
       assert render(view) =~ "Decision recorded."
 
-      assert Import.get_queue_item!(item.id).decision == %{
-               "new" => true,
-               "parent_id" => genus.id
-             }
+      parent_id = genus.id
+
+      assert %{"new" => true, "parent_id" => ^parent_id, "taxon_id" => id} =
+               Import.get_queue_item!(item.id).decision
+
+      assert Gallformers.Taxa.get_taxon!(id).parent_id == parent_id
 
       assert has_element?(
                view,
@@ -342,10 +344,12 @@ defmodule GallformersWeb.Admin.ReviewLive.NamesStepTest do
       view |> element("#item-#{torymus.id}-decide") |> render_click()
       assert render(view) =~ "Decision recorded."
 
-      assert Import.get_queue_item!(torymus.id).decision == %{
-               "new" => true,
-               "parent_id" => family.id
-             }
+      parent_id = family.id
+
+      assert %{"new" => true, "parent_id" => ^parent_id, "taxon_id" => id} =
+               Import.get_queue_item!(torymus.id).decision
+
+      assert Gallformers.Taxa.get_taxon!(id).parent_id == parent_id
     end
   end
 
