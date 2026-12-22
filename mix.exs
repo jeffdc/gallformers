@@ -1,7 +1,7 @@
 defmodule Gallformers.MixProject do
   use Mix.Project
 
-  @heartwood_tag "v0.2.4"
+  @heartwood_tag "v0.2.6"
 
   def project do
     [
