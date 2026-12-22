@@ -28,7 +28,7 @@ Part of [the EWR to IAD move](README.md). The window: about an hour read-only, n
 
    This keeps the EWR machine (flyctl 0.5.6 and later sets the count per region listed). The plan it prints creates a new, empty `gallformers_data` volume for the logs; the old logs stay on the EWR volume until phase 4. Check: `fly machine list -a gallformers` shows two machines started, one in each region, health checks passing.
 
-4. **Merge the `main` PR**: `fly.toml`'s `primary_region` to `"iad"`, and `db-snapshot.yml`'s `fly proxy` to `-a gallformers-pg`. First set the GitHub secrets `PG_USERNAME` (`gallformers`), `PG_PASSWORD` and `PG_DBNAME` to the new server's. CI deploys it across both machines, one at a time. (Merged before step 5, so the deploy doesn't restart a lone machine later.) Wait for the deploy and its smoke test to pass.
+4. **Merge the `main` PR**: `fly.toml`'s `primary_region` to `"iad"`, and `db-snapshot.yml`'s proxy to the new server, `fly proxy 15432:5432 gallformers-pg.internal -o personal` (the backup's token can't look up apps, so the command names the host; the same token reaches the new server). First set the repository secrets `PG_USERNAME` (`gallformers`), `PG_PASSWORD` and `PG_DBNAME` to the new server's. If CI doesn't start a deploy (before cutover, `main`'s CI doesn't run for `fly.toml`), start it by hand: `gh workflow run deploy.yml --ref main`. It deploys across both machines, one at a time. (Merged before step 5, so the deploy doesn't restart a lone machine later.) Wait for the deploy and its smoke test to pass.
 
 5. **Point the app at the new database:**
 
