@@ -139,6 +139,7 @@ defmodule Gallformers.Import do
       Replay,
       ReplayEntry,
       SourceCorrection,
+      Spelling,
       StatementEdit,
       TermCandidate,
       UnusedNames,

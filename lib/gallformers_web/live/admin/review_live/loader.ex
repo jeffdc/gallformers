@@ -50,6 +50,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   alias Gallformers.Import.Package
   alias Gallformers.Import.QueueItem
   alias Gallformers.Import.ReviewContext
+  alias Gallformers.Import.Spelling
   alias Gallformers.Places
   alias Gallformers.Sources
   alias Gallformers.Sources.Source
@@ -848,7 +849,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   # The rank the batch declares taxon `ref` at.
   defp declared_rank(ref, content) do
     declared = Enum.find(List.wrap(content["taxa"]), &(is_map(&1) and &1["ref"] == ref)) || %{}
-    Enum.find(Rank.all(), &(to_string(&1) == declared["rank"]))
+    Rank.parse(declared["rank"])
   end
 
   # -- what the answers show besides (matter d213, Names and Galls steps) -----------
@@ -1093,7 +1094,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   # A Host question's genera (to expand an abbreviation) and the plant its
   # "Create a new plant" link starts with.
   defp host_context(entry, %{section: %{id: :hosts}}, content) do
-    genera = genera(content)
+    genera = Spelling.genera(List.wrap(content["taxa"]))
     Map.merge(entry, %{genera: genera, new_plant: new_plant(entry.item, genera)})
   end
 
@@ -1135,10 +1136,10 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
     name =
       if subject["common_name"] != true,
         do:
-          (subject["name_reading"] || subject["name_as_written"] || "")
-          |> String.split()
-          |> Enum.join(" ")
-          |> expand_genus(genera)
+          Spelling.written_out(
+            subject["name_reading"] || subject["name_as_written"] || "",
+            genera
+          )
 
     case name do
       blank when blank in [nil, ""] ->
@@ -1155,15 +1156,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
 
   defp new_plant(_item, _genera), do: nil
 
-  defp expand_genus(name, genera) do
-    with [_, initial, rest] <- Regex.run(~r/\A([A-Z])\.\s*(.+)\z/, name),
-         [genus] <- Enum.filter(genera, &String.starts_with?(&1, initial)) do
-      "#{genus} #{rest}"
-    else
-      _ -> name
-    end
-  end
-
   defp plant_genus(name) do
     with [genus, _ | _] <- String.split(name),
          {:ok, taxon} <- Taxa.resolve_name(genus, rank: :genus, kingdom: "Plantae") do
@@ -1171,19 +1163,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
     else
       _ -> nil
     end
-  end
-
-  # The genera the batch writes in full, to expand "Q. lobata".
-  defp genera(content) do
-    for t <- List.wrap(content["taxa"]),
-        is_map(t),
-        name = t["name_reading"] || t["name_as_written"],
-        is_binary(name),
-        [genus | _] = String.split(name),
-        not String.ends_with?(genus, "."),
-        String.length(genus) > 1,
-        uniq: true,
-        do: genus |> String.downcase() |> String.capitalize()
   end
 
   defp entry(item, question, batch, quotes) do

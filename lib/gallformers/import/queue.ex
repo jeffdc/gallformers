@@ -183,7 +183,7 @@ defmodule Gallformers.Import.Queue do
 
   defp check_parent(%QueueItem{subject: subject}, _choice, parent_id) do
     parent = is_integer(parent_id) && Taxa.get_taxon(parent_id)
-    rank = Enum.find(Rank.all(), &(to_string(&1) == (subject || %{})["rank"]))
+    rank = Rank.parse((subject || %{})["rank"])
 
     cond do
       !parent -> {:error, "parent_id must be a taxon"}

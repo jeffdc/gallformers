@@ -88,13 +88,10 @@ defmodule GallformersWeb.Admin.TaxonomyLive.New do
   end
 
   defp prefill(socket, params) do
-    rank =
-      if Map.get(params, "rank") in Enum.map(Rank.all(), &Atom.to_string/1), do: params["rank"]
-
     form =
       taxon_form(%{
         "name" => Map.get(params, "name", ""),
-        "rank" => rank || "species",
+        "rank" => to_string(Rank.parse(params["rank"]) || :species),
         "kingdom" => Map.get(params, "kingdom", "")
       })
 
@@ -436,10 +433,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.New do
 
   defp field(socket, key), do: HtmlForm.input_value(socket.assigns.form, key) || ""
 
-  defp rank(socket) do
-    value = field(socket, "rank")
-    Enum.find(Rank.all(), &(Atom.to_string(&1) == value))
-  end
+  defp rank(socket), do: socket |> field("rank") |> Rank.parse()
 
   defp kingdom(socket) do
     case socket.assigns.selected_parent do

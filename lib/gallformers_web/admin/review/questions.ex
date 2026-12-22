@@ -1960,10 +1960,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
     end
   end
 
-  defp item_rank(item) do
-    rank = (item.subject || %{})["rank"]
-    Enum.find(Rank.all(), &(to_string(&1) == rank))
-  end
+  defp item_rank(item), do: Rank.parse((item.subject || %{})["rank"])
 
   # The genus the tree holds by the name's first word, for a taxon below a genus.
   defp held_genus(item, rank, ctx) do

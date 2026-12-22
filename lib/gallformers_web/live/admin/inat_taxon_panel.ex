@@ -100,7 +100,7 @@ defmodule GallformersWeb.Admin.InatTaxonPanel do
   def handle_event("choose", params, socket) do
     socket =
       case params do
-        %{"rank" => rank} -> assign(socket, rank: rank_of(rank), error: nil)
+        %{"rank" => rank} -> assign(socket, rank: Rank.parse(rank), error: nil)
         _ -> socket
       end
 
@@ -138,10 +138,6 @@ defmodule GallformersWeb.Admin.InatTaxonPanel do
   defp close(socket) do
     send(self(), {__MODULE__, :close})
     {:noreply, socket}
-  end
-
-  defp rank_of(rank) do
-    Enum.find(Rank.all(), &(Atom.to_string(&1) == rank))
   end
 
   # -- iNaturalist, in the background ------------------------------------------------

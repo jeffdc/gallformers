@@ -57,6 +57,7 @@ defmodule Gallformers.Import.HostSuggestions do
   """
 
   alias Gallformers.Import.NameVariants
+  alias Gallformers.Import.Spelling
   alias Gallformers.Ranges.Wcvp, as: WcvpLinks
   alias Gallformers.Taxa
   alias Gallformers.Taxa.NameNormalizer
@@ -78,7 +79,6 @@ defmodule Gallformers.Import.HostSuggestions do
         }
 
   @plantae "Plantae"
-  @abbreviation ~r/\A([A-Z])\.\s*(.+)\z/
   @markers ~w(var. var subsp. subsp ssp. ssp f. forma)
   @doubtful ~w(Illegitimate Invalid Misapplied Unplaced)
   # A variety's species is only ever a suggestion: the variety may be sunk
@@ -330,14 +330,14 @@ defmodule Gallformers.Import.HostSuggestions do
   defp names(t, context) do
     [t["name_reading"], t["name_as_written"]]
     |> Enum.filter(&is_binary/1)
-    |> Enum.map(&(&1 |> String.split() |> Enum.join(" ")))
+    |> Enum.map(&Spelling.tidy/1)
     |> Enum.flat_map(&expand(&1, context.genera))
     |> Enum.uniq_by(&NameNormalizer.normalize/1)
   end
 
   defp expand(name, genera) do
-    case Regex.run(@abbreviation, name) do
-      [_, initial, rest] -> for g <- genera, String.starts_with?(g, initial), do: "#{g} #{rest}"
+    case Spelling.abbreviated(name, genera) do
+      {genera, rest} -> Enum.map(genera, &"#{&1} #{rest}")
       nil -> [name]
     end
   end

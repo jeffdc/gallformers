@@ -39,13 +39,12 @@ defmodule Gallformers.Import.HostDecisions do
   """
   alias Gallformers.Import
   alias Gallformers.Import.QueueItem
+  alias Gallformers.Import.Spelling
   alias Gallformers.Import.TaxonomyAdmin
   alias Gallformers.Ranges.Wcvp, as: WcvpLinks
   alias Gallformers.Taxa
-  alias Gallformers.Taxa.NameNormalizer
 
   @plantae "Plantae"
-  @abbreviation ~r/\A([A-Z])\.\s*(.+)\z/
 
   @doc "Whether `item` is about a Host name."
   @spec host?(QueueItem.t()) :: boolean()
@@ -137,44 +136,19 @@ defmodule Gallformers.Import.HostDecisions do
   end
 
   defp add_spelling(actor, item, plant_id) do
-    with {:ok, name} <- spelling(item, plant_id) do
-      if holds?(plant_id, name) do
-        :ok
-      else
-        with {:ok, _name} <- Import.record_synonym_added(actor, plant_id, name), do: :ok
-      end
-    end
-  end
-
-  defp holds?(plant_id, name) do
-    normalized = NameNormalizer.normalize(name)
-
-    Enum.any?(
-      Taxa.get_taxon!(plant_id).names,
-      &(&1.normalized_name == normalized and is_nil(&1.sensu))
-    )
+    with {:ok, name} <- spelling(item, plant_id),
+         do: Spelling.ensure_synonym(actor, plant_id, name)
   end
 
   # The Source's spelling, its abbreviated genus written out with the plant's.
   defp spelling(%QueueItem{subject: subject}, plant_id) do
-    name =
-      (subject["name_reading"] || subject["name_as_written"] || "")
-      |> String.split()
-      |> Enum.join(" ")
+    name = Spelling.tidy(subject["name_reading"] || subject["name_as_written"] || "")
+    genus = plant_id |> Taxa.accepted_name() |> String.split() |> hd()
 
-    case {name, Regex.run(@abbreviation, name)} do
-      {"", _} ->
-        {:error, "the Source gives no name"}
-
-      {_name, [_, initial, rest]} ->
-        genus = plant_id |> Taxa.accepted_name() |> String.split() |> hd()
-
-        if String.starts_with?(genus, initial),
-          do: {:ok, "#{genus} #{rest}"},
-          else: {:error, "the Source's abbreviated genus is not the plant's"}
-
-      {_name, nil} ->
-        {:ok, name}
+    case {name, Spelling.abbreviated(name, [genus])} do
+      {"", _} -> {:error, "the Source gives no name"}
+      {_name, {[], _rest}} -> {:error, "the Source's abbreviated genus is not the plant's"}
+      _ -> {:ok, Spelling.written_out(name, [genus])}
     end
   end
 

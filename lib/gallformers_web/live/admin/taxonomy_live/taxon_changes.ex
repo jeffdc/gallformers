@@ -27,7 +27,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.TaxonChanges do
   """
   @spec name(Socket.t(), Taxa.Taxon.t(), String.t(), String.t(), map()) :: Socket.t()
   def name(socket, taxon, current_name, new_name, params) do
-    rank = Enum.find(Rank.all(), taxon.rank, &(Atom.to_string(&1) == params["rank"]))
+    rank = Rank.parse(params["rank"]) || taxon.rank
     current_authorship = accepted_authorship(taxon) || ""
     authorship = given_authorship(params["authorship"], current_authorship)
     renamed? = new_name != current_name
