@@ -227,7 +227,8 @@ defmodule GallformersWeb.ReviewComponents do
   `passage` around the quote (`review_passage/1`) in the excerpt's place,
   and "Hide the passage" puts it back; "Look at it in the Source" sends
   `on_read` (`item`, the question's `item_id`, with the quote's `ref` and
-  `text`), which opens the reader on this quote (`review_reader/1`).
+  `text`), which opens the reader on this quote (`review_reader/1`); a
+  quote with no excerpt has no place there, so no such action.
 
   Where reading the passage is costly, the page can load it on request
   instead (the Facts page): with `on_passage` and no `passage`, "Show the
@@ -251,6 +252,7 @@ defmodule GallformersWeb.ReviewComponents do
     assigns =
       assign(assigns,
         cited: cited,
+        look: cited != nil and assigns.on_read != nil,
         rows: cited && cited.kind == :table && table_rows(Passages.quoted(cited, assigns.text))
       )
 
@@ -271,7 +273,9 @@ defmodule GallformersWeb.ReviewComponents do
               shown={if block.cited?, do: @rows}
             />
           <% @cited && @cited.kind != :table -> %>
-            <.source_line page={@cited.page}><.quote_words text={@text} /></.source_line>
+            <.source_line page={@cited.page}>
+              <blockquote class="m-0 border-0 p-0 text-ink"><.quote_words text={@text} /></blockquote>
+            </.source_line>
           <% true -> %>
             <.source_quote><.quote_words text={@text} /></.source_quote>
         <% end %>
@@ -285,7 +289,7 @@ defmodule GallformersWeb.ReviewComponents do
       </div>
       <p :if={@where} class={["text-meta text-muted", @cited && "@md:pl-14"]}>{@where}</p>
       <div
-        :if={@passage || @on_passage || @on_read}
+        :if={@passage || @on_passage || @look}
         class={["flex flex-wrap gap-x-4 gap-y-1 text-ui", @cited && "@md:pl-14"]}
       >
         <.button
@@ -306,7 +310,7 @@ defmodule GallformersWeb.ReviewComponents do
           <span class="hidden group-aria-expanded/toggle:inline">Hide the passage</span>
         </.button>
         <.button
-          :if={@on_read}
+          :if={@look}
           type="button"
           variant="link"
           data-role="look"

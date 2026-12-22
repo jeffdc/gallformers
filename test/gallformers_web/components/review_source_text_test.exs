@@ -143,7 +143,7 @@ defmodule GallformersWeb.ReviewSourceTextTest do
           excerpt: cite([Enum.at(entry(), 1)], ["#/texts/2"])
         )
 
-      assert text(html, "[data-role=excerpt]") =~ "“the twigs of the black oak”"
+      assert text(html, "[data-role=excerpt] blockquote") =~ "“the twigs of the black oak”"
       refute text(html, "[data-role=excerpt]") =~ "Gall on"
       assert texts(html, "[data-role=page]") == ["p. 120"]
       assert html =~ "Andricus foliatus"
@@ -197,7 +197,8 @@ defmodule GallformersWeb.ReviewSourceTextTest do
     end
 
     test "Look at it in the Source opens the reader on this quote" do
-      html = quote_html(text: "the black oak", on_read: "open", item_id: 7, ref: "#/texts/2")
+      quote = [text: "the black oak", on_read: "open", item_id: 7, ref: "#/texts/2"]
+      html = quote_html([excerpt: cite([Enum.at(entry(), 1)], ["#/texts/2"])] ++ quote)
       assert text(html, "[data-role=look]") =~ "Look at it in the Source"
       [click] = html |> query("[data-role=look]") |> LazyHTML.attribute("phx-click")
 
@@ -205,6 +206,9 @@ defmodule GallformersWeb.ReviewSourceTextTest do
                click |> Jason.decode!() |> List.last()
 
       assert value == %{"item" => 7, "ref" => "#/texts/2", "text" => "the black oak"}
+
+      # An item the reader leaves out (a page header) has no place to open at.
+      refute has?(quote_html([excerpt: []] ++ quote), "[data-role=look]")
     end
   end
 
