@@ -31,11 +31,11 @@ What a neighboring site (iNaturalist, BugGuide, a regional gall guide) could not
 - Public: the home page; Gall, Host, species (an Inducer), family, genus, section and other rank, Place and Source pages; browse pages; the ID tool; dichotomous keys; glossary; search; articles; public analytics.
 - Admin: review queue for imported Source statements, Edit mode (`?edit`) on the Gall, Host and species pages, taxonomy admin (rename, synonymize, merge, split), Source editor. Admin capabilities are increasingly surfaced on the public pages themselves.
 - Data flows in from the literature (papers, books, BHL), WCVP (Kew's checklist behind POWO) for Host taxonomy and ranges, and iNaturalist for Observations and photos. Data flows out through the public API, a daily PostgreSQL snapshot, and citations.
-- The domain language (Gall, Host, Inducer, Source, Fact, Trait, Observation, Generation) is defined in `docs/domain/domain-model.md`; on-screen wording follows the Content section of `DESIGN.md`.
+- The domain language (Gall, Host, Inducer, Source, Fact, Trait, Observation, Generation) is defined in `docs/domain/domain-model.md`; on-screen wording follows the Content section of the design system (`.impeccable/design-full.md`).
 
 ## Capabilities and Constraints
 
-- **The design system is the visual authority.** `DESIGN.md` holds its rules, foundations and words on screen, and points to the component catalog and page patterns in `docs/design-system/`. All UI work uses its components and tokens; a new component, pattern or token is agreed with the maintainer first.
+- **The design system is the visual authority.** `DESIGN.md` holds its rules and points to its full text (`.impeccable/design-full.md`: the foundations and words on screen), and to the component catalog and page patterns in `docs/design-system/`. All UI work uses its components and tokens; a new component, pattern or token is agreed with the maintainer first.
 - Existing Phoenix LiveView codebase.
 - "Gallformer" is the on-screen noun for the inducing organism. Domain concepts are capitalized when they mean the thing in Gallformers. Scientific names are italic at genus and below, with authors and generation upright.
 - Image licenses and Source attributions must always be shown. Nothing is presented without credit.

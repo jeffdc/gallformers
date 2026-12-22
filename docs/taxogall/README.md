@@ -1,6 +1,6 @@
 # Taxogall
 
-Gallformers today treats everything as a species. Taxogall replaces that with Galls, Facts and Sources, built in place on the `taxogall` branch, and cuts production over to it. This doc is the high-level plan: goals, settled decisions, and the child plans with what each needs and where it stands. Each child plan has a doc in this folder holding its backlog, and gets its detail when it's next, not before (Jeff, 2026-11-26: the old tracker's up-front detail was "nuts and way too detailed to be useful").
+Gallformers today treats everything as a species. Taxogall replaces that with Galls, Facts and Sources, built in place on the `taxogall` branch, and cuts production over to it. This doc is the high-level plan: goals, and the child plans with what each needs and where it stands; the decisions are in [settled decisions](settled-decisions.md) and [open design work](open-design-work.md). Each child plan has a doc in this folder holding its backlog, and gets its detail when it's next, not before (Jeff, 2026-11-26: the old tracker's up-front detail was "nuts and way too detailed to be useful").
 
 ## Goals
 
@@ -86,7 +86,7 @@ The tracks share one branch, so two tracks never change the same code at once: w
 
 Planning each child plan or phase starts by reading the [backlog](../backlog.md) for entries it should take in (Jeff, 2026-11-26), and its own doc's backlog.
 
-Of the cross-cutting decisions, four are settled (below), the notes analysis is in review, and three are open (ranges' screens and curation, the taxonomy API, dating the notes' Facts); their backlog is in [Design and the UI](design-and-ui.md).
+Of the cross-cutting decisions, four are settled ([settled decisions](settled-decisions.md)), the notes analysis is in review, and three are open (ranges' screens and curation, the taxonomy API, dating the notes' Facts); their backlog is in [Design and the UI](design-and-ui.md).
 
 ## Build approach
 
@@ -99,62 +99,11 @@ A new back-end, built whole on `taxogall`, replaces the old one in place, with n
 
 ## Settled decisions (do not reopen)
 
-The domain's language and its settled rules are in [domain-model.md](../domain/domain-model.md) and aren't repeated here: Galls and their names, taxonomy and the curator gate, plants, taxonomic acts, Sources and Facts (newer work wins, standings, attribution, the two Gallformers Sources, what is a Fact and what is editorial), ranges, Traits and generations, and Relationships. The system as built is in [the architecture docs](../architecture/README.md). This section holds what the work needs beyond them.
-
-**One write path** (Jeff, 2026-11-12; [decision](../architecture/decisions.md#structure) and rule S5, not yet built in full):
-
-- For any data, exactly two ways in: one editing screen in the UI, and the import. Both call the same code to validate, write and read it.
-- A curator's edit is an ingestion: a small package under the Gallformers Source, through the same code path and rules as a paper's import. Edits collect in the curator's change set and apply when the curator applies it (`Gallformers.Curation`).
-- Manual editing is either correcting how an accepted Source was read, under that Source's authority and at its date, or a change under Gallformers' authority. A Gallformers curator can do anything under the Gallformers Source, including changing a Gall's Inducer, generation and descriptions, creating a Gall, and setting a range to "only here".
-- Replay is mechanical: every write goes through its one path, so replay re-applies the same writes in order, with no per-kind replay code.
-
-**Built, and described in the architecture docs** rather than here: the audit layer, the two systems and their isolation, synchronous change events, the ID sequence and crosswalk, a Fact's identity, and the taxon tree kept in step with the accepted Facts ([decisions](../architecture/decisions.md), [rules](../architecture/README.md#rules) S4 and S6, [Data](../architecture/README.md#data)). Today's taxonomy tree comes in as Gallformers legacy data.
-
-**Dropped** (Jeff, 2026-11-16): the data-complete flags, a Gall's lead Source, and curator notes on Facts and taxa. What is a Fact and what is editorial is in the domain doc.
-
-**Ranges** (Jeff, 2026-11-16) are in the domain doc. Places get PostGIS boundaries.
-
-**The old site's data** (Jeff, 2026-11-12 and 11-15):
-
-- All of it comes over as Gallformers legacy data: its Facts as packages through the same import path as any paper; what isn't a Fact (Gall skeletons, plants and their ranges, Source records, keys) copied directly, each kind through its one writer. The curated places in a Host's introduced range become legacy occurrence Facts (Jeff, 2026-11-16). The old season tags are dropped.
-- The old notes are sorted by deterministic, repeatable code, never imported blindly. Undescribed-Gall notes are processed as Sources; pure ID notes become the Gall's ID Notes field, attached to no Source.
-
-**The existing Sources** (Jeff, 2026-11-17): reprocess the scans, open, paywalled and website Sources (websites one cited page at a time), with a lookup pass for links that aren't the document; Gagné 2026 instead of 1989; Russo 2021 from an author PDF, with its excerpts as fallback; other copyright books stay as Sources with legacy citations until a manual-entry UI after release; drop the uncited Sources but one kept for its photos; merge the duplicates; replace the Sci-Hub links; keep excerpts, hidden per Gall once its package is approved; photos keep their credit.
-
-**Getting a Source in** (Jeff, 2026-11-17 to 11-21; [decision](../architecture/decisions.md#platform)): curators collect, verify and convert documents on today's production site, so other curators can help now; conversion runs on a Fly Sprite. Jeff and Adam run the LLM stages locally on their own subscriptions against preview. Each stage writes once to the Source's folder in the shared private bucket, through signed URLs. The import contract is in `priv/import/` and [the producer guide's background](../import/producer-guide-background.md); the procedure is [source-intake.md](../../runbooks/source-intake.md).
-
-**The old public API** (Jeff, 2026-11-16; [decision](../architecture/decisions.md#structure)): it has real users, so it's kept and released as `/api/v3` (3.0.0), with `/api/v2` returning 410 at release.
-
-**Cutover** (Jeff, 2026-11-12; [decision](../architecture/decisions.md#structure)): real data is built on preview, then in production, never on a developer's machine. Sources are processed into a migrated production copy on preview. At cutover, production is migrated fresh and preview's work replayed onto it, so the live site stays editable meanwhile. Replay is rehearsed early onto a separate database, and the cutover until boring. Merging `taxogall` into `main` deploys at once, so the runbook guards against an accidental merge or deploy. The old tables stay until then, because the migration reads them.
-
-**Scale isn't a risk:** about 10⁶ rows of Facts and attributions, with a generous ceiling of 10⁷.
+In [settled-decisions.md](settled-decisions.md): one write path, what is built and what was dropped, the old site's data, the existing Sources, getting a Source in, the old public API, cutover, and scale.
 
 ## Open design work
 
-Each is settled before the work that depends on it; the decision table under [Child plans](#child-plans) says which, and [Design and the UI](design-and-ui.md) holds their backlog.
-
-- The full UI accounting ([design-and-ui](design-and-ui.md#ui)).
-- A Gallformers overview: how it works, for curators, developers and agents, and how it differs from the old site. Input, from the 2026-09-30 discovery interview (confirmed by Jeff, 2026-11-27): academics want to trust the data, get new findings in and search deeply ("do we have a gall matching this barcode?", "what facts come from Weld 1956?"); curators want to maintain data without a tedious, error-prone manual process; casual users (identifying a gall, following a link) already have what they need, so don't make it worse.
-- Ranges: the screens and curation ([design-and-ui](design-and-ui.md#ranges)).
-- The taxonomy API, in its own design session, learning from prior art such as iNaturalist's swaps, splits and merges (Jeff, 2026-11-15). What iNaturalist's code shows (the 2026-10-02 taxonomy migration research, folded in cleanup step 9): a split is automated when every daughter has an atlas (its known places), each record going to the daughter whose places it falls in, otherwise to their common ancestor; changes under vascular plants (Tracheophyta) need approval; taxon framework relationships (match, one_to_one, many_to_one, one_to_many, many_to_many, alternate_position, not_external, not_internal) record where iNaturalist departs from an outside authority such as POWO. A plant split or lump reaches every Gall on that plant (Adam, 2026-02-22, in his interview on merges and splits): a split needs triage, fanning the Galls out to every daughter (marked unverified), substituting one default successor, or assigning them per Gall; a lump lists the affected Galls for review rather than repointing them silently. It reviews the ten taxonomy rules already built on `taxogall`, which wait for Jeff (Jeff, 2026-11-27, cleanup step 8), each with its context, alternative and code in [design-and-ui](design-and-ui.md#taxonomy-rules):
-  - a split question suggests a daughter from shared Hosts, as a suggestion, never bulk-accepted.
-  - a split may keep A among its daughters, in its narrow sense.
-  - a retracted split or lump leaves moved Galls where they are; moving them back is curator work.
-  - lumping B into A declines real Sources' statements about B ("B was merged into A"), kept as history.
-  - a revalidated name keeps outranking the old synonymy even after a later rename (the agent's reading, for Jeff to confirm; the alternative is a one-line change).
-  - taxa an import creates have their name and placement accepted as created.
-  - a Gallformers taxonomy batch moves the tree without acceptance.
-  - a paper agreeing with the tree raises no question but stays "awaiting".
-  - a non-plant's first common name raises a taxonomy question.
-  - the cutover carry-over records no curator on its acceptances.
-- One shared understanding of how editing works (Jeff, 2026-11-15: probably not every edit through the Fact inspector). It reviews the three curation rules already built, which wait for Jeff (Jeff, 2026-11-27), each with its context, alternative and code in [design-and-ui](design-and-ui.md#curation-rules):
-  - Undo refuses decisions made before decisions recorded their tree edits, accepted splits, lumps, and Trait-term decisions that changed the vocabulary.
-  - any admin can undo anyone's decision.
-  - a correction to a taxonomic statement awaits a curator unless "Accept it now" is ticked.
-- The Gallformers notes: the categories (the 2026-11-22 analysis, in review) and how to date the Facts from undescribed-Gall notes; and whether the ~200 described-Gall notes that need judgement (synonymy, rulings, hedges) go to an LLM in chunks of 50–100 (about $60–90 for all, a $6–10 trial chunk first, and a change to the note package) or to a curator queue ([design-and-ui](design-and-ui.md#notes)).
-- Audit: confirm the layer is complete. The Source records and Host ranges aren't tracked today ([design-and-ui](design-and-ui.md#audit)).
-- Plants: whether the curator gate applies to POWO/WCVP statements, and how a database Source's releases are dated.
-- Vocabulary curation at scale (Jeff, 2026-11-15 and 11-27; [design-and-ui](design-and-ui.md#vocabulary)): Jeff and Adam adjudicating every Trait term becomes a logjam as Sources queue up, and impossible once non-English Sources are processed. Settled before Import at scale and processing Sources on preview.
+In [open-design-work.md](open-design-work.md), each settled before the work that depends on it (the decision table under [Child plans](#child-plans)): the UI accounting, the Gallformers overview, ranges, the taxonomy API, editing, the notes, audit, plants and vocabulary curation.
 
 ## After release, and out of scope
 

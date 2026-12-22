@@ -65,7 +65,7 @@ No `<script>` tags and no inline `on*=` handlers; the Content-Security-Policy bl
 
 ## Styling and icons
 
-Style with the design system's token utilities, never Tailwind's palette, type scale or `@apply`; the tokens and the rules for using them are in [DESIGN.md](DESIGN.md), and its conformance test holds them.
+Style with the design system's token utilities, never Tailwind's palette, type scale or `@apply`; the tokens and the rules for using them are in [DESIGN.md](DESIGN.md) and its full text, [.impeccable/design-full.md](.impeccable/design-full.md), and its conformance test holds them.
 
 Icons go through `<.icon>`: Phosphor icons with the `ph-` prefix, the domain icons with `gf-`. Never inline an SVG for an icon. To use a Phosphor icon for the first time, check `assets/vendor/phosphor/`, and if it isn't there:
 

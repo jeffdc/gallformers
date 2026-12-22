@@ -1,6 +1,6 @@
 # Components
 
-Which component covers each need: its job, when to use it, and when to use something else. The rules they follow are in [DESIGN.md](../../DESIGN.md); attributes and slots are in each component's `attr`/`slot` declarations and `@doc`; the style guide at `/dev/design-system` shows each one in light and dark. A component that almost fits is extended here, never restyled on the page; a need nothing covers is proposed to the maintainer (DESIGN.md, Changing the system).
+Which component covers each need: its job, when to use it, and when to use something else. The rules they follow are in [DESIGN.md](../../DESIGN.md); attributes and slots are in each component's `attr`/`slot` declarations and `@doc`; the style guide at `/dev/design-system` shows each one in light and dark. A component that almost fits is extended here, never restyled on the page; a need nothing covers is proposed to the maintainer ([Changing the system](../../.impeccable/design-full.md#changing-the-system)).
 
 ## Which one?
 
