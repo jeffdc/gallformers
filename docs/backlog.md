@@ -58,7 +58,6 @@ These hold on both branches unless they say otherwise.
 
 ## Dependencies
 
-- **Upgrade heartwood to v0.2.5:** move `@heartwood_tag` in `mix.exs` and the `actions/changes` pins in `.github/workflows/ci.yml` and `security.yml` to `v0.2.5`; nothing else changes. It makes the reuse review's packet shorter to read: deleted files by their header only, no lockfile diffs, and a long diff in parts read in one batch ([changelog](https://github.com/jeffdc/heartwood/blob/v0.2.5/guardrails/CHANGELOG.md)).
 - **LiveView 1.2, Tailwind 4.3.5, then heartwood's photo viewer.** Heartwood's shared UI ships its hooks and CSS as LiveView 1.2 colocated assets, so taking `heartwood_ui` needs LiveView 1.2, Tailwind 4.2.3 or later (oaks moved to 4.3.5), and `NODE_PATH` in the tailwind and esbuild profiles so they find `phoenix-colocated/` under `_build`. The Tailwind pin is in `flake.nix`, the Dockerfiles and `config :tailwind`, which `check-toolchain` checks agree. LiveView 1.2 is stricter about component attributes, and Tailwind's new version changes the default sans stack and what `transition` animates, so check the pages. Then replace gallformers' photo viewer with heartwood's, following the "Upgrade:" steps in `heartwood_ui`'s changelog for that tag, and delete the old one. Users will see a different viewer: no stage arrows, an aspect-ratio stage, pan and zoom in the full view.
 
 ## Ideas
