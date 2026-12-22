@@ -28,7 +28,7 @@ Done when:
 | 1 | Regroup the old tracker's phases into children 2–15, and order them | 0 | 0 | Done (2026-11-27); its content now lives in this table and the child docs | |
 | 2 | Design and the UI | 1 | its decisions, each before the work it shapes | In progress: editing settled (2026-12-22); audit, plants and the UI next | [design-and-ui](design-and-ui.md) |
 | 3 | Collecting Source documents | 1 | 1 | Can start | [source-documents](source-documents.md) |
-| 4 | Review cleanup | 2 editing | 2 editing | Next: to be planned | [review-cleanup](review-cleanup.md) |
+| 4 | Review cleanup | 2 editing | 2 editing | Next: planned (2026-12-22) | [review-cleanup](review-cleanup.md) |
 | 5 | One write path and editor | 2 editing (the writer inventory alongside 4) | writers: 4, 2 audit, 2 plants; editor: writers, 2 UI, 2 taxonomy | Not started | [write-path-and-editor](write-path-and-editor.md) |
 | 6 | Ranges | 2 ranges, 5 writers | 2 ranges, 5 writers | Not started | [ranges](ranges.md) |
 | 7 | Migration and legacy data | 1 (the data cases) | 5 writers, 6, 2 plants, 2 notes | Can start: the data cases | [migration](migration.md) |
