@@ -168,7 +168,7 @@ Nothing else rounds. Elevation is flat: panels have a 1px `border-line`, not a s
 
 ## Components
 
-The catalog is [components.md](docs/design-system/components.md): one entry per component, saying its job, when to use it and when not. Components are HEEx function components in `lib/gallformers_web/components/`; most are imported into every template through `GallformersWeb.html_helpers`, and `FactsComponents`, `ReviewComponents`, `KeyComponents` and `RankPageComponents` by the pages that use them. Each component's attributes and slots are in its `attr`/`slot` declarations and `@doc`. Sizes come from the density context and colors from tokens: a caller passes `class` for layout only (margins, grid placement), never to recolor or resize a component.
+The catalog is [components.md](docs/design-system/components.md): an index of every component by group, each group's file holding one entry per component, saying its job, when to use it and when not. Components are HEEx function components in `lib/gallformers_web/components/`; most are imported into every template through `GallformersWeb.html_helpers`, and `FactsComponents`, `ReviewComponents`, `KeyComponents` and `RankPageComponents` by the pages that use them. Each component's attributes and slots are in its `attr`/`slot` declarations and `@doc`. Sizes come from the density context and colors from tokens: a caller passes `class` for layout only (margins, grid placement), never to recolor or resize a component.
 
 ### Icons
 
@@ -271,14 +271,14 @@ WCAG 2.2 AA, public and admin, in light and dark.
 
 1. Check the catalog and the style guide. Most needs are a variant of something that exists.
 2. If something new is needed (a component, a pattern or a token), propose it to the maintainer with its catalog entry: its job, when to use it and when not. Build it once it is agreed.
-3. Build it with a component test and a style guide entry, from tokens only, and add its entry to [components.md](docs/design-system/components.md).
+3. Build it with a component test and a style guide entry, from tokens only, and add its entry to its group's file and its name to the index in [components.md](docs/design-system/components.md).
 4. A new token goes in `tokens.css` with light and dark values, and a line in this file.
 
 ### Replacing a component
 
 Nothing is replaced on its look alone. Before a component replaces another, or a page moves onto the system:
 
-1. Read the old component's entry in [components.md](docs/design-system/components.md) and its code: every call site, and the events, URL parameters, hooks and tests each relies on.
+1. Read the old component's entry (its group's file, found through [components.md](docs/design-system/components.md)) and its code: every call site, and the events, URL parameters, hooks and tests each relies on.
 2. The replacement keeps every behavior it finds there. Typeaheads in particular keep their exact mechanics: their look may change, their behavior may not. A behavior change, even a fix, is the maintainer's call.
 3. Prefer changing markup around unchanged logic: a page's events, URL parameters and handlers stay as they are, and only its template moves onto the components.
 
