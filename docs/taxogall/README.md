@@ -26,9 +26,9 @@ Done when:
 |---|---|---|---|---|---|
 | 0 | House in order: the cleanup plan (deleted when done), including the architecture baseline | | | Done (2026-11-27) | |
 | 1 | Regroup the old tracker's phases into children 2–15, and order them | 0 | 0 | Done (2026-11-27); its content now lives in this table and the child docs | |
-| 2 | Design and the UI | 1 | its decisions, each before the work it shapes | In progress: the editing decision, brief with Jeff | [design-and-ui](design-and-ui.md) |
+| 2 | Design and the UI | 1 | its decisions, each before the work it shapes | In progress: editing settled (2026-12-22); audit, plants and the UI next | [design-and-ui](design-and-ui.md) |
 | 3 | Collecting Source documents | 1 | 1 | Can start | [source-documents](source-documents.md) |
-| 4 | Review cleanup | 2 editing | 2 editing | Not started | [review-cleanup](review-cleanup.md) |
+| 4 | Review cleanup | 2 editing | 2 editing | Next: to be planned | [review-cleanup](review-cleanup.md) |
 | 5 | One write path and editor | 2 editing (the writer inventory alongside 4) | writers: 4, 2 audit, 2 plants; editor: writers, 2 UI, 2 taxonomy | Not started | [write-path-and-editor](write-path-and-editor.md) |
 | 6 | Ranges | 2 ranges, 5 writers | 2 ranges, 5 writers | Not started | [ranges](ranges.md) |
 | 7 | Migration and legacy data | 1 (the data cases) | 5 writers, 6, 2 plants, 2 notes | Can start: the data cases | [migration](migration.md) |
@@ -50,7 +50,7 @@ Numbers name the children; they are not a queue. Each child's doc says when it i
 
 | Decision | Settled before |
 |---|---|
-| [Editing](design-and-ui.md#editing): the editing approach, Undo scope, the three [curation rules awaiting Jeff](design-and-ui.md#curation-rules), and reconciling taxon creation at a name decision with all-or-nothing packages | 4 |
+| Editing: settled (2026-12-22), in [settled decisions](settled-decisions.md) | 4 |
 | [Audit](design-and-ui.md#audit): the layer's completeness, including when Source records are tracked | 5 writers |
 | Plants: whether the curator gate applies to POWO/WCVP statements, and how a database Source's releases are dated | 5 writers, 7 |
 | [UI](design-and-ui.md#ui): the screen accounting, interfaces and stubs, photo attribution, and Jeff having used the screens | 5 editor |
@@ -99,11 +99,11 @@ A new back-end, built whole on `taxogall`, replaces the old one in place, with n
 
 ## Settled decisions (do not reopen)
 
-In [settled-decisions.md](settled-decisions.md): one write path, what is built and what was dropped, the old site's data, the existing Sources, getting a Source in, the old public API, cutover, and scale.
+In [settled-decisions.md](settled-decisions.md): one write path, editing, what is built and what was dropped, the old site's data, the existing Sources, getting a Source in, the old public API, cutover, and scale.
 
 ## Open design work
 
-In [open-design-work.md](open-design-work.md), each settled before the work that depends on it (the decision table under [Child plans](#child-plans)): the UI accounting, the Gallformers overview, ranges, the taxonomy API, editing, the notes, audit, plants and vocabulary curation.
+In [open-design-work.md](open-design-work.md), each settled before the work that depends on it (the decision table under [Child plans](#child-plans)): the UI accounting, the Gallformers overview, ranges, the taxonomy API, the notes, audit, plants and vocabulary curation.
 
 ## After release, and out of scope
 
