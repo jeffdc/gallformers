@@ -2,4 +2,4 @@ Look for existing code in the components in `lib/gallformers_web/components/` (t
 
 1. **The component library.** Does a page build its own version of something the catalog covers, or restyle a catalog component from page CSS? `GallformersWeb.DesignSystem.Conformance` catches some of this; the rest is yours. A finding blocks.
 2. **Heartwood.** Does the change copy or edit code that heartwood holds (the ratchets, retirements, hooks, review scripts, `check-toolchain`) instead of using the dependency? A finding blocks: the fix goes into heartwood.
-3. **AGENTS.md** (which CLAUDE.md imports) holds rules, not status or plans. Status or plans added to it is a finding that blocks. So is a rule added without its reason, stated in the rule or in the commit message: a rule nobody can explain can't safely be deleted, so the file only grows.
+3. **AGENTS.md** (which CLAUDE.md imports) holds rules, not status or plans. Status or plans added to it is a finding that blocks. So is a rule added without its reason (AGENTS.md says why it needs one).

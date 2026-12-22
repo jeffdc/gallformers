@@ -24,7 +24,7 @@ Done when:
 
 | # | Plan | Starts after | Finished needs | Status | Doc |
 |---|---|---|---|---|---|
-| 0 | House in order: the [cleanup plan](../cleanup/README.md), including the architecture baseline | | | Done (2026-11-27) | [cleanup](../cleanup/README.md) |
+| 0 | House in order: the cleanup plan (deleted when done), including the architecture baseline | | | Done (2026-11-27) | |
 | 1 | Regroup the old tracker's phases into children 2–15, and order them | 0 | 0 | Done (2026-11-27); its content now lives in this table and the child docs | |
 | 2 | Design and the UI | 1 | its decisions, each before the work it shapes | In progress: the editing decision, brief with Jeff | [design-and-ui](design-and-ui.md) |
 | 3 | Collecting Source documents | 1 | 1 | Can start | [source-documents](source-documents.md) |
@@ -116,5 +116,4 @@ Outside this plan: plant taxonomy as a field of work, Relationships not tied to 
 - [Domain model](../domain/domain-model.md): the domain language.
 - [What we told curators, 2026-11-17](../presentations/2026-11-reboot-summary.md).
 - [Architecture](../architecture/README.md): the system as built on `taxogall`, with its [rules](../architecture/README.md#rules), [decisions](../architecture/decisions.md) and [reviews](../architecture/reviews.md).
-- [Cleanup](../cleanup/README.md): getting planning, docs and branches in order first.
 - [Backlog](../backlog.md): work that belongs to no plan.

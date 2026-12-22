@@ -4,7 +4,7 @@
 - Don't commit until `mix precommit` passes clean (it doesn't run Dialyzer; `make done-checks` does). No exceptions for failures that look pre-existing or unrelated to your change: fix them. A test that fails only sometimes has a cause (timing, data, async race); find it rather than re-running until green. A change only to the prose paths (`HEARTWOOD_PROSE` in `dev/guardrails/config.sh`) needs neither check.
 - Don't run plain `mix compile`: compile with `--warnings-as-errors` (or run `mix precommit`). CI enforces it.
 
-This file holds the rules for every agent working on Gallformers; CLAUDE.md imports it. "The maintainer" below means the project's maintainer. Notes that hold only on one machine go in `AGENTS.local.md` (gitignored) at the root of the main checkout; from a worktree it is at `"$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/AGENTS.local.md"`. Only Claude Code loads it (CLAUDE.md imports it); omp reads this file alone, so what every agent needs goes here.
+This file holds the rules for every agent working on Gallformers; CLAUDE.md imports it. A rule added here says why, in the rule or its commit message: a rule nobody can explain can't safely be deleted, so the file only grows. "The maintainer" below means the project's maintainer. Notes that hold only on one machine go in `AGENTS.local.md` (gitignored) at the root of the main checkout; from a worktree it is at `"$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/AGENTS.local.md"`. Only Claude Code loads it (CLAUDE.md imports it); omp reads this file alone, so what every agent needs goes here.
 
 ## Building
 

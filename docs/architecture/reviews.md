@@ -6,7 +6,7 @@ One entry per periodic review of the code against [README.md](README.md) and [ru
 
 The first review. The whole of `taxogall` (bd3c5061) was mapped by four read-only agents to write README.md and set each rule's baseline: the contexts, their tables and the dependencies from `mix xref` and Boundary; the web layer; runtime, infrastructure and delivery; and every existing check with the documented rules no check covers. The old architecture docs (core-architecture-rules.md, elixir-architecture.md, range-system.md, the C4 model) were checked against the code, their true parts moved into the new docs, and they were deleted.
 
-The bugs found go in the [backlog](../backlog.md) (Jeff, 2026-11-26: all of them, and future phases are planned with the backlog in hand); a finding below that is tracked there says "backlog". Doc drift outside this folder is fixed in [cleanup step 10](../cleanup/README.md).
+The bugs found go in the [backlog](../backlog.md) (Jeff, 2026-11-26: all of them, and future phases are planned with the backlog in hand); a finding below that is tracked there says "backlog". Doc drift outside this folder was fixed in the 2026-11 cleanup.
 
 ### Rule violations
 
