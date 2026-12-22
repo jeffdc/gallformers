@@ -121,7 +121,7 @@ defmodule Gallformers.Import.Undo do
   # The import's own tables, worked out again by an undo: a later change
   # to them depends on nothing the decision changed.
   @machinery ~w(queue_items queue_item_notes import_batches import_packages
-                package_statement_edits replay_log pending_trait_terms vocab_requests
+                package_statement_edits replay_log pending_trait_terms
                 trait_term_candidates)
 
   # -- the rule ------------------------------------------------------------------

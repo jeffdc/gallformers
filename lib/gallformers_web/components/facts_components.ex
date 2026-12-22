@@ -290,7 +290,9 @@ defmodule GallformersWeb.FactsComponents do
 
     ~H"""
     <div id={@id} class="grid gap-3">
-      <p :if={@shown == []} class="text-meta italic text-muted" data-role="empty">{@empty}</p>
+      <p :if={@shown == [] and @empty} class="text-meta italic text-muted" data-role="empty">
+        {@empty}
+      </p>
       <.facts_gall
         :for={g <- @shown}
         id={"#{@id}-gall-#{dom(g.key)}"}

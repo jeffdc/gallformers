@@ -1,7 +1,7 @@
 defmodule GallformersWeb.ReviewComponents do
   @moduledoc """
   The pieces of the import review pages: the step bar on every page of a
-  Source, the overview of its steps and a step page's head; a section
+  Source and a step page's head; a section
   card of questions with its count, what leaving them means and a bulk
   action; a question's row, a button that opens it, and
   its parts when open (the question and its scope, the Source's quotes,
@@ -11,8 +11,7 @@ defmodule GallformersWeb.ReviewComponents do
   details. What an answer shows besides (Names and Galls steps): a taxon's
   identity line and whether it holds the Source's name, a Host's WCVP
   panel, a candidate Gall's side-by-side comparison, and small radio
-  choices for a follow-up (a statement to keep or leave out; a Gall's
-  value, the recommended one marked); a Trait's values to choose from,
+  choices for a follow-up (a Gall's value, the recommended one marked); a Trait's values to choose from,
   each defined (Traits step). `review_row/1` is the older compact row with actions, which the
   vocabulary page uses.
 
@@ -886,56 +885,6 @@ defmodule GallformersWeb.ReviewComponents do
     """
   end
 
-  @doc """
-  The Source's statements a chosen Gall disagrees with, each to keep or
-  leave out, and for a Host also another plant, labelled by the
-  statement's `other` ("He means another plant"; "On another plant" for a
-  Host above species rank), the `reading` slot rendered under it once
-  chosen (the plant search) with the statement's `note`. `settled` maps a
-  statement's key to `"keep"`, `"leave"` or `"other"`; `who` names the
-  Source.
-  """
-  attr :id, :string, required: true
-  attr :who, :string, required: true
-  attr :statements, :list, required: true
-  attr :settled, :map, default: %{}
-  attr :on_settle, :any, required: true
-  attr :target, :any, default: nil
-  slot :reading, doc: "the plant search, under a Host read as another plant"
-
-  def review_settle_list(assigns) do
-    ~H"""
-    <div id={@id} class="grid gap-2" data-role="settle">
-      <p class="text-ui text-ink-2">
-        {@who} disagrees with this Gall on {length(@statements)} {if length(@statements) == 1,
-          do: "statement",
-          else: "statements"}. For each, keep it or leave it out. A statement left out never becomes a Fact; the quote stays in {@who}'s text.
-      </p>
-      <.panel :for={s <- @statements} id={"#{@id}-#{s.key}"}>
-        <span class="text-ui font-medium text-ink">{s.label}</span>
-        <.review_segmented
-          id={"#{@id}-#{s.key}-choice"}
-          key={s.key}
-          label={s.label}
-          options={settle_options(s)}
-          value={@settled[s.key]}
-          on_pick={@on_settle}
-          target={@target}
-        />
-        <div :if={@settled[s.key] == "other"} class="grid gap-1">
-          {render_slot(@reading)}
-          <span :if={s.note} class="text-caption text-muted">{s.note}</span>
-        </div>
-      </.panel>
-    </div>
-    """
-  end
-
-  defp settle_options(%{reading: reading, keep: keep, other: other}) when is_binary(reading),
-    do: [{"keep", keep}, {"other", other}, {"leave", "Leave it out"}]
-
-  defp settle_options(%{keep: keep}), do: [{"keep", keep}, {"leave", "Leave it out"}]
-
   # -- a Source's steps (matter d213, Task 15) ---------------------------------
 
   @doc """
@@ -1089,89 +1038,6 @@ defmodule GallformersWeb.ReviewComponents do
   # "1 hedge" alone takes "is".
   defp one?([text]), do: String.starts_with?(text, "1 ")
   defp one?(_later), do: false
-
-  @doc """
-  Where a Source stands, step by step: a row per step (its number, title
-  and question; what is left and how much has a recommended answer, with a
-  bar; whether it holds approval), each opening its page, and "Continue"
-  to the first step with work left.
-  """
-  attr :id, :string, default: "overview"
-  attr :base, :string, required: true
-  attr :summaries, :list, required: true
-  attr :next, :map, default: nil, doc: "the first step with work left, or nil"
-  attr :status, :string, default: nil, doc: "a line on what approval waits for"
-
-  def review_step_overview(assigns) do
-    ~H"""
-    <.panel id={@id} padding={:none} class="mt-4 overflow-hidden">
-      <div>
-        <div class="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-line">
-          <div class="flex-1 min-w-64">
-            <h2 class="text-subsection text-ink">Where this Source stands</h2>
-            <p :if={@status} class="text-meta text-muted">{@status}</p>
-          </div>
-          <.button
-            :if={@next}
-            id="continue"
-            navigate={"#{@base}/#{@next.slug}"}
-            variant="primary"
-          >
-            Continue: {@next.title} →
-          </.button>
-        </div>
-        <div class="divide-y divide-line">
-          <.link
-            :for={s <- @summaries}
-            id={"#{@id}-#{s.step.slug}"}
-            navigate={"#{@base}/#{s.step.slug}"}
-            class="flex flex-wrap md:flex-nowrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-sky-soft hover:no-underline"
-          >
-            <span class="w-6 md:w-8 shrink-0 font-bold text-muted tabular-nums">{s.step.n}</span>
-            <span class="min-w-0 flex-1 md:min-w-40 md:flex-5 font-semibold text-ink">
-              {s.step.title}
-              <span class="block text-meta font-normal text-muted">{s.step.question}</span>
-            </span>
-            <span class="basis-full pl-10 md:pl-0 md:min-w-48 md:flex-7 text-meta text-ink-2">
-              <%= if s.left > 0 do %>
-                {s.left} of {s.total} left · {s.recommended} with a recommended answer
-              <% else %>
-                All settled
-              <% end %>
-              <.review_progress
-                done={s.total - s.left}
-                proposed={s.recommended}
-                total={s.total}
-                class="mt-1 max-w-64"
-              />
-            </span>
-            <span class="basis-full pl-10 md:pl-0 md:basis-auto">
-              <%= cond do %>
-                <% s.holding > 0 -> %>
-                  <.chip variant={:warn}>Holds approval</.chip>
-                <% s.left == 0 -> %>
-                  <.chip variant={:ok}>Done</.chip>
-                <% true -> %>
-                  <.review_tag>Doesn't hold approval</.review_tag>
-              <% end %>
-            </span>
-          </.link>
-          <.link
-            id={"#{@id}-facts"}
-            navigate={"#{@base}/facts"}
-            class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-4 py-3 hover:bg-sky-soft"
-          >
-            <span class="font-semibold text-link">See every Fact this Source would add →</span>
-            <span class="text-meta text-muted">
-              Optional: what approving writes, by Gall, given the answers so far. Facts can be
-              edited there.
-            </span>
-          </.link>
-        </div>
-      </div>
-    </.panel>
-    """
-  end
 
   @doc """
   A step page's head: which step of how many, whether it holds approval,

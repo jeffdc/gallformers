@@ -15,6 +15,7 @@ defmodule GallformersWeb.Admin.ReviewLive.SourcePage do
   import Phoenix.Component, only: [assign: 2]
   import Phoenix.LiveView, only: [put_flash: 3]
 
+  alias Gallformers.Audit.Actor
   alias Gallformers.Catalog
   alias Gallformers.Import
   alias GallformersWeb.Admin.Review.Questions
@@ -43,7 +44,7 @@ defmodule GallformersWeb.Admin.ReviewLive.SourcePage do
   with what that step's answers show besides, and with every step's given
   `context: :all`: `Loader.entries/3`): `summary`,
   `name` (the Source's short name, else its title), `packages`, `entries`,
-  `summaries` (per step), `approval`, `stats` and `definitions`. Raises
+  `summaries` (per step), `approval` and `definitions`. Raises
   `Ecto.NoResultsError` when there is no such Source or package.
   """
   @spec load(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
@@ -71,9 +72,21 @@ defmodule GallformersWeb.Admin.ReviewLive.SourcePage do
       entries: entries,
       summaries: summaries,
       approval: approval(data.packages, entries, summaries),
-      stats: Loader.stats(data.packages),
       definitions: Catalog.trait_definitions()
     )
+  end
+
+  @doc """
+  What approving each of `packages` would add (`Import.preview_package/2`),
+  or the first error when one's files can't be read. Each preview runs as
+  `actor`, in an audited transaction rolled back after.
+  """
+  @spec previews([Import.Package.t()], Actor.t()) :: {:ok, [map()]} | {:error, term()}
+  def previews(packages, actor) do
+    results = Enum.map(packages, &Import.preview_package(&1, actor))
+
+    with nil <- Enum.find(results, &match?({:error, _}, &1)),
+         do: {:ok, Enum.map(results, &elem(&1, 1))}
   end
 
   @doc "What the pages call the Source: its short name, else its title."
@@ -121,21 +134,6 @@ defmodule GallformersWeb.Admin.ReviewLive.SourcePage do
   defp later_text(:hedges, n, _step), do: "#{n} hedges"
   defp later_text(_id, 1, step), do: "1 #{step.title} question"
   defp later_text(_id, n, step), do: "#{n} #{step.title} questions"
-
-  @doc "A line on what approval waits for, for the overview."
-  @spec approval_text(approval()) :: String.t() | nil
-  def approval_text(:approved), do: "Approved."
-  def approval_text(:resolving), do: "The Source is still resolving; Approve waits for it."
-
-  def approval_text({:waiting, titles}),
-    do:
-      "Approve appears once #{and_list(titles)} #{if length(titles) == 1, do: "is", else: "are"} settled."
-
-  def approval_text({:ready, _later}), do: "Nothing holds approval. Approve is in the bar above."
-  def approval_text(:none), do: nil
-
-  defp and_list([one]), do: one
-  defp and_list(list), do: Enum.join(Enum.drop(list, -1), ", ") <> " and " <> List.last(list)
 
   @doc """
   Approves the page's packages awaiting review

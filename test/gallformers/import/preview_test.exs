@@ -330,6 +330,45 @@ defmodule Gallformers.Import.PreviewTest do
     end
   end
 
+  describe "a Trait Fact left out before the plan" do
+    test "is shown waiting on its dispute, then dropped by the decision" do
+      trait = %{
+        "id" => "f9",
+        "stance" => "confirm",
+        "kind" => "trait",
+        "gall" => "g1",
+        "trait" => "detachable",
+        "term" => "common",
+        "category" => %{"value" => "integral"},
+        "evidence" => [%{"item" => "#/texts/2", "quote" => "Common on Q. lobata"}]
+      }
+
+      finding = %{
+        "batch" => "gall.json",
+        "id" => "f9",
+        "problem" => "unsupported",
+        "reason" => "the text says nothing of it",
+        "response" => %{"decision" => "disagree", "reason" => "it does"}
+      }
+
+      package =
+        package(gall: gall_batch() |> Map.put("format_version", 4) |> add_facts([trait]))
+        |> with_review([finding], responded: true)
+        |> deliver!()
+
+      [dispute] = Import.list_queue_items(package, kind: :dispute)
+
+      assert %{status: :waiting, kind: :trait, question: %{id: id}} =
+               entry(preview!(package), "f9")
+
+      assert id == dispute.id
+
+      {:ok, _} = Import.decide_queue_item(test_actor(), dispute, %{"skip" => true})
+      preview = preview!(Import.get_package!(package.id))
+      assert %{status: :dropped, why: "disputed finding upheld" <> _} = entry(preview, "f9")
+    end
+  end
+
   describe "new, held or in conflict" do
     test "marks each Fact against what Gallformers holds", ctx do
       # Legacy holds Q. douglasii as a Host; this Source denies it.

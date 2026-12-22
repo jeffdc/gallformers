@@ -10,9 +10,7 @@ defmodule GallformersWeb.Admin.Review.Choice do
       `:gall`, `{:trait_value, trait}`, `:place`, `:statement`: a Trait
       value, a Host or a place to state, `:galls`: a category, or none,
       for each Gall a Trait term covers, `:tree`: what a synonym becomes
-      when the Source is right, `:statements`: keep or leave out each of
-      the Source's statements a chosen Gall disagrees with, or
-      `:generation`: the generation of a Gall to create, `:reason`: why a
+      when the Source is right, `:generation`: the generation of a Gall to create, `:reason`: why a
       taxonomic statement is declined (a reason, required), `{:trait_values,
       trait}`: several values of a Trait, `:keep_galls`: which Galls a
       group of identical disputes is kept for, `{:parent, rank}`: the
@@ -25,8 +23,8 @@ defmodule GallformersWeb.Admin.Review.Choice do
       or for a `{:reading, name}` `"host_taxon_id"`: the Host is above
       species rank, so the plant picked is chosen for the dispute's
       statements only, its name not read as it.
-    * `base` — for a `:statements` or `{:reading, name}` choice, the
-      decision the picks add to (`%{"gall_id" => id}`, `%{"keep" => true}`).
+    * `base` — for a `{:reading, name}` choice, the decision the pick adds
+      to (`%{"keep" => true}`).
     * `proposed` — it is the item's proposed answer.
     * `tally` — who chose it, shown beside it whether recommended or not
       ("Chosen by the producer and checker 1, for all 10 Galls").
@@ -36,8 +34,7 @@ defmodule GallformersWeb.Admin.Review.Choice do
     * `values` — for a `{:trait_values, trait}` choice, the values the
       readers chose, listed first and ticked to start with.
     * `sections` — for a `:section` choice, the sections to choose from;
-      for a `{:reading, name}` choice, or a `:statements` choice's Host
-      above species rank, those its search lists first (the Host is a
+      for a `{:reading, name}` choice, those its search lists first (the Host is a
       genus with sections): `%{id, name, common_name}` each,
       `common_name` nil when the tree holds none.
     * `pending` — the backend doesn't take this decision yet (`6611`
@@ -57,12 +54,6 @@ defmodule GallformersWeb.Admin.Review.Choice do
       says: `%{who, gall, rows: [%{label, source, gall, mark}],
       description: {source_text, gall_text}, meta, quoted_in, path}`.
     * `tags` — short labels beside it (`%{text, kind: :best | :conflict}`).
-    * `statements` — for a `:statements` choice, the Source's statements
-      the Gall disagrees with: `%{key, label, refs, keep, reading, as,
-      other, note, left, read}` (`reading` the Host name a curator may
-      read as another plant, `other` that option's label and `note` the
-      line under its search; `as` `"host_taxon_id"` for a Host above
-      species rank, the plant picked going in for this Gall only).
     * `generations` — for a `:generation` choice, `%{value, held}` each.
     * `prefill` — for a `{:parent, rank}` choice, the taxon picked to
       start with (`%{id, name}`: the tree's genus of a new species).
@@ -90,7 +81,6 @@ defmodule GallformersWeb.Admin.Review.Choice do
     values: [],
     effects: %{},
     tags: [],
-    statements: [],
     generations: [],
     sections: [],
     proposed: false,
@@ -106,7 +96,6 @@ defmodule GallformersWeb.Admin.Review.Choice do
           | :statement
           | :galls
           | :tree
-          | :statements
           | :generation
           | :reason
           | :keep_galls
@@ -134,7 +123,6 @@ defmodule GallformersWeb.Admin.Review.Choice do
           values: [String.t()],
           effects: %{optional(atom()) => String.t()},
           tags: [%{text: String.t(), kind: :best | :conflict}],
-          statements: [map()],
           generations: [%{value: String.t(), held: boolean()}],
           sections: [%{id: integer(), name: String.t(), common_name: String.t() | nil}],
           proposed: boolean(),

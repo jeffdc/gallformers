@@ -235,7 +235,6 @@ defmodule GallformersWeb.Admin.Review.Questions do
           | :unplaced
           | {:synonym_of, integer()}
           | {:generation, String.t()}
-          | {:statements, %{String.t() => :keep | :leave | {:reading, integer()}}}
           | {:reason, String.t()}
           | {:missed, String.t(), integer(), integer()}
 
@@ -621,35 +620,6 @@ defmodule GallformersWeb.Admin.Review.Questions do
   # A new Gall of the generation picked (`Gallformers.Import.GallDecisions`).
   def picked_decision(%Choice{picker: :generation}, {:generation, value}) when is_binary(value),
     do: %{"new" => true, "generation" => value}
-
-  # A Gall the Source disagrees with: the statements left out are dropped,
-  # and a Host read as another plant is read so, or (above species rank)
-  # goes on the plant picked for this Gall only (`Gallformers.Import.GallDecisions`).
-  def picked_decision(%Choice{picker: :statements, base: base, statements: statements}, {
-        :statements,
-        settled
-      })
-      when is_map(settled) do
-    drop = for s <- statements, settled[s.key] == :leave, ref <- s.refs, do: ref
-
-    host =
-      Enum.find_value(statements, fn s ->
-        case settled[s.key] do
-          {:reading, id} when is_binary(s.reading) -> {Map.get(s, :as), s.reading, id}
-          _ -> nil
-        end
-      end)
-
-    base
-    |> then(&if(drop == [], do: &1, else: Map.put(&1, "drop", drop)))
-    |> then(fn decision ->
-      case host do
-        {"host_taxon_id", _name, id} -> Map.put(decision, "host_taxon_id", id)
-        {_as, name, id} -> Map.put(decision, "host_reading", %{"name" => name, "taxon_id" => id})
-        nil -> decision
-      end
-    end)
-  end
 
   # The page section a kind of question is shown in: a hedge's by its topic.
   defp page_section(:set_aside_statements, item),

@@ -28,9 +28,18 @@ defmodule Gallformers.Storage.PrivateStub do
   @impl true
   def get_object(bucket, key) do
     case :ets.lookup(@table, {owner(), bucket, key}) do
+      [{_key, {:error, reason}}] -> {:error, reason}
       [{_key, data}] -> {:ok, data}
       [] -> {:error, :not_found}
     end
+  end
+
+  @doc "Makes every read of the objects this test stored fail with `reason`, as an outage does."
+  def fail_reads(reason) do
+    for [bucket, key] <- :ets.match(@table, {{owner(), :"$1", :"$2"}, :_}),
+        do: :ets.insert(@table, {{owner(), bucket, key}, {:error, reason}})
+
+    :ok
   end
 
   @doc "The keys of the objects this test stored, sorted."

@@ -412,6 +412,15 @@ defmodule Gallformers.Import.DeletionTest do
       assert Taxa.get_taxon!(kid.id).parent_id == ctx.genus.id
     end
 
+    test "a taxon with no accepted name is still reported, by its ID", ctx do
+      host = plant_fixture(name: "Quercus nameless#{uniq()}", parent: plant_fixture(rank: :genus))
+      relationship!("host_of", host, gall_fixture(), ctx.weld)
+      Repo.delete_all(from(n in Taxa.TaxonName, where: n.taxon_id == ^host.id))
+
+      {:ok, impact} = Import.deletion_impact({:taxon, host.id})
+      assert Enum.map(impact.blockers, & &1.record_name) == ["taxon #{host.id}"]
+    end
+
     test "a Gall named for a plant blocks the plant's delete" do
       plant = plant_fixture()
       named = gall_fixture(host_qualifier_taxon_id: plant.id)

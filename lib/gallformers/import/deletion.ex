@@ -51,6 +51,7 @@ defmodule Gallformers.Import.Deletion do
   alias Gallformers.Catalog.Gall
   alias Gallformers.Facts
   alias Gallformers.Images
+  alias Gallformers.Import.FactsView
   alias Gallformers.Import.RecordRefs
   alias Gallformers.Import.ReplayLog
   alias Gallformers.Import.StableRef
@@ -413,10 +414,8 @@ defmodule Gallformers.Import.Deletion do
       taxa
       |> Enum.map(& &1.id)
       |> Enum.uniq()
-      |> Taxa.lineages()
-      |> Map.new(fn {id, lineage} ->
-        {{:taxon, id}, lineage |> List.last() |> Map.fetch!(:name)}
-      end)
+      |> FactsView.taxon_names()
+      |> Map.new(fn {id, %{name: name}} -> {{:taxon, id}, name} end)
 
     Map.merge(galls, taxa)
   end
@@ -428,7 +427,7 @@ defmodule Gallformers.Import.Deletion do
           with(%Gall{} = g <- Catalog.get_gall(id), do: Gall.display_name(g)) || "Gall #{id}"
 
         :taxon ->
-          Taxa.accepted_name(id)
+          get_in(FactsView.taxon_names([id]), [id, :name]) || "taxon #{id}"
       end
   end
 

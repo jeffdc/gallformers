@@ -634,26 +634,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
     }
   end
 
-  @doc "What a page's batches state: Galls, statements about them, acts and what was set aside."
-  @spec stats([map()]) :: %{
-          galls: integer(),
-          facts: integer(),
-          acts: integer(),
-          set_aside: integer()
-        }
-  def stats(packages) do
-    contents = for p <- packages, b <- p.batches, b.status != :denied, do: b.content || %{}
-
-    %{
-      galls: count(contents, "galls"),
-      facts: count(contents, "facts"),
-      acts: count(contents, "acts"),
-      set_aside: count(contents, "unmapped")
-    }
-  end
-
-  defp count(contents, key), do: contents |> Enum.map(&length(List.wrap(&1[key]))) |> Enum.sum()
-
   # -- the items, as the curator reads them ------------------------------------------
 
   @doc """

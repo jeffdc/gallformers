@@ -23,6 +23,7 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
   alias Gallformers.Import.Package
   alias Gallformers.Import.QueueItem
   alias Gallformers.Repo
+  alias Gallformers.Storage.PrivateStub
 
   setup %{conn: conn} do
     {conn, _user} = log_in_admin(conn, "Rita Reviewer")
@@ -322,6 +323,25 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
       view |> element("button[phx-click=approve]") |> render_click()
 
       assert Import.get_package!(package.id).status in [:approved, :applying, :applied]
+    end
+
+    test "says so when the Source's files can't be read", %{conn: conn} do
+      package = settled!()
+      PrivateStub.fail_reads(:timeout)
+
+      {:ok, view, _html} = review(conn, package)
+      render_async(view, 5_000)
+      assert has_element?(view, "#unit", "couldn't be worked out")
+    end
+
+    test "says the list is incomplete when a batch can't be worked out", %{conn: conn} do
+      package = settled!()
+      {:ok, _} = package |> Ecto.Changeset.change(s3_prefix: "gone/") |> Repo.update()
+
+      {:ok, view, _html} = review(conn, package)
+      render_async(view, 5_000)
+      assert has_element?(view, "#facts-incomplete", "this isn't everything")
+      refute has_element?(view, "#unit", "Approving adds nothing new")
     end
 
     test "Deny asks for a reason, then denies the Source", %{conn: conn} do

@@ -315,7 +315,6 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
         :choice,
         :choices,
         :pick,
-        :settled,
         :galls,
         :unticked,
         :definitions,
@@ -422,8 +421,6 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
           pick={@ctx.pick}
           definitions={@ctx.definitions}
           choice={@c}
-          settled={@ctx.settled}
-          who={@ctx.source_name}
           entry={@ctx.entry}
           target={@myself}
         />

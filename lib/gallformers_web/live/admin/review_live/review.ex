@@ -264,10 +264,11 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   end
 
   @impl true
-  def handle_async(:preview, {:ok, preview}, socket),
-    do: {:noreply, assign(socket, preview: preview)}
+  def handle_async(:preview, {:ok, {:ok, previews}}, socket),
+    do: {:noreply, assign(socket, preview: previews)}
 
-  def handle_async(:preview, {:exit, _reason}, socket),
+  # A package's files couldn't be read, or the task died.
+  def handle_async(:preview, _failed, socket),
     do: {:noreply, assign(socket, preview: :failed)}
 
   # The suggested answers of `entries`, each decided as the page shows it
@@ -337,16 +338,14 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
 
       socket
       |> assign(preview: nil)
-      |> start_async(:preview, fn -> Enum.map(awaiting, &dry_run(&1, actor)) end)
+      |> start_async(:preview, fn -> SourcePage.previews(awaiting, actor) end)
     else
       socket
     end
   end
 
-  defp dry_run(package, actor) do
-    {:ok, preview} = Import.preview_package(package, actor)
-    preview
-  end
+  # A batch the preview could not apply leaves its Facts out.
+  defp incomplete?(preview), do: is_list(preview) and Enum.any?(preview, &(&1.errors != []))
 
   defp facts_now?(%{facts?: true}), do: true
 
@@ -755,12 +754,15 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
       <p :if={@preview == :failed} class="text-body text-ink-2">
         What approving will add couldn't be worked out. Reload to try again.
       </p>
+      <.notice :if={incomplete?(@preview)} id="facts-incomplete" kind={:danger}>
+        Part of this Source couldn't be worked out, so this isn't everything approving will add.
+      </.notice>
       <.facts_view
         :if={is_list(@preview)}
         id="facts"
         galls={Enum.flat_map(@preview, & &1.galls)}
         mode={:preview}
-        empty="Approving adds nothing new."
+        empty={if !incomplete?(@preview), do: "Approving adds nothing new."}
       />
     </ReviewComponents.review_card>
     """

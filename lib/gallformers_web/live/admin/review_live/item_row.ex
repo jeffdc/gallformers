@@ -422,8 +422,6 @@ defmodule GallformersWeb.Admin.ReviewLive.ItemRow do
                     definitions={@definitions}
                     target={@myself}
                     choice={choice}
-                    settled={@settled}
-                    who={@source_name}
                   />
                   <.review_new_plant
                     :if={choice.picker == :plant and new_plant(@entry) != nil}

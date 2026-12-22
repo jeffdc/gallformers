@@ -871,13 +871,6 @@ defmodule Gallformers.Import do
   end
 
   @doc """
-  Every Source's statement of each of `fact_ids`, by Fact ID, oldest first
-  (`Gallformers.Import.FactsView.statements/1`).
-  """
-  @spec fact_statements([integer()]) :: %{integer() => [FactsView.statement()]}
-  defdelegate fact_statements(fact_ids), to: FactsView, as: :statements
-
-  @doc """
   The taxon and Gall statements of `batch_ids` with these refs, in one
   query, by `{batch_id, ref}`: what the queue items of several packages
   speak of (`pairs` is `[{batch_id, ref}]`).

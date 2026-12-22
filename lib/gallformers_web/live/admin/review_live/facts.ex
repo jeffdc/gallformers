@@ -120,15 +120,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Facts do
 
   defp load_facts({:applied, source_id}, _actor), do: {:ok, Import.facts_for_source(source_id)}
 
-  # The preview runs as the curator viewing it (its transaction is
-  # audited, then rolled back).
   defp load_facts({:preview, packages}, actor) do
-    results = Enum.map(packages, &Import.preview_package(&1, actor))
-
-    case Enum.find(results, &match?({:error, _}, &1)) do
-      nil -> {:ok, merge(for {:ok, preview} <- results, do: preview)}
-      error -> error
-    end
+    with {:ok, previews} <- SourcePage.previews(packages, actor), do: {:ok, merge(previews)}
   end
 
   # The previews of a Source's packages under review, as one.
