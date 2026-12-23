@@ -242,6 +242,13 @@ defmodule GallformersWeb.Admin.ReviewLive.InatTest do
       render_hook(view, "open_row", %{"id" => host.id})
       refute has_element?(view, "[data-role=inat-add]")
       assert has_element?(view, "[data-role=answered]")
+
+      # Opened again, it starts afresh.
+      render_hook(view, "open_row", %{"id" => host.id})
+      refute has_element?(view, "[data-role=inat-add]")
+      assert has_element?(view, "[data-role=answered]")
+      look_at_arguti(view, host)
+      assert has_element?(view, "[data-role=inat-add]")
     end
 
     test "Close and Cancel bring the rail back, nothing added", %{conn: conn} do

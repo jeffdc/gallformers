@@ -109,7 +109,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
        stage: stage && stage.id,
        hedges?: Map.has_key?(params, "hedges"),
        missed?: Map.has_key?(params, "missed"),
-       facts?: Map.has_key?(params, "facts")
+       facts?: Map.has_key?(params, "facts"),
+       inat: nil
      )
      |> preview()}
   end
@@ -138,14 +139,14 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   end
 
   def handle_event("open_missed", %{"id" => id}, socket),
-    do: {:noreply, assign(socket, open_missed: String.to_integer(id))}
+    do: {:noreply, assign(socket, open_missed: String.to_integer(id), inat: nil)}
 
   # A hedged statement's own question, to add it as a Fact.
   def handle_event("add_hedge", %{"id" => id}, socket),
-    do: {:noreply, assign(socket, open_hedge: String.to_integer(id))}
+    do: {:noreply, assign(socket, open_hedge: String.to_integer(id), inat: nil)}
 
   def handle_event("skip", %{"key" => key}, socket),
-    do: {:noreply, assign(socket, skipped: (socket.assigns.skipped -- [key]) ++ [key])}
+    do: {:noreply, assign(socket, skipped: (socket.assigns.skipped -- [key]) ++ [key], inat: nil)}
 
   # A suggestion taken out of its batch (it comes next on its own), or back in.
   def handle_event("tick", %{"id" => id}, socket) do
@@ -174,7 +175,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   def handle_event("open_row", %{"id" => id}, socket) do
     id = if is_integer(id), do: id, else: String.to_integer(id)
     open = if socket.assigns.open_row == id, do: nil, else: id
-    {:noreply, assign(socket, open_row: open)}
+    {:noreply, assign(socket, open_row: open, inat: nil)}
   end
 
   # The answer just given, undone: its question opens again.
@@ -522,8 +523,9 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
         units: units,
         current: current,
         tally: Units.tally(assigns.entries),
-        # Left with its question: another came up, or its row was closed.
-        inat:
+        # Gone with its question, whatever took that off the page. Under
+        # another name than `inat`: one changed here isn't tracked.
+        panel:
           if(assigns.inat && assigns.inat.item_id == shown(assigns, current), do: assigns.inat),
         stages:
           Units.stages(assigns.entries, if(current in [:hedges, :missed], do: nil, else: current)),
@@ -599,18 +601,18 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
         </div>
 
         <.live_component
-          :if={@inat}
+          :if={@panel}
           module={InatTaxonPanel}
           id="inat-taxon"
           actor={@actor}
-          start={@inat.start}
+          start={@panel.start}
           back
           answering
           class="lg:col-span-4"
         />
 
         <ReviewComponents.review_rail
-          :if={!@inat}
+          :if={!@panel}
           title={@summary.title}
           source_id={@source_id}
           tally={@tally}
