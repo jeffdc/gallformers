@@ -15,7 +15,7 @@ defmodule GallformersWeb.Admin.ReviewLive.InatTest do
   import Phoenix.LiveViewTest
 
   import Gallformers.CatalogFixtures
-  import Gallformers.DataCase, only: [audit_test_metadata: 1]
+  import Gallformers.DataCase, only: [audit_test_metadata: 1, test_actor: 0]
   import Gallformers.ImportFixtures
   import Gallformers.INaturalistFixtures
   import GallformersWeb.AdminLiveHelpers
@@ -100,6 +100,25 @@ defmodule GallformersWeb.Admin.ReviewLive.InatTest do
     |> Enum.join(" ")
   end
 
+  # The panel, the page and the question pass the choice on in messages, each
+  # handled before the next render.
+  defp press_add(view) do
+    view |> element("[data-role=inat-add]") |> render_click()
+    for _ <- 1..4, do: render(view)
+  end
+
+  # The Host question's search, and the panel open on Arguti.
+  defp look_at_arguti(view, host) do
+    choose(view, host, "Another plant…")
+    search(view, host, "plant", "Rubus pensilvanicus")
+
+    view
+    |> element("#q-#{host.id} [data-typeahead-results] button[phx-value-id='inat:1449402']")
+    |> render_click()
+
+    render_async(view)
+  end
+
   describe "a Host question" do
     test "“Another plant…” searches Gallformers, WCVP and iNaturalist; sections and genera are ours too",
          %{conn: conn} do
@@ -157,7 +176,7 @@ defmodule GallformersWeb.Admin.ReviewLive.InatTest do
       # In the rail's place.
       refute has_element?(view, "[data-role=answered]")
 
-      view |> element("[data-role=inat-add]") |> render_click()
+      press_add(view)
 
       {:ok, arguti} = Taxa.resolve_name("Arguti", rank: :section, kingdom: "Plantae")
       assert Taxa.inat_id(arguti) == 1_449_402
@@ -174,6 +193,62 @@ defmodule GallformersWeb.Admin.ReviewLive.InatTest do
 
       refute render(view) =~ "From iNaturalist"
       assert has_element?(view, "[data-role=answered]")
+    end
+
+    test "Undo takes the import back with the answer", %{conn: conn} do
+      rubus_tree()
+      package = delivered!()
+      host = item(package, :unresolved_host, "Rubus villosus var. frondosus")
+      view = open(conn, package, host)
+      look_at_arguti(view, host)
+      press_add(view)
+      assert {:ok, _} = Taxa.resolve_name("Arguti")
+
+      view |> element("#saved button", "Undo") |> render_click()
+      assert Taxa.resolve_name("Arguti") == :none
+      assert Import.get_queue_item!(host.id).status == :open
+    end
+
+    test "a refused answer says so in the panel, nothing added, the ticks kept", %{conn: conn} do
+      rubus_tree()
+      package = delivered!()
+      host = item(package, :unresolved_host, "Rubus villosus var. frondosus")
+      view = open(conn, package, host)
+      look_at_arguti(view, host)
+      view |> element("input[phx-value-key='s:Rubus pensilvanicus']") |> render_click()
+
+      # Decided meanwhile by someone else.
+      {:ok, _} = Import.decide_queue_item(test_actor(), host, %{"skip" => true})
+      press_add(view)
+
+      assert has_element?(
+               view,
+               "aside[aria-label='From iNaturalist']",
+               "has been decided already"
+             )
+
+      refute has_element?(view, "input[phx-value-key='s:Rubus pensilvanicus'][checked]")
+      assert Taxa.resolve_name("Arguti") == :none
+    end
+
+    test "the panel goes with its question", %{conn: conn} do
+      rubus_tree()
+      package = delivered!()
+      host = item(package, :unresolved_host, "Rubus villosus var. frondosus")
+      view = open(conn, package, host)
+      look_at_arguti(view, host)
+      assert has_element?(view, "[data-role=inat-add]")
+
+      render_hook(view, "open_row", %{"id" => host.id})
+      refute has_element?(view, "[data-role=inat-add]")
+      assert has_element?(view, "[data-role=answered]")
+
+      # Opened again, it starts afresh.
+      render_hook(view, "open_row", %{"id" => host.id})
+      refute has_element?(view, "[data-role=inat-add]")
+      assert has_element?(view, "[data-role=answered]")
+      look_at_arguti(view, host)
+      assert has_element?(view, "[data-role=inat-add]")
     end
 
     test "Close and Cancel bring the rail back, nothing added", %{conn: conn} do
@@ -223,11 +298,13 @@ defmodule GallformersWeb.Admin.ReviewLive.InatTest do
       html = render_async(view)
       assert html =~ "accepted by you."
 
-      view |> element("[data-role=inat-add]") |> render_click()
+      press_add(view)
 
       {:ok, syrphidae} = Taxa.resolve_name("Syrphidae", rank: :family)
       assert Taxa.inat_id(syrphidae) == 49_995
-      assert Import.get_queue_item!(torymus.id).decision == %{"taxon_id" => syrphidae.id}
+
+      assert Import.get_queue_item!(torymus.id).decision ==
+               %{"taxon_id" => syrphidae.id, "add_synonym" => true}
     end
   end
 end

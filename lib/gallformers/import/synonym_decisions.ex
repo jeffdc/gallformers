@@ -31,8 +31,9 @@ defmodule Gallformers.Import.SynonymDecisions do
   alias Gallformers.Audit.Actor
   alias Gallformers.Import
   alias Gallformers.Import.QueueItem
+  alias Gallformers.Import.Spelling
   alias Gallformers.Taxa
-  alias Gallformers.Taxa.NameNormalizer
+  alias Gallformers.Taxa.Rank
 
   @doc "Whether `item` is a synonym question."
   @spec synonym?(QueueItem.t()) :: boolean()
@@ -61,7 +62,7 @@ defmodule Gallformers.Import.SynonymDecisions do
 
     cond do
       not is_struct(taxon) -> {:error, "taxon_id must be a taxon"}
-      names?(taxon, name(item)) -> :ok
+      Spelling.holds?(taxon, name(item)) -> :ok
       true -> {:error, "taxon_id must be the taxon the name was made"}
     end
   end
@@ -94,12 +95,7 @@ defmodule Gallformers.Import.SynonymDecisions do
   defp held(item) do
     name = name(item)
 
-    found =
-      case Taxa.resolve_name(name, rank: rank(item)) do
-        {:ok, taxon} -> [taxon]
-        {:ambiguous, taxa} -> taxa
-        :none -> []
-      end
+    found = Taxa.holding(name, rank: rank(item))
 
     case Enum.filter(found, &(&1.matched_name.status == :synonym)) do
       [] -> {:error, "Gallformers doesn't hold “#{name}” as a synonym"}
@@ -128,17 +124,7 @@ defmodule Gallformers.Import.SynonymDecisions do
   defp name(%QueueItem{subject: subject}),
     do: subject["name_reading"] || subject["name_as_written"] || ""
 
-  defp rank(%QueueItem{subject: subject}) do
-    case subject["rank"] do
-      rank when is_binary(rank) -> String.to_existing_atom(rank)
-      _ -> :species
-    end
-  end
-
-  defp names?(taxon, name) do
-    normalized = NameNormalizer.normalize(name)
-    Enum.any?(taxon.names, &(&1.normalized_name == normalized and is_nil(&1.sensu)))
-  end
+  defp rank(%QueueItem{subject: subject}), do: Rank.parse(subject["rank"]) || :species
 
   # -- carrying out ------------------------------------------------------------
 

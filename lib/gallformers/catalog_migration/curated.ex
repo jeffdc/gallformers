@@ -117,7 +117,7 @@ defmodule Gallformers.CatalogMigration.Curated do
   @doc "Parses a rank column (`Gallformers.Taxa.Rank`), or `{:error, message}`."
   @spec rank(String.t(), String.t()) :: {:ok, Rank.t()} | {:error, String.t()}
   def rank(text, column) do
-    case Enum.find(Rank.all(), &(Atom.to_string(&1) == text)) do
+    case Rank.parse(text) do
       nil -> {:error, "#{column} must be a rank of the contract's list, got #{inspect(text)}"}
       rank -> {:ok, rank}
     end

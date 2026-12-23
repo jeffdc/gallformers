@@ -377,7 +377,7 @@ defmodule GallformersWeb.IDLive do
   # A plant (Plantae at species rank or below) by accepted name or synonym.
   defp find_plant(name) do
     name
-    |> plant_taxa(kingdom: "Plantae")
+    |> Taxa.holding(kingdom: "Plantae")
     |> Enum.filter(&(&1.rank in Rank.species_and_below()))
     |> pick_taxon()
     |> host_ref()
@@ -388,16 +388,8 @@ defmodule GallformersWeb.IDLive do
     preferred = Enum.filter(@group_ranks, &(to_string(&1) == type))
 
     (preferred ++ (@group_ranks -- preferred))
-    |> Enum.find_value(&pick_taxon(plant_taxa(name, rank: &1, kingdom: "Plantae")))
+    |> Enum.find_value(&pick_taxon(Taxa.holding(name, rank: &1, kingdom: "Plantae")))
     |> group_ref()
-  end
-
-  defp plant_taxa(name, opts) do
-    case Taxa.resolve_name(name, opts) do
-      {:ok, taxon} -> [taxon]
-      {:ambiguous, taxa} -> taxa
-      :none -> []
-    end
   end
 
   # One taxon, or the one matched by its accepted name among several.

@@ -27,6 +27,7 @@ defmodule Gallformers.Import.NameSuggestions do
   """
 
   alias Gallformers.Import.NameVariants
+  alias Gallformers.Import.Spelling
   alias Gallformers.Taxa
   alias Gallformers.Taxa.NameNormalizer
   alias Gallformers.Taxa.Rank
@@ -41,7 +42,6 @@ defmodule Gallformers.Import.NameSuggestions do
         }
 
   @fused ~r/\A(?:\S+\s+(?:q\.|quercus[-\s]?)|[A-Z]\.\s*Q\.)\s*([a-z][a-z-]+)\z/i
-  @abbreviation ~r/\A([A-Z])\.\s*(.+)\z/
 
   @doc """
   The taxa to suggest for declared taxon `t`, or nil. `context` is the
@@ -76,9 +76,8 @@ defmodule Gallformers.Import.NameSuggestions do
           {"epithet_in_family", {:family, ["Cynips"]}, xs}
         ]
 
-      match = Regex.run(@abbreviation, name) ->
-        [_, initial, rest] = match
-        genera = for g <- context.genera, String.starts_with?(g, initial), do: g
+      match = Spelling.abbreviated(name, context.genera) ->
+        {genera, rest} = match
         variant_stages(genera, String.split(rest))
 
       true ->
@@ -109,7 +108,7 @@ defmodule Gallformers.Import.NameSuggestions do
   defp run({_method, _how, []}, _opts), do: nil
 
   defp run({method, :names, names}, opts),
-    do: found(method, names, &taxa(Taxa.resolve_name(&1, opts)), [])
+    do: found(method, names, &Taxa.holding(&1, opts), [])
 
   defp run({method, :epithets, epithets}, opts) do
     opts = Keyword.delete(opts, :rank)
@@ -193,10 +192,9 @@ defmodule Gallformers.Import.NameSuggestions do
   end
 
   defp genus_member_ids(genus, kingdom, exclude) do
-    case Taxa.resolve_name(genus, rank: :genus, kingdom: kingdom) do
-      {:ok, taxon} -> [taxon.id]
-      {:ambiguous, taxa} -> Enum.map(taxa, & &1.id)
-      :none -> named_in(genus, kingdom, exclude)
+    case Taxa.holding(genus, rank: :genus, kingdom: kingdom) do
+      [] -> named_in(genus, kingdom, exclude)
+      taxa -> Enum.map(taxa, & &1.id)
     end
   end
 

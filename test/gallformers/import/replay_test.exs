@@ -334,13 +334,16 @@ defmodule Gallformers.Import.ReplayTest do
     assert statement_texts != []
 
     assert Enum.map(entries, & &1.kind) == [
+             :package_delivered,
              :synonym_added,
              :batch_applied,
              :batch_applied,
              :taxonomic_decision,
              :taxonomy_edit,
+             :package_delivered,
              :queue_decision,
              :batch_applied,
+             :package_delivered,
              :batch_applied
            ]
 
@@ -352,7 +355,7 @@ defmodule Gallformers.Import.ReplayTest do
     assert Repo.aggregate(Taxon, :count) == 0
     seed!()
 
-    assert {:ok, 8} = Replay.run(entries, actor: test_actor())
+    assert {:ok, 11} = Replay.run(entries, actor: test_actor())
     assert snapshot() == before
   end
 

@@ -16,10 +16,19 @@ describe('SourceReader', () => {
 
   afterEach(() => { vi.restoreAllMocks() })
 
-  test('mounted brings the first quoted block into view', () => {
-    const hook = mountHook(SourceReader, body('', '#/texts/2', '<p id="a">A</p><p id="b" data-cited>B</p><p id="c" data-cited>C</p>'))
+  test('mounted brings the quoted words into view, not only their block', () => {
+    const hook = mountHook(SourceReader, body('', '0 #/texts/2', '<p id="a">A</p><p id="b" data-cited>B <mark id="m">oak</mark></p>'))
     hook.mounted()
-    expect(scrolled).toEqual(['b'])
+    expect(scrolled).toEqual(['m'])
+  })
+
+  test('the next quote brings its words into view, in the same block too', () => {
+    const hook = mountHook(SourceReader, body('', '0 #/texts/2', '<p data-cited><mark id="m">oak</mark> gall</p>'))
+    hook.mounted()
+    hook.el.dataset.cited = '1 #/texts/2'
+    hook.el.innerHTML = '<p data-cited>oak <mark id="n">gall</mark></p>'
+    hook.updated()
+    expect(scrolled).toEqual(['m', 'n'])
   })
 
   test('a new find brings its first match into view', () => {

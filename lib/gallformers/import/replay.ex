@@ -8,6 +8,12 @@ defmodule Gallformers.Import.Replay do
   `Gallformers.Import.list_replay_entries/0`) is replayed in order, each
   entry by its stable keys (`Gallformers.Import.StableRef`):
 
+    * `:package_delivered` (`%{"package"}`) — the package is made ready
+      where it arrived, so that it asks what it asked then: later, it would
+      find in the tree what other decisions added meanwhile; earlier, what
+      was deleted, merged or corrected before it came. One still waiting,
+      nothing decided, waits here too. A log from before arrivals were
+      recorded has each package made ready by the first entry that names it.
     * `:batch_applied` (`%{"package", "batch_id"}`) — the package is
       registered again from its files in the private bucket
       (`import/<key>/`), validated (with the readiness gate unless every
@@ -52,16 +58,19 @@ defmodule Gallformers.Import.Replay do
       that species is not made, and the edits and decisions naming it go
       to the genus.
     * `:package_denied` (`%{"package"}`) — the package, registered from its
-      files if it is not yet, is denied with the logged reason.
+      files if it is not yet, is denied with the logged reason. What a
+      denial deleted or gave back is logged before it (`"carried_out"`),
+      and made again as part of it, never worked out afresh; so is what it
+      took back of an iNaturalist import (`:decision_reversed`, keyed as its
+      decision, the reverse edits `"reverse"`).
     * `:batch_denied` (`%{"package", "batch_id"}`) — the package is made
       ready as for `:batch_applied`, and the batch denied with the logged
       reason.
     * `:source_edit` (`%{"op", "source"}`) — the Source editor's edit, made
       again on the Sources found by title
       (`Gallformers.Import.SourceEdits.from_entry/2`).
-    * `:trait_value_added` (`%{"trait", "value"}`), `:trait_term_edit`
-      (`%{"op", "trait", "term"}`) and 6611's `:term_mapping_added`
-      (`%{"trait", "term"}`) — a change to the Trait vocabulary (a value
+    * `:trait_value_added` (`%{"trait", "value"}`) and `:trait_term_edit`
+      (`%{"op", "trait", "term"}`) — a change to the Trait vocabulary (a value
       added; a term placed, marked ambiguous or unambiguous or as fitting
       no category, moved or spot-checked), made again unless the database
       holds it (`Gallformers.Import.VocabEdits`). A term a superadmin placed
@@ -120,10 +129,17 @@ defmodule Gallformers.Import.Replay do
   synonym the rename kept or the name the log's renames give it
   (`StableRef.resolve_current_taxon/1`).
 
-  A change the log takes back later (a retraction lifted, a decision
-  undone, a common name added and removed) can't be told done from the
+  The last undo of a package's decision that the database's own log says a
+  replay made (`"replayed"`), since the package was registered, shows how far a replay got: every entry
+  up to it is skipped.
+
+  Another change the log takes back later (a retraction lifted, a common
+  name added and removed) can't be told done from the
   data: run again, both are made again, ending as they ended.
   """
+  import Ecto.Query, only: [from: 2]
+
+  alias Gallformers.Audit
   alias Gallformers.Audit.Actor
   alias Gallformers.Catalog
   alias Gallformers.Catalog.Vocab.TraitTermMapping
@@ -133,21 +149,23 @@ defmodule Gallformers.Import.Replay do
   alias Gallformers.Import.Deletion
   alias Gallformers.Import.FactEdits
   alias Gallformers.Import.GallRenames
-  alias Gallformers.Import.HostDecisions
   alias Gallformers.Import.Merge
+  alias Gallformers.Import.NameDecisions
   alias Gallformers.Import.Package
   alias Gallformers.Import.QueueItem
   alias Gallformers.Import.ReplayEntry
+  alias Gallformers.Import.ReplayLog
   alias Gallformers.Import.SourceCorrections
   alias Gallformers.Import.SourceEdits
   alias Gallformers.Import.SplitQuestions
   alias Gallformers.Import.StableRef
-  alias Gallformers.Import.SynonymDecisions
   alias Gallformers.Import.TaxonomicDecisions
   alias Gallformers.Import.TaxonomyEdits
   alias Gallformers.Import.TaxonomyStatements
   alias Gallformers.Import.TraitTerms
+  alias Gallformers.Import.Undo
   alias Gallformers.Import.VocabEdits
+  alias Gallformers.Repo
   alias Gallformers.Taxa
 
   @typedoc "A log entry: a `ReplayEntry` or a map with its `kind`, `key` and `payload`."
@@ -163,21 +181,119 @@ defmodule Gallformers.Import.Replay do
   def run(entries, opts \\ []) do
     actor = Keyword.get_lazy(opts, :actor, fn -> Actor.system("replay") end)
 
-    entries
-    |> Enum.map(&normalize/1)
-    |> with_later_renames()
-    |> Enum.with_index()
-    |> Enum.reduce_while({:ok, 0}, fn {entry, index}, {:ok, count} ->
-      case replay(actor, entry) do
-        :ok ->
-          {:cont, {:ok, count + 1}}
+    entries =
+      entries
+      |> Enum.map(&normalize/1)
+      |> with_later_renames()
+      |> Enum.with_index(&Map.put(&1, :index, &2))
 
-        {:error, reason} ->
-          entry = Map.delete(entry, :later_renames)
-          {:halt, {:error, %{index: index, entry: entry, reason: reason}}}
+    done = last_undo_done(entries)
+
+    entries
+    |> with_edits()
+    |> Enum.reduce_while({:ok, 0}, fn entry, {:ok, count} ->
+      case if(entry.index <= done, do: :ok, else: replay_unit(actor, entry)) do
+        :ok ->
+          {:cont, {:ok, count + 1 + length(entry.edits)}}
+
+        {:error, {%{index: index} = failed, reason}} ->
+          {:halt, {:error, %{index: index, entry: bare(failed), reason: reason}}}
       end
     end)
   end
+
+  defp bare(entry), do: Map.take(entry, [:kind, :key, :payload])
+
+  # The index of the last undo (of a package's decision) this database holds
+  # already, -1 for none: as many of a question's undos as its own log says a
+  # replay made (one made by hand on a stopped replay says nothing of it).
+  # Entries are replayed in order, so all before it are in place too, and
+  # made again they would take back what the log decides after it. Only undos
+  # logged since the package was registered count: the catalog migration
+  # empties the packages and keeps the log.
+  defp last_undo_done(entries) do
+    logged =
+      from(e in ReplayEntry,
+        join: p in Package,
+        on: p.key == fragment("?->>'package'", e.key),
+        where: e.kind == :queue_decision_undone and e.inserted_at >= p.inserted_at,
+        where: fragment("?->>'replayed' = 'true'", e.payload),
+        select: e.key
+      )
+      |> Repo.all()
+      |> Enum.frequencies()
+
+    entries
+    |> Enum.filter(&(&1.kind == :queue_decision_undone))
+    |> Enum.group_by(& &1.key, & &1.index)
+    |> Enum.flat_map(fn {key, indexes} -> Enum.take(indexes, Map.get(logged, key, 0)) end)
+    |> Enum.max(fn -> -1 end)
+  end
+
+  # An entry, with the tree edits logged as part of it (`with_edits/1`), all
+  # or none, as they were made: skipped whole once it is done, or a name in
+  # them could mean another taxon by now.
+  defp replay_unit(actor, %{edits: []} = entry), do: entry |> failing(replay(actor, entry))
+
+  # A decision's edits come before it, for it to name what they made, and in
+  # its audit transaction, for Undo to tell them from later changes. Its
+  # question is asked first, the package resolved again if need be, while
+  # the tree is as it was.
+  defp replay_unit(actor, %{kind: :queue_decision, key: key, edits: edits} = entry) do
+    with {:ok, package} <- ensure_package(actor, key["package"]),
+         {:ok, %QueueItem{status: :decided}} <- find_item(actor, package, key) do
+      :ok
+    else
+      {:ok, _open} -> replay_decision(actor, entry, edits)
+      {:error, {:no_queue_item, _key}} -> replay_unasked(actor, entry, edits)
+      {:error, reason} -> {:error, {entry, reason}}
+    end
+  end
+
+  # A denial's follow it: what it deletes must be let go of first.
+  defp replay_unit(actor, %{edits: edits} = entry) do
+    deletions = fn -> replay_edits(actor, edits) end
+
+    case replay(actor, Map.put(entry, :deletions, deletions)) do
+      {:error, {%{index: _}, _reason} = failed} -> {:error, failed}
+      result -> failing(entry, result)
+    end
+  end
+
+  # A denied package asks nothing more: the decision was undone before.
+  defp replay_unasked(actor, %{key: key} = entry, edits) do
+    if closed(Import.get_package_by_key(key["package"]), key) == :package_denied,
+      do: :ok,
+      else: replay_decision(actor, entry, edits)
+  end
+
+  defp replay_decision(actor, entry, edits) do
+    result =
+      Audit.transaction(actor, "import.decide_queue_item", fn ->
+        {result, made} = ReplayLog.collect(fn -> replay_edits(actor, edits) end)
+
+        with :ok <- result,
+             :ok <- failing(entry, replay(actor, Map.put(entry, :carried_out, made))) do
+          :ok
+        else
+          {:error, failed} -> Repo.rollback(failed)
+        end
+      end)
+
+    with {:ok, :ok} <- result, do: :ok
+  end
+
+  defp replay_edits(actor, edits) do
+    Enum.reduce_while(edits, :ok, fn edit, :ok ->
+      case failing(edit, replay(actor, edit)) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp failing(_entry, :ok), do: :ok
+  defp failing(entry, {:error, reason}), do: {:error, {entry, reason}}
 
   defp normalize(%ReplayEntry{kind: kind, key: key, payload: payload}),
     do: %{kind: kind, key: key, payload: payload || %{}}
@@ -193,6 +309,10 @@ defmodule Gallformers.Import.Replay do
   end
 
   # -- entries -----------------------------------------------------------------
+
+  defp replay(actor, %{kind: :package_delivered, key: %{"package" => key}}) do
+    with {:ok, _package} <- ensure_package(actor, key), do: :ok
+  end
 
   defp replay(actor, %{kind: :batch_applied, key: %{"package" => key, "batch_id" => batch_id}}) do
     with {:ok, package} <- ensure_package(actor, key) do
@@ -268,7 +388,10 @@ defmodule Gallformers.Import.Replay do
     end
   end
 
-  defp replay(actor, %{kind: :queue_decision, key: key, payload: %{"decision" => decision}}) do
+  defp replay(
+         actor,
+         %{kind: :queue_decision, key: key, payload: %{"decision" => decision}} = entry
+       ) do
     decision = bug_genus(decision)
 
     with {:ok, package} <- ensure_package(actor, key["package"]) do
@@ -278,13 +401,21 @@ defmodule Gallformers.Import.Replay do
 
         {:ok, item} ->
           with {:ok, decision} <- StableRef.decode_decision(decision) do
-            ok(Import.decide_queue_item(actor, item, decision))
+            # A name decided new before that created its taxon: approving
+            # its package does.
+            opts = [
+              carried_out: Map.get(entry, :carried_out, []),
+              create: Map.has_key?(decision, "taxon_id")
+            ]
+
+            ok(Import.decide_queue_item(actor, item, decision, opts))
           end
 
         {:error, {:no_queue_item, _key}} = error ->
-          if host_done?(package, key, decision) or term_done?(key, decision),
-            do: :ok,
-            else: error
+          if host_done?(package, key, decision) or term_done?(key, decision) or
+               closed(package, key) == :package_denied,
+             do: :ok,
+             else: error
 
         {:error, reason} ->
           {:error, reason}
@@ -294,9 +425,12 @@ defmodule Gallformers.Import.Replay do
 
   # An undo: its item found as its decision's is (none, when no item asks
   # any more), reopened, the tree edits it logged reversed where not done.
+  # Done once its Source is approved or denied: it came before.
   defp replay(actor, %{kind: :queue_decision_undone, key: key, payload: payload}) do
     with {:ok, item, package} <- undone_item(actor, key) do
-      ok(Import.replay_undo(actor, item, package, key, payload))
+      if closed(package, key),
+        do: :ok,
+        else: ok(Import.replay_undo(actor, item, package, key, payload))
     end
   end
 
@@ -345,7 +479,10 @@ defmodule Gallformers.Import.Replay do
     end
   end
 
-  defp replay(actor, %{kind: :package_denied, key: %{"package" => key}, payload: payload}) do
+  defp replay(
+         actor,
+         %{kind: :package_denied, key: %{"package" => key}, payload: payload} = entry
+       ) do
     package =
       case Import.get_package_by_key(key) do
         nil -> Import.register_package(actor, key)
@@ -353,22 +490,35 @@ defmodule Gallformers.Import.Replay do
       end
 
     case package do
-      {:ok, %Package{status: :denied}} -> :ok
-      {:ok, package} -> ok(Import.deny_package(actor, package, payload["reason"]))
-      {:error, reason} -> {:error, reason}
+      {:ok, %Package{status: :denied}} ->
+        :ok
+
+      {:ok, package} ->
+        ok(Import.deny_package(actor, package, payload["reason"], deletions: deletions(entry)))
+
+      {:error, reason} ->
+        {:error, reason}
     end
   end
 
-  defp replay(actor, %{
-         kind: :batch_denied,
-         key: %{"package" => key, "batch_id" => batch_id},
-         payload: payload
-       }) do
+  defp replay(
+         actor,
+         %{
+           kind: :batch_denied,
+           key: %{"package" => key, "batch_id" => batch_id},
+           payload: payload
+         } = entry
+       ) do
     with {:ok, package} <- ensure_package(actor, key) do
       case Enum.find(Import.list_batches(package), &(&1.producer_batch_id == batch_id)) do
-        %Batch{status: :denied} -> :ok
-        %Batch{} = batch -> ok(Import.deny_batch(actor, batch, payload["reason"]))
-        nil -> {:error, {:no_batch, batch_id}}
+        %Batch{status: :denied} ->
+          :ok
+
+        %Batch{} = batch ->
+          ok(Import.deny_batch(actor, batch, payload["reason"], deletions: deletions(entry)))
+
+        nil ->
+          {:error, {:no_batch, batch_id}}
       end
     end
   end
@@ -397,7 +547,7 @@ defmodule Gallformers.Import.Replay do
   end
 
   defp replay(actor, %{kind: kind, key: key, payload: payload})
-       when kind in [:trait_value_added, :trait_term_edit, :term_mapping_added],
+       when kind in [:trait_value_added, :trait_term_edit],
        do: VocabEdits.replay(actor, kind, key, payload)
 
   defp replay(actor, %{kind: kind, key: %{"package" => key} = entry_key, payload: payload})
@@ -418,6 +568,10 @@ defmodule Gallformers.Import.Replay do
     end
   end
 
+  # Only a denial logs one, and replays it with its own.
+  defp replay(actor, %{kind: :decision_reversed, key: key, payload: %{"reverse" => ops}}),
+    do: ok(Import.reverse_decision(actor, key, ops))
+
   defp replay(actor, %{kind: :merge, key: key}) do
     case Merge.decode(key) do
       {:ok, spec} -> ok(Import.record_merge(actor, spec))
@@ -436,7 +590,9 @@ defmodule Gallformers.Import.Replay do
     do: SourceCorrections.replay(actor, key, payload)
 
   defp replay(_actor, entry),
-    do: {:error, {:unknown_entry, Map.delete(entry, :later_renames)}}
+    do: {:error, {:unknown_entry, bare(entry)}}
+
+  defp deletions(entry), do: Map.get(entry, :deletions, fn -> :ok end)
 
   # The edit an entry stands for, or `:done` when the tree holds it already.
   defp edit(entry, %{"op" => "place", "taxon" => taxon}, payload) do
@@ -481,7 +637,7 @@ defmodule Gallformers.Import.Replay do
     with {:ok, parent_id} <- optional_taxon(entry, payload["parent"]) do
       kingdom = payload["kingdom"] || (parent_id && Taxa.get_taxon!(parent_id).kingdom)
 
-      if created?(entry, name, rank, kingdom) do
+      if created?(entry, name, rank, kingdom, payload["sensu"]) do
         :done
       else
         {:ok,
@@ -491,7 +647,8 @@ defmodule Gallformers.Import.Replay do
             rank: rank,
             parent_id: parent_id,
             kingdom: payload["kingdom"],
-            origin: String.to_existing_atom(payload["origin"] || "curated")
+            origin: String.to_existing_atom(payload["origin"] || "curated"),
+            sensu: payload["sensu"]
           }}}
       end
     end
@@ -506,9 +663,9 @@ defmodule Gallformers.Import.Replay do
 
   # A taxon created already: one of that rank (and kingdom) has the name,
   # or the name the log renames it to later, as its accepted name.
-  defp created?(entry, name, rank, kingdom) do
+  defp created?(entry, name, rank, kingdom, sensu \\ nil) do
     names = [name | List.wrap(later_name(entry, name, rank))]
-    ref = %{"rank" => rank, "kingdom" => kingdom}
+    ref = StableRef.with_sensu(%{"rank" => rank, "kingdom" => kingdom}, sensu)
 
     Enum.any?(names, fn name ->
       case StableRef.resolve_taxon(Map.put(ref, "name", name)) do
@@ -597,16 +754,43 @@ defmodule Gallformers.Import.Replay do
     entries
   end
 
+  # Each entry with its `:edits`: the entries a package's decision or denial
+  # logged before itself, by its `"carried_out"`, taken out of the list.
+  # Found by their keys, not by place: another curator's may lie between.
+  defp with_edits(entries) do
+    {_waiting, owners} =
+      List.foldr(entries, {[], %{}}, fn entry, {waiting, owners} ->
+        case Enum.find(waiting, fn {_index, wanted} -> edit_key(entry) in wanted end) do
+          nil ->
+            {[{entry.index, wanted(entry)} | waiting], owners}
+
+          {index, wanted} ->
+            left = List.delete(wanted, edit_key(entry))
+
+            {List.keyreplace(waiting, index, 0, {index, left}),
+             Map.put(owners, entry.index, index)}
+        end
+      end)
+
+    {edits, units} = Enum.split_with(entries, &Map.has_key?(owners, &1.index))
+    edits = Enum.group_by(edits, &owners[&1.index])
+    Enum.map(units, &Map.put(&1, :edits, Map.get(edits, &1.index, [])))
+  end
+
+  defp edit_key(entry), do: {to_string(entry.kind), entry.key}
+
+  defp wanted(%{kind: kind, key: %{"package" => key}, payload: %{"carried_out" => edits}})
+       when kind in [:queue_decision, :package_denied, :batch_denied] and is_binary(key),
+       do: for(edit <- List.wrap(edits), do: {edit["kind"], edit["key"]})
+
+  defp wanted(_entry), do: []
+
   # Whether the taxon holds `name` (accepted or synonym) in the sense
   # `sensu` (nil: its own), as the names' unique index counts them.
   defp holds_name?(taxon_id, name, sensu) do
     sensu = if is_binary(sensu) and String.trim(sensu) != "", do: sensu
 
-    case Taxa.resolve_name(name, sensu: sensu) do
-      {:ok, taxon} -> taxon.id == taxon_id
-      {:ambiguous, taxa} -> Enum.any?(taxa, &(&1.id == taxon_id))
-      :none -> false
-    end
+    name |> Taxa.holding(sensu: sensu) |> Enum.any?(&(&1.id == taxon_id))
   end
 
   defp optional_taxon(_entry, nil), do: {:ok, nil}
@@ -691,28 +875,26 @@ defmodule Gallformers.Import.Replay do
 
   # A Host decision that added a synonym or a plant is done when the Host
   # resolves to its plant without it: the synonym or plant, replayed before
-  # it (`Gallformers.Import.HostDecisions`), resolved the name when the
+  # it (`Gallformers.Import.NameDecisions`), resolved the name when the
   # package was resolved, so no item asks for it. So is a synonym decision
   # that split a name off or moved it (`Gallformers.Import.SynonymDecisions`):
   # its tree edits, replayed before it, resolve the name to its taxon.
   #
   # A WCVP decision's plant is also any the tree links to the record, or
-  # holds by its name at its rank (`HostDecisions.plant_ids/1`): the plant a
+  # holds by its name at its rank (`NameDecisions.plant_ids/1`): the plant a
   # log of the old WCVP bug names is its genus.
   defp host_done?(package, key, decision) do
-    with true <- HostDecisions.adds?(decision) or SynonymDecisions.changes_tree?(decision),
-         [_ | _] = taxon_ids <- decided_taxa(decision) do
+    taxon_ids = decided_taxa(decision)
+
+    taxon_ids != [] and
       Enum.any?(Import.list_batches(package), fn batch ->
         batch.producer_batch_id == key["batch_id"] and
           Enum.any?(
             Import.list_statements(batch),
-            &(&1.kind == :taxon and &1.ref == key["statement_ref"] and &1.resolution == :resolved and
-                &1.taxon_id in taxon_ids)
+            &(&1.kind == :taxon and &1.ref == key["statement_ref"] and
+                &1.resolution in [:resolved, :new] and &1.taxon_id in taxon_ids)
           )
       end)
-    else
-      _ -> false
-    end
   end
 
   defp decided_taxa(decision) do
@@ -722,7 +904,7 @@ defmodule Gallformers.Import.Replay do
         _ -> []
       end
 
-    wcvp = if is_binary(decision["wcvp_id"]), do: HostDecisions.plant_ids(decision["wcvp_id"])
+    wcvp = if is_binary(decision["wcvp_id"]), do: NameDecisions.plant_ids(decision["wcvp_id"])
     decoded ++ List.wrap(wcvp)
   end
 
@@ -755,6 +937,23 @@ defmodule Gallformers.Import.Replay do
   end
 
   defp term_done?(_key, _decision), do: false
+
+  # Why no decision on the question `key` of `package` can be undone any more
+  # (`Undo.check/3`): `:source_approved` or `:package_denied`; nil when it can.
+  defp closed(nil, _key), do: nil
+
+  defp closed(package, key) do
+    batch =
+      key["batch_id"] &&
+        Enum.find(Import.list_batches(package), &(&1.producer_batch_id == key["batch_id"]))
+
+    item = %QueueItem{kind: String.to_existing_atom(key["kind"])}
+
+    case Undo.check(item, package, batch && batch.status) do
+      {:error, reason} when reason in [:source_approved, :package_denied] -> reason
+      _ -> nil
+    end
+  end
 
   # The item an undo entry's key names, as its decision's entry finds it,
   # with its package (nil for a question of no package).

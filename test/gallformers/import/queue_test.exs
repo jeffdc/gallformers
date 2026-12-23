@@ -180,6 +180,35 @@ defmodule Gallformers.Import.QueueTest do
     end
   end
 
+  describe "a decided name the tree has learnt since" do
+    @resolved %{
+      ref: "t1",
+      kind: :taxon,
+      resolution: :resolved,
+      taxon_id: 1,
+      method: "synonym",
+      flags: [],
+      detail: %{}
+    }
+
+    test "keeps the package's own answer" do
+      assert %{resolution: :resolved, taxon_id: 2, method: "decision"} =
+               Queue.apply_decision(@resolved, %{"taxon_id" => 2, "add_synonym" => true})
+
+      assert %{resolution: :unresolved, taxon_id: nil, flags: ["skipped"]} =
+               Queue.apply_decision(@resolved, %{"skip" => true})
+
+      assert Queue.apply_decision(@resolved, %{"taxon_id" => 1}) == @resolved
+    end
+
+    test "gives way to a Host reading, which is for the whole package" do
+      read = %{@resolved | method: "sensu"}
+      assert Queue.apply_decision(read, %{"taxon_id" => 2}) == read
+      assert Queue.apply_decision(read, %{"skip" => true}) == read
+      assert %{flags: ["skipped"]} = Queue.apply_decision(read, {:dropped, "disputed"})
+    end
+  end
+
   describe "one decision per name per package" do
     # A taxonomy batch and a gall batch that both declare "Andricus ignotus",
     # a name the tree does not hold, under different refs.
@@ -346,12 +375,15 @@ defmodule Gallformers.Import.QueueTest do
       package = new_name_package()
       decision = %{"new" => true, "parent_id" => ctx.andricus.id}
 
-      assert {:ok, %QueueItem{decision: ^decision}} =
+      assert {:ok, %QueueItem{decision: %{"taxon_id" => id} = decided}} =
                Import.decide_queue_item(test_actor(), name_item(package), decision)
+
+      assert Map.delete(decided, "taxon_id") == decision
 
       {:ok, _} = Import.approve_package(test_actor(), package)
 
       taxon = created_taxon(package)
+      assert taxon.id == id
       assert Gallformers.Taxa.accepted_name(taxon) == "Andricus ignotus"
       assert taxon.parent_id == ctx.andricus.id
 
@@ -410,19 +442,6 @@ defmodule Gallformers.Import.QueueTest do
       assert_replays_again(entries, test_actor())
       assert created_taxon(package).parent_id == genus.id
     end
-  end
-
-  defp logged_and_undone(fun) do
-    before = MapSet.new(Import.list_replay_entries(), & &1.id)
-
-    {:error, {:undone, entries, result}} =
-      Repo.transaction(fn ->
-        result = fun.()
-        entries = Enum.reject(Import.list_replay_entries(), &MapSet.member?(before, &1.id))
-        Repo.rollback({:undone, entries, result})
-      end)
-
-    {entries, result}
   end
 
   describe "generations" do

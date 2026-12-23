@@ -72,13 +72,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
   A taxon answer shows at most three candidates; the others are listed in
   the search (`others`). A Gall answer compares the candidate with what the
   Source says field by field (`proposal["comparisons"]`), is tagged as the
-  best match or with what it conflicts on, and, when the Source disagrees
-  with it, asks of each such statement whether to keep it, leave it out
-  (`"drop"`), or for a Host read it as another plant (`"host_reading"`).
-  A Source Host above species rank (a genus, `source.hosts[].rank`) is the
-  Source's name for many Galls: it is not read so, but goes "On another
-  plant", the plant picked for this Gall only (`"host_taxon_id"`), the
-  genus's sections listed first in the search (`Choice.sections`).
+  best match or with what it conflicts on.
 
   ## Decisions
 
@@ -145,8 +139,10 @@ defmodule GallformersWeb.Admin.Review.Questions do
   and recommends leaving it out, or stating it.
   """
 
+  alias Gallformers.Import.NameDecisions
   alias Gallformers.Import.QueueItem
   alias Gallformers.Import.ReviewContext
+  alias Gallformers.Import.Spelling
   alias Gallformers.Taxa.Rank
   alias GallformersWeb.Admin.Review.Choice
   alias GallformersWeb.Admin.Review.Question
@@ -235,7 +231,6 @@ defmodule GallformersWeb.Admin.Review.Questions do
           | :unplaced
           | {:synonym_of, integer()}
           | {:generation, String.t()}
-          | {:statements, %{String.t() => :keep | :leave | {:reading, integer()}}}
           | {:reason, String.t()}
           | {:missed, String.t(), integer(), integer()}
 
@@ -527,6 +522,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
   picked: a plant (`{:taxon, id}`: the Source's spelling becomes its
   synonym, unless the choice is `as: "common_name"`, a Host the Source
   names only by a common name; `{:wcvp, id}`: added from WCVP), a taxon
+  (its spelling a synonym too where the choice is `as: "synonym"`)
   (for a new taxon its parent, or `:unplaced`), a Gall, a Trait
   value or several (`{:trait_values, values}`), a place, or for a statement set aside what to state: a Trait value
   (`{:trait, trait, value}`), a Host (`{:host, taxon_id}`) or a place
@@ -557,6 +553,9 @@ defmodule GallformersWeb.Admin.Review.Questions do
           "items" => items
         }
       }
+
+  def picked_decision(%Choice{picker: :taxon, as: "synonym"}, {:taxon, id}),
+    do: %{"taxon_id" => id, "add_synonym" => true}
 
   def picked_decision(%Choice{picker: :taxon}, {:taxon, id}), do: %{"taxon_id" => id}
   def picked_decision(%Choice{picker: :gall}, {:gall, id}), do: %{"gall_id" => id}
@@ -622,35 +621,6 @@ defmodule GallformersWeb.Admin.Review.Questions do
   def picked_decision(%Choice{picker: :generation}, {:generation, value}) when is_binary(value),
     do: %{"new" => true, "generation" => value}
 
-  # A Gall the Source disagrees with: the statements left out are dropped,
-  # and a Host read as another plant is read so, or (above species rank)
-  # goes on the plant picked for this Gall only (`Gallformers.Import.GallDecisions`).
-  def picked_decision(%Choice{picker: :statements, base: base, statements: statements}, {
-        :statements,
-        settled
-      })
-      when is_map(settled) do
-    drop = for s <- statements, settled[s.key] == :leave, ref <- s.refs, do: ref
-
-    host =
-      Enum.find_value(statements, fn s ->
-        case settled[s.key] do
-          {:reading, id} when is_binary(s.reading) -> {Map.get(s, :as), s.reading, id}
-          _ -> nil
-        end
-      end)
-
-    base
-    |> then(&if(drop == [], do: &1, else: Map.put(&1, "drop", drop)))
-    |> then(fn decision ->
-      case host do
-        {"host_taxon_id", _name, id} -> Map.put(decision, "host_taxon_id", id)
-        {_as, name, id} -> Map.put(decision, "host_reading", %{"name" => name, "taxon_id" => id})
-        nil -> decision
-      end
-    end)
-  end
-
   # The page section a kind of question is shown in: a hedge's by its topic.
   defp page_section(:set_aside_statements, item),
     do: Map.get(@hedge_sections, item.subject["topic"], :hedge_other)
@@ -706,9 +676,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
 
   defp section_id(%QueueItem{kind: :unresolved_host}, _ctx), do: :hosts
 
-  defp section_id(%QueueItem{kind: kind}, _ctx) when kind in [:trait_term, :set_aside_term],
-    do: :trait_terms
-
+  defp section_id(%QueueItem{kind: :trait_term}, _ctx), do: :trait_terms
   defp section_id(%QueueItem{kind: :set_aside_statement}, _ctx), do: :set_aside_statements
   defp section_id(%QueueItem{kind: :same_date_conflict}, _ctx), do: :same_date
   defp section_id(%QueueItem{kind: :generation_outside_group}, _ctx), do: :generation_outside
@@ -832,7 +800,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
         taxon_choices(item, ctx, &"Use #{&1}", fn _ -> use_hint end) ++
           [
             create_taxon("It really is new: create #{title(written)}", rank, item, ctx),
-            another_taxon(),
+            another_taxon(item, ctx),
             leave_name(item, ctx)
           ]
     }
@@ -858,7 +826,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
           "#{cap(poss(ctx.who))} statements about it go on this taxon."
         end) ++
           [
-            another_taxon(),
+            another_taxon(item, ctx),
             create_taxon("It's new: create #{title(written)}", rank_noun(item), item, ctx),
             leave_name(item, ctx)
           ]
@@ -889,7 +857,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
       choices:
         taxon_choices(item, ctx, &"It's #{&1}", fn _ -> hint end) ++
           [
-            another_taxon(),
+            another_taxon(item, ctx),
             create_taxon("It really is new: create #{title(written)}", rank, item, ctx),
             leave_name(item, ctx)
           ]
@@ -917,7 +885,8 @@ defmodule GallformersWeb.Admin.Review.Questions do
       candidates: candidates(item, ctx, :taxa),
       choices:
         follow ++
-          [another_taxon(), change_tree(item, target, ctx)] ++ note ++ [leave_name(item, ctx)]
+          [another_taxon(item, ctx), change_tree(item, target, ctx)] ++
+          note ++ [leave_name(item, ctx)]
     }
     |> Map.merge(taxonomy_batch)
   end
@@ -1164,25 +1133,6 @@ defmodule GallformersWeb.Admin.Review.Questions do
       galls: galls,
       definitions: term_definitions(item, reading),
       choices: term_choices(item, ctx, reading, galls, rec)
-    }
-  end
-
-  # A Trait term set aside before terms were settled this way: there is
-  # nothing left to decide.
-  defp build(:trait_terms, item, ctx) do
-    term = item.subject["term"]
-    tn = trait_name(item.subject["slot"])
-
-    %{
-      written: term,
-      context: covered_names(item),
-      trait: item.subject["slot"],
-      question:
-        "“#{term}” (#{tn}) was set aside before Trait terms were settled on this page; it " <>
-          "stays as #{poss(ctx.who)} words on the Gall.",
-      proposal: nil,
-      undecided: acknowledged(),
-      choices: [acknowledge("It stays as text on the Gall.")]
     }
   end
 
@@ -1649,7 +1599,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
             label: name,
             choice: "Use #{name}",
             does: "#{cap(poss(ctx.who))} Host statements go on this plant",
-            decision: %{"taxon_id" => id},
+            decision: NameDecisions.taxon(item, id),
             pending: false,
             why: nil,
             taxon_id: id,
@@ -1844,7 +1794,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
 
   defp taxon_proposal(item, ctx, why) do
     case item.proposal["proposed"] do
-      id when is_integer(id) -> proposal(name(ctx, :taxa, id), why, %{"taxon_id" => id})
+      id when is_integer(id) -> proposal(name(ctx, :taxa, id), why, NameDecisions.taxon(item, id))
       _ -> nil
     end
   end
@@ -1917,17 +1867,30 @@ defmodule GallformersWeb.Admin.Review.Questions do
   end
 
   defp taxon_choices(item, ctx, label, hint) do
+    for id <- Enum.take(proposed_first(item), @shown), name = name(ctx, :taxa, id) do
+      holding = holding(ctx, id, written_name(item))
+      adds? = holding != nil and holding.kind != :yes
+
+      %Choice{
+        label: label.(name),
+        hint: hint.(name) <> if(adds?, do: adds_synonym(item, ctx), else: ""),
+        decision: NameDecisions.taxon(item, id),
+        identity: identity(ctx, id),
+        holding: holding
+      }
+    end
+  end
+
+  # What answering with a taxon adds to it. Of an abbreviated name nothing is
+  # promised: its genus can't always be written out. A provisional one
+  # ("Cynips sp. A") is never added.
+  defp adds_synonym(item, ctx) do
     written = written_name(item)
 
-    for id <- Enum.take(proposed_first(item), @shown),
-        name = name(ctx, :taxa, id),
-        do: %Choice{
-          label: label.(name),
-          hint: hint.(name),
-          decision: %{"taxon_id" => id},
-          identity: identity(ctx, id),
-          holding: holding(ctx, id, written)
-        }
+    if NameDecisions.taxon(item, 0)["add_synonym"] == true and
+         Spelling.abbreviated(written, []) == nil and not Spelling.provisional?(written),
+       do: " #{cap(poss(ctx.who))} “#{title(written)}” is added to it as a synonym.",
+       else: ""
   end
 
   # The candidates offered as answers (at most three) and the others.
@@ -2017,10 +1980,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
     end
   end
 
-  defp item_rank(item) do
-    rank = (item.subject || %{})["rank"]
-    Enum.find(Rank.all(), &(to_string(&1) == rank))
-  end
+  defp item_rank(item), do: Rank.parse((item.subject || %{})["rank"])
 
   # The genus the tree holds by the name's first word, for a taxon below a genus.
   defp held_genus(item, rank, ctx) do
@@ -2062,11 +2022,14 @@ defmodule GallformersWeb.Admin.Review.Questions do
     end
   end
 
-  defp another_taxon,
+  # The taxon picked takes the Source's spelling as its synonym, where a
+  # taxon chosen for `item` does (`Gallformers.Import.NameDecisions.taxon/2`).
+  defp another_taxon(item, ctx),
     do: %Choice{
       label: "Another taxon…",
-      hint: "Search Gallformers and iNaturalist by name.",
+      hint: "Search Gallformers and iNaturalist by name." <> adds_synonym(item, ctx),
       picker: :taxon,
+      as: if(NameDecisions.taxon(item, 0)["add_synonym"], do: "synonym"),
       inat: true
     }
 

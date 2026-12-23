@@ -106,21 +106,6 @@ defmodule Gallformers.Import.UndoTest do
     at
   end
 
-  # Runs `fun`, returning the replay entries it logged and its result, then
-  # rolls it all back, so the entries can be replayed onto the state before.
-  defp logged_and_undone(fun) do
-    before = MapSet.new(Import.list_replay_entries(), & &1.id)
-
-    {:error, {:undone, entries, result}} =
-      Repo.transaction(fn ->
-        result = fun.()
-        entries = Enum.reject(Import.list_replay_entries(), &MapSet.member?(before, &1.id))
-        Repo.rollback({:undone, entries, result})
-      end)
-
-    {entries, result}
-  end
-
   defp snapshot(package) do
     statement = host_statement(package)
     taxon = statement.taxon_id && Taxa.get_taxon!(statement.taxon_id)
@@ -185,7 +170,7 @@ defmodule Gallformers.Import.UndoTest do
       assert after_undo == before
       assert Enum.map(entries, & &1.kind) == [:queue_decision, :queue_decision_undone]
       assert {:ok, 2} = Replay.run(entries, actor: test_actor())
-      assert_replays_again(entries, test_actor(), relogs: true)
+      assert_replays_again(entries, test_actor())
       assert snapshot(package) == before
     end
   end
@@ -258,9 +243,60 @@ defmodule Gallformers.Import.UndoTest do
         end)
 
       assert {:ok, _} = Replay.run(entries, actor: test_actor())
-      assert_replays_again(entries, test_actor(), relogs: true)
+      assert_replays_again(entries, test_actor())
       assert synonyms(ctx.lobata) == []
       assert snapshot(package) == before
+    end
+  end
+
+  describe "a decision others relied on before its undo" do
+    # Its own Source, so that both packages can be approved.
+    defp deliver_other(host_name) do
+      title = "Another paper #{System.unique_integer([:positive])}"
+
+      gall =
+        batch()
+        |> unique_batch_id()
+        |> put_in(["source", "title"], title)
+        |> put_in(["source", "citation"], "A. 2024. #{title}. J.")
+        |> put_in(["taxa", Access.at(1), "name_as_written"], host_name)
+
+      package(gall: gall) |> with_review() |> deliver!()
+    end
+
+    test "replays, another package approved through its synonym", ctx do
+      {entries, _} =
+        logged_and_undone(fn ->
+          package = deliver("Quercus lobatus")
+          choice = %{"taxon_id" => ctx.lobata.id, "add_synonym" => true}
+          item = decide!(host_item(package), choice)
+          other = deliver_other("Quercus lobatus")
+          assert host_item(other) == nil
+          {:ok, %{status: :approved}} = Import.approve_package(test_actor(), other)
+          {:ok, _} = Import.undo_decision(test_actor(), item)
+        end)
+
+      assert {:ok, _} = Replay.run(entries, actor: test_actor())
+      assert synonyms(ctx.lobata) == []
+      assert_replays_again(entries, test_actor())
+    end
+
+    test "replays, its plant put on a Fact by an edit since removed" do
+      {entries, _} =
+        logged_and_undone(fn ->
+          package = deliver("Zzyzx wcvponli")
+          item = decide!(host_item(package), %{"wcvp_id" => "500"})
+          choice = %{"host_taxon_id" => item.decision["taxon_id"]}
+
+          {:ok, edit} =
+            Import.edit_fact(test_actor(), package, gall_row(package), "f2", choice)
+
+          {:ok, _} = Import.FactEdits.remove(test_actor(), edit)
+          {:ok, _} = Import.undo_decision(test_actor(), item)
+        end)
+
+      assert {:ok, _} = Replay.run(entries, actor: test_actor())
+      assert_replays_again(entries, test_actor())
     end
   end
 
@@ -276,6 +312,55 @@ defmodule Gallformers.Import.UndoTest do
       assert Wcvp.linked_taxon_ids("500") == []
       for id <- Enum.take(lineage, -3), do: assert(Taxa.get_taxon(id) == nil)
       assert %{resolution: :unresolved, taxon_id: nil} = host_statement(package)
+    end
+
+    test "what was added to the plant and is gone again doesn't hold it" do
+      package = deliver("Zzyzx wcvponli")
+      item = decide!(host_item(package), %{"wcvp_id" => "500"})
+      name = %{"id" => 876_543_211, "taxon_id" => item.decision["taxon_id"], "name" => "Zzyzx o"}
+
+      for op <- ["insert", "delete"],
+          do: edited_later!("Bea Curator", "taxon_names", name["id"], name, op)
+
+      assert {:ok, %QueueItem{status: :open}} = Import.undo_decision(test_actor(), item)
+    end
+
+    test "denying the package deletes the plant, its range and its lineage", ctx do
+      package = deliver("Wcvpseedus rangei")
+      item = decide!(host_item(package), %{"wcvp_id" => "800"})
+      plant_id = item.decision["taxon_id"]
+      assert Gallformers.Ranges.get_places_for_taxon_with_precision(plant_id) != []
+      %{parent_id: genus_id} = Taxa.get_taxon!(plant_id)
+
+      {:ok, _} = Import.deny_package(test_actor(), package, "Not this one.")
+
+      assert {Taxa.get_taxon(plant_id), Taxa.get_taxon(genus_id)} == {nil, nil}
+      assert Wcvp.linked_taxon_ids("800") == []
+      assert %Taxa.Taxon{} = Taxa.get_taxon(ctx.quercus.id)
+    end
+
+    test "denying the package keeps a plant a curator added to since" do
+      package = deliver("Zzyzx wcvponli")
+      item = decide!(host_item(package), %{"wcvp_id" => "500"})
+      plant_id = item.decision["taxon_id"]
+      row = %{"id" => 876_543_212, "taxon_id" => plant_id, "name" => "Zzyzx otheri"}
+      edited_later!("Bea Curator", "taxon_names", row["id"], row, "insert")
+
+      {:ok, _} = Import.deny_package(test_actor(), package, "Not this one.")
+      assert %Taxa.Taxon{} = Taxa.get_taxon(plant_id)
+    end
+
+    # The move is only in the audit log: here a move made, and one back, would
+    # be in the decision's own transaction.
+    test "is undone though a taxon was placed under it since, once moved away again" do
+      item = decide!(host_item(deliver("Zzyzx wcvponli")), %{"wcvp_id" => "500"})
+      genus_id = Taxa.get_taxon!(item.decision["taxon_id"]).parent_id
+      moved = Taxa.get_by_legacy_id(:taxonomy, 33)
+      row = %{"id" => moved.id, "parent_id" => genus_id}
+      edited_later!("Bea Curator", "taxa", moved.id, row, "update")
+
+      assert {:ok, %QueueItem{status: :open}} = Import.undo_decision(test_actor(), item)
+      assert Taxa.get_taxon(genus_id) == nil
     end
 
     test "is refused once something was added to the plant since" do
@@ -308,7 +393,7 @@ defmodule Gallformers.Import.UndoTest do
         end)
 
       assert {:ok, _} = Replay.run(entries, actor: test_actor())
-      assert_replays_again(entries, test_actor(), relogs: true)
+      assert_replays_again(entries, test_actor())
       assert Wcvp.linked_taxon_ids("500") == []
       assert snapshot(package) == before
     end
@@ -352,6 +437,33 @@ defmodule Gallformers.Import.UndoTest do
       assert %QueueItem{status: :open} = synonym_item(package)
     end
 
+    test "denying the package gives a split name back too, and replays so", ctx do
+      package = synonym_package("Fixtandricus wisliceni")
+
+      {entries, species_id} =
+        logged_and_undone(fn ->
+          item = decide!(synonym_item(package), %{"split" => true})
+          {:ok, _} = Import.deny_package(test_actor(), package, "Not this one.")
+          assert synonyms(ctx.held) == ["Fixtandricus wisliceni"]
+          item.decision["taxon_id"]
+        end)
+
+      assert Taxa.get_taxon(species_id) == nil
+      assert {:ok, _} = Replay.run(entries, actor: test_actor())
+      assert synonyms(ctx.held) == ["Fixtandricus wisliceni"]
+      assert_replays_again(entries, test_actor())
+      assert synonyms(ctx.held) == ["Fixtandricus wisliceni"]
+    end
+
+    test "denying the package leaves a split name given back by hand", ctx do
+      package = synonym_package("Fixtandricus wisliceni")
+      decide!(synonym_item(package), %{"split" => true})
+      {:ok, _} = Taxa.add_synonym(test_actor(), ctx.held.id, "Fixtandricus wisliceni")
+
+      assert {:ok, _} = Import.deny_package(test_actor(), package, "Not this one.")
+      assert synonyms(ctx.held) == ["Fixtandricus wisliceni"]
+    end
+
     test "the name given back keeps its authorship, and replays so", ctx do
       [synonym] = Taxa.list_synonyms(ctx.held)
       synonym |> Ecto.Changeset.change(authorship: "Beutenmüller, 1910") |> Repo.update!()
@@ -365,7 +477,7 @@ defmodule Gallformers.Import.UndoTest do
         end)
 
       assert {:ok, _} = Replay.run(entries, actor: test_actor())
-      assert_replays_again(entries, test_actor(), relogs: true)
+      assert_replays_again(entries, test_actor())
       assert [%{authorship: "Beutenmüller, 1910"}] = Taxa.list_synonyms(ctx.held)
     end
 
@@ -398,7 +510,7 @@ defmodule Gallformers.Import.UndoTest do
         end)
 
       assert {:ok, _} = Replay.run(entries, actor: test_actor())
-      assert_replays_again(entries, test_actor(), relogs: true)
+      assert_replays_again(entries, test_actor())
       assert synonyms(ctx.held) == ["Fixtandricus wisliceni"]
 
       assert {:ok, %{matched_name: %{status: :synonym}}} =

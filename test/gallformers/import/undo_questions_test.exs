@@ -53,19 +53,6 @@ defmodule Gallformers.Import.UndoQuestionsTest do
       )
   end
 
-  defp logged_and_undone(fun) do
-    before = MapSet.new(Import.list_replay_entries(), & &1.id)
-
-    {:error, {:undone, entries, result}} =
-      Repo.transaction(fn ->
-        result = fun.()
-        entries = Enum.reject(Import.list_replay_entries(), &MapSet.member?(before, &1.id))
-        Repo.rollback({:undone, entries, result})
-      end)
-
-    {entries, result}
-  end
-
   defp edited_later!(who, table, pk, data) do
     id = System.unique_integer([:positive, :monotonic]) + 3_000_000_000_000
     at = NaiveDateTime.utc_now() |> NaiveDateTime.add(60) |> NaiveDateTime.truncate(:second)

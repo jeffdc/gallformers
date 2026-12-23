@@ -4,7 +4,8 @@ defmodule Gallformers.Import.StableRef do
   the cutover data migration when database IDs do not.
 
     * **Taxon** — `%{"name", "rank", "kingdom"}`: its accepted name at the
-      time, with rank and kingdom (names are not globally unique). The log
+      time, with rank and kingdom (names are not globally unique), and its
+      `"sensu"` when it has one. The log
       is replayed in order, so a taxon renamed earlier in the log is found
       by its new name later.
     * **Gall** — a Gall an import batch created is `%{"batch_id", "ref"}`
@@ -44,17 +45,23 @@ defmodule Gallformers.Import.StableRef do
       "rank" => to_string(taxon.rank),
       "kingdom" => taxon.kingdom
     }
+    |> with_sensu(Enum.find_value(taxon.names, &(&1.status == :accepted && &1.sensu)))
   end
+
+  @doc "The taxon reference `ref`, naming it in `sensu` when it has one."
+  @spec with_sensu(map(), String.t() | nil) :: map()
+  def with_sensu(ref, sensu) when is_binary(sensu), do: Map.put(ref, "sensu", sensu)
+  def with_sensu(ref, _none), do: ref
 
   @doc "The taxon a stable reference names: one taxon with that accepted name."
   @spec resolve_taxon(map()) :: {:ok, integer()} | {:error, term()}
   def resolve_taxon(%{"name" => name, "rank" => rank} = ref) do
     found =
-      case Taxa.resolve_name(name, rank: String.to_existing_atom(rank), kingdom: ref["kingdom"]) do
-        {:ok, taxon} -> [taxon]
-        {:ambiguous, taxa} -> taxa
-        :none -> []
-      end
+      Taxa.holding(name,
+        rank: String.to_existing_atom(rank),
+        kingdom: ref["kingdom"],
+        sensu: ref["sensu"]
+      )
 
     case Enum.filter(found, &(&1.matched_name.status == :accepted)) do
       [taxon] -> {:ok, taxon.id}

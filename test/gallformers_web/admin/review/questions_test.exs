@@ -499,7 +499,7 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
     test "proposes the held taxon", %{q: q} do
       assert q.proposal.label == "Heteroecus dasydactyli"
       assert q.proposal.why == "the same species name, in the same family"
-      assert q.proposal.decision == %{"taxon_id" => 10}
+      assert q.proposal.decision == %{"taxon_id" => 10, "add_synonym" => true}
       assert q.proposal.firm == true
       refute q.proposal.pending
     end
@@ -521,7 +521,13 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
 
       another = choice(q, "Another taxon…")
       assert another.picker == :taxon
-      assert Questions.picked_decision(another, {:taxon, 44}) == %{"taxon_id" => 44}
+
+      assert another.hint ==
+               "Search Gallformers and iNaturalist by name. " <>
+                 "Ashmead's “Andricus dasydactyli” is added to it as a synonym."
+
+      assert Questions.picked_decision(another, {:taxon, 44}) ==
+               %{"taxon_id" => 44, "add_synonym" => true}
 
       assert choice(q, "Leave this name out").decision == %{"skip" => true}
     end
@@ -596,13 +602,15 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
 
     test "offers each species", %{q: q} do
       it = choice(q, "It's Disholandricus chrysolepidis")
-      assert it.decision == %{"taxon_id" => 1}
+      assert it.decision == %{"taxon_id" => 1, "add_synonym" => true}
 
       assert it.hint ==
                "Records that Ashmead's “Andricus chrysolepidis” means this species, so the name " <>
                  "is no longer ambiguous for this Source."
 
-      assert choice(q, "It's Heteroecus chrysolepidis").decision == %{"taxon_id" => 2}
+      assert choice(q, "It's Heteroecus chrysolepidis").decision ==
+               %{"taxon_id" => 2, "add_synonym" => true}
+
       assert choice(q, "It really is new: create Andricus chrysolepidis")
       assert choice(q, "Leave this name out")
     end
@@ -620,7 +628,7 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
 
     assert q.topic == :several_species
     assert q.proposal.label == "Heteroecus chrysolepidis"
-    assert q.proposal.decision == %{"taxon_id" => 2}
+    assert q.proposal.decision == %{"taxon_id" => 2, "add_synonym" => true}
   end
 
   # -- names now treated as synonyms ---------------------------------------------
@@ -1561,25 +1569,6 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
            ]
 
     assert q.undecided.label == "No recommendation"
-  end
-
-  test "a Trait term set aside before terms were settled is only acknowledged" do
-    item = %QueueItem{
-      kind: :set_aside_term,
-      statement_ref: "u:walls:hollow",
-      subject: %{
-        "term" => "hollow",
-        "slot" => "walls",
-        "covers" => [cover("g1", "Mordwilkoja vagabunda", "hollow")]
-      },
-      proposal: %{"keep" => true}
-    }
-
-    q = present(item, %{source: "Floate"})
-    assert q.section.id == :trait_terms
-    assert labels(q) == ["Acknowledge"]
-    assert hd(q.choices).decision == %{}
-    assert_plain(q)
   end
 
   # -- what producers set aside as hedged (matter d213, Hedges step) ----------------

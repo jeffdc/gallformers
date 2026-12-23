@@ -50,10 +50,10 @@ defmodule Gallformers.Import.GallDecisions do
 
   alias Gallformers.Audit.Actor
   alias Gallformers.Catalog
-  alias Gallformers.Import
   alias Gallformers.Import.Batch
   alias Gallformers.Import.BatchStatement
   alias Gallformers.Import.QueueItem
+  alias Gallformers.Import.Spelling
   alias Gallformers.Repo
   alias Gallformers.Taxa
   alias Gallformers.Taxa.NameNormalizer
@@ -207,7 +207,7 @@ defmodule Gallformers.Import.GallDecisions do
     taxa = Map.new(List.wrap(content["taxa"]), &{&1["ref"], &1})
 
     refs
-    |> Enum.map(&(resolved_rank(batch_id, &1) || declared_rank(taxa[&1])))
+    |> Enum.map(&(resolved_rank(batch_id, &1) || Rank.parse(taxa[&1]["rank"])))
     |> Enum.find(&(is_atom(&1) and &1 != nil and &1 not in Rank.species_and_below()))
   end
 
@@ -225,11 +225,6 @@ defmodule Gallformers.Import.GallDecisions do
   end
 
   defp resolved_rank(_batch_id, _ref), do: nil
-
-  defp declared_rank(%{"rank" => rank}) when is_binary(rank),
-    do: Enum.find(Rank.all(), &(to_string(&1) == rank))
-
-  defp declared_rank(_taxon), do: nil
 
   # The refs of the taxa the batch declares by `name`.
   defp named(content, name) do
@@ -306,10 +301,12 @@ defmodule Gallformers.Import.GallDecisions do
         do: name
   end
 
-  defp content(%QueueItem{batch_id: batch_id}) when is_integer(batch_id),
+  @doc "The decoded content of `item`'s batch; empty for an item of none."
+  @spec content(QueueItem.t()) :: map()
+  def content(%QueueItem{batch_id: batch_id}) when is_integer(batch_id),
     do: Repo.get!(Batch, batch_id).content || %{}
 
-  defp content(_item), do: %{}
+  def content(_item), do: %{}
 
   # -- carrying out ------------------------------------------------------------
 
@@ -322,56 +319,14 @@ defmodule Gallformers.Import.GallDecisions do
   def carry_out(actor, item, %{"host_reading" => %{"name" => name, "taxon_id" => id} = r} = d) do
     content = content(item)
     sensu = r["sensu"] || sensu(content["source"])
-    spelling = written_out(name, content)
+    spelling = Spelling.written_out(name, Spelling.genera(List.wrap(content["taxa"])))
 
-    with :ok <- ensure_synonym(actor, id, spelling, sensu) do
+    with :ok <- Spelling.ensure_synonym(actor, id, spelling, sensu: sensu) do
       {:ok, Map.put(d, "host_reading", Map.put(r, "sensu", sensu))}
     end
   end
 
   def carry_out(_actor, _item, decision), do: {:ok, decision}
-
-  defp ensure_synonym(actor, plant_id, name, sensu) do
-    normalized = NameNormalizer.normalize(name)
-
-    held? =
-      Enum.any?(
-        Taxa.get_taxon!(plant_id).names,
-        &(&1.normalized_name == normalized and &1.sensu == sensu)
-      )
-
-    if held? do
-      :ok
-    else
-      with {:ok, _name} <- Import.record_synonym_added(actor, plant_id, name, sensu: sensu),
-           do: :ok
-    end
-  end
-
-  # An abbreviated genus ("Q. nigra") written out with the one genus of
-  # that initial the batch writes in full; else as written.
-  defp written_out(name, content) do
-    name = name |> String.split() |> Enum.join(" ")
-
-    case Regex.run(~r/\A([A-Z])\.\s*(.+)\z/, name) do
-      [_, initial, rest] ->
-        genera =
-          for n <- declared_names(content),
-              [genus | _] = String.split(n),
-              not String.ends_with?(genus, "."),
-              String.starts_with?(genus, initial),
-              uniq: true,
-              do: String.capitalize(genus)
-
-        case genera do
-          [genus] -> "#{genus} #{rest}"
-          _ -> name
-        end
-
-      nil ->
-        name
-    end
-  end
 
   @doc """
   The Source's short name for a sensu, from its block in a batch: its

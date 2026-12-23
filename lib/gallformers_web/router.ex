@@ -374,11 +374,6 @@ defmodule GallformersWeb.Router do
           {GallformersWeb.Live.ContinentScope, :default}
         ] do
         live "/design-system", DesignSystemLive
-
-        # Every Fact edit in the Facts panel (matter d3b0); read-only.
-        live "/mockups/gall-facts/:id", Mockups.GallFactsLive
-        live "/mockups/genus-facts/:name", Mockups.GenusFactsLive
-        live "/mockups/species-facts/:id", Mockups.SpeciesFactsLive
       end
     end
   end

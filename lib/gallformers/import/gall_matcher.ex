@@ -767,7 +767,8 @@ defmodule Gallformers.Import.GallMatcher do
 
   # -- Hosts -------------------------------------------------------------------
 
-  # The resolved Hosts the batch gives the Gall.
+  # The Hosts the batch gives the Gall that the tree holds, one decided new
+  # among them.
   defp host_ids(g, ident, taxa, facts) do
     from_facts =
       for %{"kind" => "relationship", "type" => "host_of", "stance" => "confirm"} = f <- facts,
@@ -775,7 +776,8 @@ defmodule Gallformers.Import.GallMatcher do
           do: f["subject"]
 
     for ref <- Enum.uniq([ident["host"] | from_facts]),
-        %{resolution: :resolved, taxon_id: id} <- [taxa[ref]],
+        %{resolution: resolution, taxon_id: id} <- [taxa[ref]],
+        resolution in [:resolved, :new] and is_integer(id),
         do: id
   end
 

@@ -50,6 +50,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   alias Gallformers.Import.Package
   alias Gallformers.Import.QueueItem
   alias Gallformers.Import.ReviewContext
+  alias Gallformers.Import.Spelling
   alias Gallformers.Places
   alias Gallformers.Sources
   alias Gallformers.Sources.Source
@@ -60,7 +61,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   alias GallformersWeb.Admin.ReviewLive.Notes
 
   @reviewable [:validated, :resolving, :awaiting_review]
-  @set_aside_kinds [:set_aside_term, :set_aside_statement, :trait_term]
+  @set_aside_kinds [:set_aside_statement, :trait_term]
 
   @kind_labels %{
     "publication" => "Publication",
@@ -634,26 +635,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
     }
   end
 
-  @doc "What a page's batches state: Galls, statements about them, acts and what was set aside."
-  @spec stats([map()]) :: %{
-          galls: integer(),
-          facts: integer(),
-          acts: integer(),
-          set_aside: integer()
-        }
-  def stats(packages) do
-    contents = for p <- packages, b <- p.batches, b.status != :denied, do: b.content || %{}
-
-    %{
-      galls: count(contents, "galls"),
-      facts: count(contents, "facts"),
-      acts: count(contents, "acts"),
-      set_aside: count(contents, "unmapped")
-    }
-  end
-
-  defp count(contents, key), do: contents |> Enum.map(&length(List.wrap(&1[key]))) |> Enum.sum()
-
   # -- the items, as the curator reads them ------------------------------------------
 
   @doc """
@@ -868,7 +849,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   # The rank the batch declares taxon `ref` at.
   defp declared_rank(ref, content) do
     declared = Enum.find(List.wrap(content["taxa"]), &(is_map(&1) and &1["ref"] == ref)) || %{}
-    Enum.find(Rank.all(), &(to_string(&1) == declared["rank"]))
+    Rank.parse(declared["rank"])
   end
 
   # -- what the answers show besides (matter d213, Names and Galls steps) -----------
@@ -1113,7 +1094,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   # A Host question's genera (to expand an abbreviation) and the plant its
   # "Create a new plant" link starts with.
   defp host_context(entry, %{section: %{id: :hosts}}, content) do
-    genera = genera(content)
+    genera = Spelling.genera(List.wrap(content["taxa"]))
     Map.merge(entry, %{genera: genera, new_plant: new_plant(entry.item, genera)})
   end
 
@@ -1148,17 +1129,17 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   # (matter f14c): the Source's name for it (`name_reading`, else
   # `name_as_written`), an abbreviated genus written out with the one genus
   # of that initial the batch writes in full (as
-  # `Gallformers.Import.HostDecisions` writes it out with the plant's); its
+  # `Gallformers.Import.NameDecisions` writes it out with the plant's); its
   # rank by its name; under its genus when the tree holds it. A Host named
   # only by a common name starts with no name.
   defp new_plant(%QueueItem{status: :open, subject: subject}, genera) do
     name =
       if subject["common_name"] != true,
         do:
-          (subject["name_reading"] || subject["name_as_written"] || "")
-          |> String.split()
-          |> Enum.join(" ")
-          |> expand_genus(genera)
+          Spelling.written_out(
+            subject["name_reading"] || subject["name_as_written"] || "",
+            genera
+          )
 
     case name do
       blank when blank in [nil, ""] ->
@@ -1175,15 +1156,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
 
   defp new_plant(_item, _genera), do: nil
 
-  defp expand_genus(name, genera) do
-    with [_, initial, rest] <- Regex.run(~r/\A([A-Z])\.\s*(.+)\z/, name),
-         [genus] <- Enum.filter(genera, &String.starts_with?(&1, initial)) do
-      "#{genus} #{rest}"
-    else
-      _ -> name
-    end
-  end
-
   defp plant_genus(name) do
     with [genus, _ | _] <- String.split(name),
          {:ok, taxon} <- Taxa.resolve_name(genus, rank: :genus, kingdom: "Plantae") do
@@ -1191,19 +1163,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
     else
       _ -> nil
     end
-  end
-
-  # The genera the batch writes in full, to expand "Q. lobata".
-  defp genera(content) do
-    for t <- List.wrap(content["taxa"]),
-        is_map(t),
-        name = t["name_reading"] || t["name_as_written"],
-        is_binary(name),
-        [genus | _] = String.split(name),
-        not String.ends_with?(genus, "."),
-        String.length(genus) > 1,
-        uniq: true,
-        do: genus |> String.downcase() |> String.capitalize()
   end
 
   defp entry(item, question, batch, quotes) do
@@ -1271,10 +1230,11 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   defp picked_text(%{"keep" => true, "host_taxon_id" => id}, names),
     do: "Kept, its Host set to #{taxon_label(id, names)}"
 
-  defp picked_text(%{"taxon_id" => id}, names), do: names.taxa[id] || "a taxon"
-
   defp picked_text(%{"new" => true, "parent_id" => id}, names),
     do: "Created under #{names.taxa[id] || "the taxon picked"}"
+
+  defp picked_text(%{"new" => true, "taxon_id" => _id}, _names), do: "Created new"
+  defp picked_text(%{"taxon_id" => id}, names), do: names.taxa[id] || "a taxon"
 
   defp picked_text(%{"new" => true, "generation" => v}, _names),
     do: "Created as the #{v} generation's Gall"
@@ -1283,7 +1243,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   defp picked_text(%{"gall_id" => id}, names), do: names.galls[id] || "a Gall"
   defp picked_text(%{"source_id" => id}, names), do: names.sources[id] || "a Source"
   defp picked_text(%{"wcvp_id" => _}, _names), do: "A plant added from WCVP"
-  defp picked_text(%{"trait_value" => v}, _names), do: "Mapped to #{v}"
 
   defp picked_text(%{"place" => [_ | _] = values}, _names),
     do: "Placed under #{and_list(values)} for every Source"

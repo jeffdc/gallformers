@@ -23,8 +23,9 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
 
   A question's "Look at it" on an iNaturalist taxon opens the import
   panel (`GallformersWeb.Admin.InatTaxonPanel`, matter `cb28`) in the
-  rail's place; the taxon it brings in answers the question, and the
-  review moves on as after any answer.
+  rail's place; the taxon chosen there answers the question, brought in with
+  the decision, and the review moves on as after any answer; a refusal shows
+  in the panel, which stays.
 
   Params: `view=all`, `stage=<step>` (that stage's work first), `hedges`
   (the hedged statements), `facts` (what approving will add).
@@ -108,7 +109,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
        stage: stage && stage.id,
        hedges?: Map.has_key?(params, "hedges"),
        missed?: Map.has_key?(params, "missed"),
-       facts?: Map.has_key?(params, "facts")
+       facts?: Map.has_key?(params, "facts"),
+       inat: nil
      )
      |> preview()}
   end
@@ -137,14 +139,14 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   end
 
   def handle_event("open_missed", %{"id" => id}, socket),
-    do: {:noreply, assign(socket, open_missed: String.to_integer(id))}
+    do: {:noreply, assign(socket, open_missed: String.to_integer(id), inat: nil)}
 
   # A hedged statement's own question, to add it as a Fact.
   def handle_event("add_hedge", %{"id" => id}, socket),
-    do: {:noreply, assign(socket, open_hedge: String.to_integer(id))}
+    do: {:noreply, assign(socket, open_hedge: String.to_integer(id), inat: nil)}
 
   def handle_event("skip", %{"key" => key}, socket),
-    do: {:noreply, assign(socket, skipped: (socket.assigns.skipped -- [key]) ++ [key])}
+    do: {:noreply, assign(socket, skipped: (socket.assigns.skipped -- [key]) ++ [key], inat: nil)}
 
   # A suggestion taken out of its batch (it comes next on its own), or back in.
   def handle_event("tick", %{"id" => id}, socket) do
@@ -173,7 +175,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   def handle_event("open_row", %{"id" => id}, socket) do
     id = if is_integer(id), do: id, else: String.to_integer(id)
     open = if socket.assigns.open_row == id, do: nil, else: id
-    {:noreply, assign(socket, open_row: open)}
+    {:noreply, assign(socket, open_row: open, inat: nil)}
   end
 
   # The answer just given, undone: its question opens again.
@@ -245,11 +247,18 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
 
   def handle_info({InatTaxonPanel, :close}, socket), do: {:noreply, assign(socket, inat: nil)}
 
-  # Brought in: its question is answered with it.
-  def handle_info({InatTaxonPanel, {:imported, taxon_id}}, socket) do
-    %{item_id: item_id} = socket.assigns.inat
-    send_update(QuestionCard, id: "q-#{item_id}", imported: taxon_id)
-    {:noreply, assign(socket, inat: nil)}
+  # Chosen: its question is answered with it, which brings it in.
+  def handle_info({InatTaxonPanel, {:chosen, chosen}}, %{assigns: %{inat: %{}}} = socket) do
+    send_update(QuestionCard, id: "q-#{socket.assigns.inat.item_id}", inat_chosen: chosen)
+    {:noreply, socket}
+  end
+
+  # A second press of Add, once the first has answered the question.
+  def handle_info({InatTaxonPanel, {:chosen, _chosen}}, socket), do: {:noreply, socket}
+
+  def handle_info({QuestionCard, {:inat_refused, reason}}, socket) do
+    send_update(InatTaxonPanel, id: "inat-taxon", refused: reason)
+    {:noreply, socket}
   end
 
   def handle_info({QuestionCard, {:decided, item}}, socket) do
@@ -258,20 +267,22 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
 
     {:noreply,
      socket
-     |> assign(saved: saved(entry, items), open_row: nil, open_hedge: nil, open_missed: nil)
+     |> assign(saved: saved(entry, items), inat: nil)
+     |> assign(open_row: nil, open_hedge: nil, open_missed: nil)
      |> SourcePage.load()
      |> preview()}
   end
 
   @impl true
-  def handle_async(:preview, {:ok, preview}, socket),
-    do: {:noreply, assign(socket, preview: preview)}
+  def handle_async(:preview, {:ok, {:ok, previews}}, socket),
+    do: {:noreply, assign(socket, preview: previews)}
 
-  def handle_async(:preview, {:exit, _reason}, socket),
+  # A package's files couldn't be read, or the task died.
+  def handle_async(:preview, _failed, socket),
     do: {:noreply, assign(socket, preview: :failed)}
 
   # The suggested answers of `entries`, each decided as the page shows it
-  # (`Import.decide_queue_item/3`). A Trait term's suggestion is the readers'
+  # (`Answer.settle/3`). A Trait term's suggestion is the readers'
   # majority, worked out for the page (`Questions`), not a proposal the back
   # end stores, so `Import.accept_proposals/2` would take none of them. One
   # refused comes up on its own, as an unticked one does.
@@ -280,8 +291,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
 
     {decided, refused} =
       Enum.reduce(entries, {[], []}, fn e, {decided, refused} ->
-        case Import.decide_queue_item(actor, e.item, e.question.proposal.decision) do
-          {:ok, item} -> {[item | decided], refused}
+        case Answer.settle(actor, e, e.question.proposal.decision) do
+          {:ok, items} -> {[items | decided], refused}
           {:error, reason} -> {decided, [{e.item, Answer.refusal(reason)} | refused]}
         end
       end)
@@ -301,7 +312,11 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
 
     saved =
       if decided != [],
-        do: %{text: accepted_text(length(decided)), items: Enum.reverse(decided), refusal: nil}
+        do: %{
+          text: accepted_text(length(decided)),
+          items: decided |> Enum.reverse() |> List.flatten(),
+          refusal: nil
+        }
 
     unticked = MapSet.union(socket.assigns.unticked, MapSet.new(refused, fn {i, _} -> i.id end))
 
@@ -337,16 +352,14 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
 
       socket
       |> assign(preview: nil)
-      |> start_async(:preview, fn -> Enum.map(awaiting, &dry_run(&1, actor)) end)
+      |> start_async(:preview, fn -> SourcePage.previews(awaiting, actor) end)
     else
       socket
     end
   end
 
-  defp dry_run(package, actor) do
-    {:ok, preview} = Import.preview_package(package, actor)
-    preview
-  end
+  # A batch the preview could not apply leaves its Facts out.
+  defp incomplete?(preview), do: is_list(preview) and Enum.any?(preview, &(&1.errors != []))
 
   defp facts_now?(%{facts?: true}), do: true
 
@@ -402,6 +415,13 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
       true -> assigns |> units() |> List.first()
     end
   end
+
+  # The item of the question whose card is on the page, if one is.
+  defp shown(%{view: "all", open_row: id}, _current), do: id
+  defp shown(assigns, :hedges), do: assigns.open_hedge
+  defp shown(assigns, :missed), do: assigns.open_missed
+  defp shown(_assigns, {:one, _section, entry}), do: entry.item.id
+  defp shown(_assigns, _current), do: nil
 
   defp hedge_groups(entries) do
     entries
@@ -474,17 +494,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   defp what(%{category: :aliases}), do: "a common name"
   defp what(%{category: c}), do: "its #{c}"
 
-  defp readable?(documents, entry), do: Document.for_item(documents, entry.item) != nil
-
-  # The first passage a missed name appears in, its block marked.
-  defp first_passage(documents, entry) do
-    case {Document.for_item(documents, entry.item), List.wrap(entry.item.subject["items"])} do
-      {nil, _items} -> []
-      {_doc, []} -> []
-      {doc, [first | _]} -> Document.passage(doc, %{item: first})
-    end
-  end
-
   defp suggestion(%{question: %{proposal: %{firm: true}}, rejected: false}), do: :suggested
   defp suggestion(%{question: %{proposal: %{}}, rejected: false}), do: :guess
   defp suggestion(_entry), do: nil
@@ -514,6 +523,10 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
         units: units,
         current: current,
         tally: Units.tally(assigns.entries),
+        # Gone with its question, whatever took that off the page. Under
+        # another name than `inat`: one changed here isn't tracked.
+        panel:
+          if(assigns.inat && assigns.inat.item_id == shown(assigns, current), do: assigns.inat),
         stages:
           Units.stages(assigns.entries, if(current in [:hedges, :missed], do: nil, else: current)),
         next: units |> Units.next() |> Enum.map(&Units.label/1)
@@ -588,18 +601,18 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
         </div>
 
         <.live_component
-          :if={@inat}
+          :if={@panel}
           module={InatTaxonPanel}
           id="inat-taxon"
           actor={@actor}
-          start={@inat.start}
+          start={@panel.start}
           back
           answering
           class="lg:col-span-4"
         />
 
         <ReviewComponents.review_rail
-          :if={!@inat}
+          :if={!@panel}
           title={@summary.title}
           source_id={@source_id}
           tally={@tally}
@@ -620,9 +633,11 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
         title={@name}
         question={@reader.question}
         blocks={@reader.blocks}
-        cited={@reader.cited}
+        quotes={@reader.quotes}
+        at={@reader.at}
         find={@reader.find}
         on_find="reader_find"
+        on_quote="reader_quote"
         on_close="reader_close"
       />
 
@@ -679,7 +694,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
       source_name={@name}
       affects={[]}
       skip_key={nil}
-      readable={readable?(@documents, @hedge)}
+      document={Document.for_item(@documents, @hedge.item)}
     />
     <ReviewComponents.review_card
       id="unit"
@@ -710,8 +725,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
     assigns =
       assign(assigns,
         rows: rows,
-        open: open,
-        passage: open && first_passage(assigns.documents, open)
+        open: open
       )
 
     ~H"""
@@ -725,8 +739,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
       source_name={@name}
       affects={[]}
       skip_key={nil}
-      readable={readable?(@documents, @open)}
-      passage={@passage}
+      document={Document.for_item(@documents, @open.item)}
     />
     <ReviewComponents.review_card
       id="unit"
@@ -755,12 +768,15 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
       <p :if={@preview == :failed} class="text-body text-ink-2">
         What approving will add couldn't be worked out. Reload to try again.
       </p>
+      <.notice :if={incomplete?(@preview)} id="facts-incomplete" kind={:danger}>
+        Part of this Source couldn't be worked out, so this isn't everything approving will add.
+      </.notice>
       <.facts_view
         :if={is_list(@preview)}
         id="facts"
         galls={Enum.flat_map(@preview, & &1.galls)}
         mode={:preview}
-        empty="Approving adds nothing new."
+        empty={if !incomplete?(@preview), do: "Approving adds nothing new."}
       />
     </ReviewComponents.review_card>
     """
@@ -800,7 +816,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
       source_name={@name}
       affects={affects(@preview, @entry.item.id)}
       skip_key={Units.key(@current)}
-      readable={readable?(@documents, @entry)}
+      document={Document.for_item(@documents, @entry.item)}
     />
     """
   end
@@ -855,7 +871,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
               source_name={@name}
               affects={affects(@preview, e.item.id)}
               skip_key={Units.key({:one, e.question.section, e})}
-              readable={readable?(@documents, e)}
+              document={Document.for_item(@documents, e.item)}
             />
           </:detail>
           <div :if={suggestion(e) != nil} class="flex justify-end pb-2">

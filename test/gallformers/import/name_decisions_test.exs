@@ -1,4 +1,4 @@
-defmodule Gallformers.Import.HostDecisionsTest do
+defmodule Gallformers.Import.NameDecisionsTest do
   @moduledoc """
   Host decisions (`6611` Task 3): resolving an unresolved Host to a plant
   while adding the Source's spelling as its synonym, and adding the plant
@@ -126,6 +126,38 @@ defmodule Gallformers.Import.HostDecisionsTest do
       assert synonyms(ctx.lobata) == ["Quercus lobatus"]
     end
 
+    for {name, declared} <- [
+          {"the batch", [%{"ref" => "t4", "name_as_written" => "Quercus", "rank" => "genus"}]},
+          {"only the document", []}
+        ] do
+      test "a plant now under another genus is taken when it holds the name, the genus in #{name}",
+           ctx do
+        moved = plant_fixture(name: "Notholithocarpus lobatus", parent: ctx.quercus)
+
+        for id <- [moved.id, ctx.lobata.id],
+            do: {:ok, _} = Import.record_synonym_added(test_actor(), id, "Quercus lobatus")
+
+        gall =
+          batch()
+          |> unique_batch_id()
+          |> put_in(["taxa", Access.at(1), "name_as_written"], "Q. lobatus")
+          |> update_in(["taxa"], &(&1 ++ unquote(Macro.escape(declared))))
+
+        doc =
+          put_in(
+            Gallformers.DoclingFixtures.document(),
+            ["texts", Access.at(0), "text"],
+            "58 The Galls of Quercus"
+          )
+
+        item = package(gall: gall, doc: doc) |> with_review() |> deliver!() |> host_item()
+        assert item.kind == :ambiguous_match
+        decision = %{"taxon_id" => moved.id, "add_synonym" => true}
+        assert {:ok, _} = Import.decide_queue_item(test_actor(), item, decision)
+        assert synonyms(moved) == ["Quercus lobatus"]
+      end
+    end
+
     test "must be a plant, with add_synonym true", ctx do
       item = host_item(deliver("Quercus lobatus"))
 
@@ -137,7 +169,140 @@ defmodule Gallformers.Import.HostDecisionsTest do
       refute valid?(item, %{"skip" => true, "add_synonym" => true})
 
       name = %{item | kind: :unresolved_name, subject: Map.delete(item.subject, "host")}
-      refute valid?(name, %{"taxon_id" => ctx.lobata.id, "add_synonym" => true})
+      assert valid?(name, %{"taxon_id" => ctx.wasp.id, "add_synonym" => true})
+      refute valid?(name, %{"taxon_id" => 0, "add_synonym" => true})
+      refute valid?(name, %{"wcvp_id" => "500"})
+      refute valid?(name, %{"wcvp_id" => "500", "taxon_id" => ctx.lobata.id})
+    end
+  end
+
+  describe "a name that is no Host, with the Source's spelling as its synonym" do
+    # The wasp named `name` (the batch's `t1`), `more` of it declared, and
+    # another taxon of the batch `other`.
+    defp wasp_item(name, more \\ %{}, other \\ "Torymus") do
+      gall =
+        batch()
+        |> unique_batch_id()
+        |> update_in(["taxa", Access.at(0)], &Map.merge(&1, more))
+        |> put_in(["taxa", Access.at(0), "name_as_written"], name)
+        |> put_in(["taxa", Access.at(2), "name_as_written"], other)
+
+      package = package(gall: gall) |> with_review() |> deliver!()
+      Enum.find(Import.list_queue_items(package), &(&1.statement_ref == "t1"))
+    end
+
+    defp decide_wasp(item, ctx) do
+      decision = %{"taxon_id" => ctx.wasp.id, "add_synonym" => true}
+      Import.decide_queue_item(test_actor(), item, decision)
+    end
+
+    test "adds it, so the next Source resolves, and Undo takes it back", ctx do
+      item = wasp_item("Cynips quercuscalifornica")
+      {:ok, item} = decide_wasp(item, ctx)
+      assert synonyms(ctx.wasp) == ["Cynips quercuscalifornica"]
+      assert wasp_item("Cynips quercuscalifornica") == nil
+
+      {:ok, _} = Import.undo_decision(test_actor(), item)
+      assert synonyms(ctx.wasp) == []
+    end
+
+    test "writes an abbreviated genus out with the taxon's own", ctx do
+      {:ok, _} = decide_wasp(wasp_item("A. quercuscalifornica"), ctx)
+      assert synonyms(ctx.wasp) == ["Andricus quercuscalifornica"]
+    end
+
+    test "or, under another genus, with the one the batch writes in full", ctx do
+      {:ok, _} = decide_wasp(wasp_item("C. quercuscalifornica", %{}, "Cynips"), ctx)
+      assert synonyms(ctx.wasp) == ["Cynips quercuscalifornica"]
+    end
+
+    test "of two genera of that initial, with the batch's", ctx do
+      {:ok, _} = decide_wasp(wasp_item("A. quercuscalifornica", %{}, "Acraspis"), ctx)
+      assert synonyms(ctx.wasp) == ["Acraspis quercuscalifornica"]
+    end
+
+    test "and never with the name of a taxon above genus" do
+      family = taxon_fixture(name: "Zzynipidae", rank: :family, kingdom: "Animalia")
+      decision = %{"taxon_id" => family.id, "add_synonym" => true}
+      item = wasp_item("Z. quercuscalifornica")
+      {:ok, _} = Import.decide_queue_item(test_actor(), item, decision)
+      assert synonyms(family) == []
+    end
+
+    for name <- ["Cynips sp.", "Cynips sp. A", "Cynips n. sp.", "Cynips cf. alba"] do
+      test "adds none for a species left unsettled, #{name}", ctx do
+        {:ok, _} = decide_wasp(wasp_item(unquote(name)), ctx)
+        assert synonyms(ctx.wasp) == []
+      end
+    end
+
+    for {name, skip?} <- [{"left out", true}, {"another taxon", false}] do
+      test "leaves the answer of another package waiting on the name, there #{name}", ctx do
+        other = taxon_fixture(name: "Zzynips alia", kingdom: "Animalia")
+        [first, second] = for _ <- 1..2, do: wasp_item("Cynips quercuscalifornica")
+        answer = if unquote(skip?), do: %{"skip" => true}, else: %{"taxon_id" => other.id}
+        {:ok, _} = Import.decide_queue_item(test_actor(), second, answer)
+        {:ok, _} = decide_wasp(first, ctx)
+
+        package = Import.get_package!(second.package_id)
+        {:ok, package} = Import.resolve_package(test_actor(), package)
+
+        statement =
+          package |> gall_row() |> Import.list_statements() |> Enum.find(&(&1.ref == "t1"))
+
+        if unquote(skip?) do
+          assert %{resolution: :unresolved, taxon_id: nil} = statement
+          assert "skipped" in statement.flags
+        else
+          assert {statement.resolution, statement.taxon_id} == {:resolved, other.id}
+        end
+      end
+    end
+
+    for {name, skip?} <- [{"left out", true}, {"another taxon", false}] do
+      test "replays with another package waiting on the name, there #{name}", ctx do
+        other = taxon_fixture(name: "Zzynips alia", kingdom: "Animalia")
+
+        answer =
+          if unquote(skip?),
+            do: %{"skip" => true},
+            else: %{"taxon_id" => other.id, "add_synonym" => true}
+
+        {entries, _} =
+          logged_and_undone(fn ->
+            [first, second] = for _ <- 1..2, do: wasp_item("Cynips quercuscalifornica")
+            {:ok, _} = decide_wasp(first, ctx)
+            {:ok, _} = Import.decide_queue_item(test_actor(), second, answer)
+          end)
+
+        assert {:ok, _} = Replay.run(entries, actor: test_actor())
+        assert_replays_again(entries, test_actor())
+      end
+    end
+
+    test "and adds none when no genus of the batch fits", ctx do
+      {:ok, item} = decide_wasp(wasp_item("C. quercuscalifornica"), ctx)
+      assert item.status == :decided
+      assert synonyms(ctx.wasp) == []
+    end
+
+    test "adds it in the sense the Source gives it", ctx do
+      item = wasp_item("Cynips quercuscalifornica", %{"sensu" => "Weld 1959"})
+      {:ok, _} = decide_wasp(item, ctx)
+
+      assert [%{name: "Cynips quercuscalifornica", sensu: "Weld 1959"}] =
+               Taxa.list_synonyms(ctx.wasp)
+    end
+
+    test "replays, once and again", ctx do
+      {entries, _} =
+        logged_and_undone(fn ->
+          {:ok, _} = decide_wasp(wasp_item("Cynips quercuscalifornica"), ctx)
+        end)
+
+      assert {:ok, 3} = Replay.run(entries, actor: test_actor())
+      assert synonyms(ctx.wasp) == ["Cynips quercuscalifornica"]
+      assert_replays_again(entries, test_actor())
     end
   end
 
@@ -170,6 +335,22 @@ defmodule Gallformers.Import.HostDecisionsTest do
       assert List.last(entry_kinds(package.key, since)) == {:queue_decision, true}
       assert :plant_added in entry_kinds(package.key, since)
       assert :synonym_added in entry_kinds(package.key, since)
+    end
+
+    test "uses the plant of its name, though another holds it as a synonym", ctx do
+      genus = plant_fixture(name: "Zzyzx", rank: :genus)
+      {:ok, _} = Import.record_synonym_added(test_actor(), ctx.lobata.id, "Zzyzx wcvponly")
+      plant = plant_fixture(name: "Zzyzx wcvponly", parent: genus)
+      item = host_item(deliver("Zzyzx wcvponli"))
+
+      # The suggestion says it is held, too.
+      assert [%{"wcvp_id" => "500", "taxon_id" => held}] = item.proposal["suggestions"]
+      assert held == plant.id
+
+      assert {:ok, %QueueItem{decision: %{"taxon_id" => id}}} =
+               Import.decide_queue_item(test_actor(), item, %{"wcvp_id" => "500"})
+
+      assert id == plant.id
     end
 
     test "uses the plant the tree already links to the record" do
@@ -266,6 +447,131 @@ defmodule Gallformers.Import.HostDecisionsTest do
     end
   end
 
+  describe "a new plant, made by hand" do
+    setup ctx do
+      new = %{
+        "new" => true,
+        "parent_id" => ctx.quercus.id,
+        "range" => [{place_id("US-CA"), "exact", "native"}]
+      }
+
+      Map.put(ctx, :new, new)
+    end
+
+    defp message(item, decision) do
+      assert {:error, changeset} = Import.decide_queue_item(test_actor(), item, decision)
+      {message, _} = changeset.errors[:decision]
+      message
+    end
+
+    test "is made with its Host range and answers the Host; Undo takes it back", ctx do
+      package = deliver("Quercus zzignota")
+      item = host_item(package)
+
+      assert {:ok, %QueueItem{decision: decision} = item} =
+               Import.decide_queue_item(test_actor(), item, ctx.new)
+
+      assert %{"new" => true, "parent_id" => _, "taxon_id" => id} = decision
+      refute is_map_key(decision, "range")
+      plant = Taxa.get_taxon!(id)
+      assert Taxa.accepted_name(plant) == "Quercus zzignota"
+
+      assert {plant.rank, plant.kingdom, plant.parent_id} ==
+               {:species, "Plantae", ctx.quercus.id}
+
+      assert [%{code: "US-CA", precision: "exact"}] =
+               Ranges.get_places_for_taxon_with_precision(id)
+
+      assert synonyms(plant) == []
+      assert %{taxon_id: ^id} = host_statement(package)
+      assert gall_row(package).status == :ready
+
+      assert {:ok, %QueueItem{status: :open}} = Import.undo_decision(test_actor(), item)
+      assert Taxa.get_taxon(id) == nil
+      assert gall_row(package).status == :blocked
+    end
+
+    test "takes the name and rank given, the Source's spelling its synonym", ctx do
+      item = host_item(deliver("Q. zzignotus"))
+      new = Map.merge(ctx.new, %{"name" => "Quercus zzignota var. nova", "rank" => "variety"})
+      {:ok, %{decision: %{"taxon_id" => id}}} = Import.decide_queue_item(test_actor(), item, new)
+
+      plant = Taxa.get_taxon!(id)
+      assert {Taxa.accepted_name(plant), plant.rank} == {"Quercus zzignota var. nova", :variety}
+      assert synonyms(plant) == ["Quercus zzignotus"]
+    end
+
+    test "under another genus than the Source abbreviates, takes no synonym", ctx do
+      item = host_item(deliver("Z. zzignotus"))
+      new = Map.put(ctx.new, "name", "Quercus zzignota")
+      {:ok, %{decision: %{"taxon_id" => id}}} = Import.decide_queue_item(test_actor(), item, new)
+      assert synonyms(Taxa.get_taxon!(id)) == []
+    end
+
+    test "from a log older than creating at once, is taken as it was decided", ctx do
+      item = host_item(deliver("Q. zzignota"))
+      name = %{item | kind: :unresolved_name}
+      new = %{"new" => true, "parent_id" => ctx.quercus.id}
+      assert Queue.validate_decision(Ecto.Changeset.change(name), name, new, create: false).valid?
+    end
+
+    test "is refused at species rank or below without its Host range", ctx do
+      item = host_item(deliver("Quercus zzignota"))
+      assert message(item, Map.delete(ctx.new, "range")) =~ "range entry"
+      assert message(item, %{ctx.new | "range" => []}) =~ "range entry"
+    end
+
+    test "is refused for a plant held, though the Source uses the name in its own sense", ctx do
+      gall =
+        batch()
+        |> unique_batch_id()
+        |> put_in(["taxa", Access.at(1), "name_as_written"], "Quercus lobata")
+        |> put_in(["taxa", Access.at(1), "sensu"], "Smith")
+
+      item = host_item(package(gall: gall) |> with_review() |> deliver!())
+      assert message(item, ctx.new) =~ "already holds"
+    end
+
+    test "above species rank takes no range", ctx do
+      item = host_item(deliver("Zzquercus", "genus"))
+      family = plant_fixture(name: "Zzfagaceae", rank: :family)
+      new = %{"new" => true, "parent_id" => family.id}
+      assert message(item, Map.put(new, "range", ctx.new["range"])) =~ "species rank"
+
+      assert {:ok, %{decision: %{"taxon_id" => id}}} =
+               Import.decide_queue_item(test_actor(), item, new)
+
+      assert %{rank: :genus, kingdom: "Plantae"} = Taxa.get_taxon!(id)
+    end
+
+    test "needs a plant above it, and a name in full", ctx do
+      item = host_item(deliver("Q. zzignota"))
+      assert message(item, ctx.new) =~ "genus in full"
+      named = Map.put(ctx.new, "name", "Quercus zzignota")
+      assert message(item, Map.delete(named, "parent_id")) =~ "parent"
+      torymus = Taxa.get_taxon!(elem(Taxa.resolve_name("Torymus"), 1).id)
+      assert message(item, %{named | "parent_id" => torymus.id}) =~ "plant"
+      assert message(item, %{named | "name" => "Quercus sp."}) =~ "no species"
+      assert message(item, %{named | "name" => "Quercus lobata"}) =~ "already holds"
+    end
+
+    test "replays, once and again", ctx do
+      package = deliver("Quercus zzignota")
+
+      {entries, after_decision} =
+        logged_and_undone(fn ->
+          {:ok, _} = Import.decide_queue_item(test_actor(), host_item(package), ctx.new)
+          host_statement(package).resolution
+        end)
+
+      assert {:ok, _} = Replay.run(entries, actor: test_actor())
+      {:ok, %{id: id}} = Taxa.resolve_name("Quercus zzignota")
+      assert %{taxon_id: ^id, resolution: ^after_decision} = host_statement(package)
+      assert [%{code: "US-CA"}] = Ranges.get_places_for_taxon_with_precision(id)
+      assert_replays_again(entries, test_actor())
+    end
+  end
+
   describe "a Host declared by its common name (d213 Task 6)" do
     defp deliver_common(name) do
       gall =
@@ -328,6 +634,27 @@ defmodule Gallformers.Import.HostDecisionsTest do
       assert %{resolution: :resolved, taxon_id: id} = host_statement(package)
       assert id == lobatae.id
       assert gall_row(package).status == :ready
+    end
+
+    test "a new plant needs its name given, and takes no synonym", ctx do
+      new = %{
+        "new" => true,
+        "parent_id" => ctx.quercus.id,
+        "range" => [{place_id("US-CA"), "exact", "native"}]
+      }
+
+      item = host_item(deliver_common("the valley oak"))
+      assert {:error, changeset} = Import.decide_queue_item(test_actor(), item, new)
+      assert elem(changeset.errors[:decision], 0) =~ "common name"
+
+      {:ok, %{decision: %{"taxon_id" => id}}} =
+        Import.decide_queue_item(
+          test_actor(),
+          item,
+          Map.merge(new, %{"name" => "Quercus zzignota", "rank" => "species"})
+        )
+
+      assert synonyms(Taxa.get_taxon!(id)) == []
     end
 
     test "a common name is never added as a synonym", ctx do
@@ -490,19 +817,6 @@ defmodule Gallformers.Import.HostDecisionsTest do
 
     assert [%{name: "Generaceae", rank: :family}, %{name: "Wcvpgenerus", rank: :genus}] =
              genus_id |> Taxa.lineage() |> Enum.take(-2)
-  end
-
-  defp logged_and_undone(fun) do
-    before = MapSet.new(Import.list_replay_entries(), & &1.id)
-
-    {:error, {:undone, entries, result}} =
-      Repo.transaction(fn ->
-        result = fun.()
-        entries = Enum.reject(Import.list_replay_entries(), &MapSet.member?(before, &1.id))
-        Repo.rollback({:undone, entries, result})
-      end)
-
-    {entries, result}
   end
 
   defp snapshot(packages) do

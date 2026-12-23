@@ -94,7 +94,7 @@ defmodule Gallformers.Import.InatTaxa do
   @spec plan(InatTaxon.t(), String.t() | nil) :: plan()
   def plan(%InatTaxon{} = taxon, matched) do
     kingdom = taxon.kingdom
-    ours = our_rank(taxon.rank)
+    ours = Rank.parse(taxon.rank)
     held = held(taxon.id, taxon.name, ours, kingdom)
 
     lineage =
@@ -140,7 +140,7 @@ defmodule Gallformers.Import.InatTaxa do
   end
 
   defp row(prefix, relative, kingdom) do
-    ours = our_rank(relative.rank)
+    ours = Rank.parse(relative.rank)
 
     %{
       key: "#{prefix}#{relative.id}",
@@ -185,13 +185,6 @@ defmodule Gallformers.Import.InatTaxa do
 
   defp child_state(row, _held), do: %{row | state: :move}
 
-  @doc "One of our ranks for iNaturalist's `rank` (`\"section\"`), or nil for one we don't use."
-  @spec our_rank(String.t() | nil) :: Rank.t() | nil
-  def our_rank(rank) when is_binary(rank),
-    do: Enum.find(Rank.all(), &(Atom.to_string(&1) == rank))
-
-  def our_rank(_rank), do: nil
-
   # The taxon we hold for an iNaturalist taxon: linked by its ID, else by
   # its name at its rank (any rank, for one we don't use) in its kingdom.
   defp held(inat_id, name, rank, kingdom) do
@@ -202,22 +195,8 @@ defmodule Gallformers.Import.InatTaxa do
   end
 
   defp by_name(name, rank, kingdom) do
-    opts = if rank, do: [rank: rank], else: []
-
-    found =
-      case Taxa.resolve_name(name, opts) do
-        {:ok, taxon} -> [taxon]
-        {:ambiguous, taxa} -> taxa
-        :none -> []
-      end
-
-    found
-    |> Enum.filter(&(&1.kingdom in [kingdom, nil]))
-    |> Enum.sort_by(&if(&1.matched_name.status == :accepted, do: 0, else: 1))
-    |> case do
-      [taxon | _] -> held_info(taxon)
-      [] -> nil
-    end
+    found = name |> Taxa.holding(rank: rank) |> Enum.find(&(&1.kingdom in [kingdom, nil]))
+    if found, do: held_info(found)
   end
 
   defp held_info(taxon) do

@@ -93,6 +93,7 @@ defmodule Gallformers.Import.Resolver do
   alias Gallformers.Import.HostSuggestions
   alias Gallformers.Import.NameSuggestions
   alias Gallformers.Import.NameVariants
+  alias Gallformers.Import.Spelling
   alias Gallformers.Taxa
   alias Gallformers.Taxa.NameNormalizer
   alias Gallformers.Taxa.Taxon
@@ -122,11 +123,9 @@ defmodule Gallformers.Import.Resolver do
           detail: map()
         }
 
-  @abbreviation ~r/\A([A-Z])\.\s*(.+)\z/
   # "Cynips q. spongifica", "C. quercus-spongifica", "C.Q. INANIS"
   @fused ~r/\A(?:\S+\s+(?:q\.|quercus[-\s]?)|[A-Z]\.\s*Q\.)\s*([a-z][a-z-]+)\z/i
   @capitalized ~r/\b[A-Z][A-Za-z]+\b/u
-  @abbreviated ~r/\A[A-Z]\./
   @plantae "Plantae"
 
   # The taxon refs a taxonomy act uses as names the Source treats as valid.
@@ -173,18 +172,9 @@ defmodule Gallformers.Import.Resolver do
   """
   @spec genera([map()], [String.t()]) :: [String.t()]
   def genera(declared, texts) do
-    from_batches =
-      for t <- declared,
-          t["common_name"] != true,
-          name = t["name_reading"] || t["name_as_written"],
-          is_binary(name),
-          not Regex.match?(@abbreviated, name),
-          [first | _] <- [String.split(name)],
-          do: first
-
     from_document = for text <- texts, [word] <- Regex.scan(@capitalized, text), do: word
 
-    (from_batches ++ from_document)
+    (Spelling.genera(declared) ++ from_document)
     |> Enum.map(&String.capitalize/1)
     |> Enum.uniq()
     |> Taxa.genus_names()
@@ -331,13 +321,9 @@ defmodule Gallformers.Import.Resolver do
   end
 
   defp expansions(name, context, method \\ "abbreviation") do
-    case Regex.run(@abbreviation, String.trim(name)) do
-      [_, initial, rest] ->
-        expanded = for g <- context.genera, String.starts_with?(g, initial), do: "#{g} #{rest}"
-        if expanded == [], do: [], else: [{method, expanded, :names}]
-
-      nil ->
-        []
+    case Spelling.abbreviated(name, context.genera) do
+      {[_ | _] = genera, rest} -> [{method, Enum.map(genera, &"#{&1} #{rest}"), :names}]
+      _ -> []
     end
   end
 

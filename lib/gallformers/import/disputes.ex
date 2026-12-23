@@ -81,11 +81,9 @@ defmodule Gallformers.Import.Disputes do
   `Gallformers.Import.TraitTerms` gives a term's covers.
   """
   alias Gallformers.Catalog
-  alias Gallformers.Import.Batch
   alias Gallformers.Import.GallDecisions
   alias Gallformers.Import.QueueItem
   alias Gallformers.Import.TraitTerms
-  alias Gallformers.Repo
   alias Gallformers.Taxa
   alias Gallformers.Taxa.NameNormalizer
 
@@ -285,7 +283,7 @@ defmodule Gallformers.Import.Disputes do
   """
   @spec check_reading(QueueItem.t(), map(), term()) :: :ok | {:error, String.t()}
   def check_reading(item, choice, reading) do
-    content = content(item)
+    content = GallDecisions.content(item)
 
     cond do
       not host?(item) ->
@@ -369,11 +367,6 @@ defmodule Gallformers.Import.Disputes do
         is_binary(name),
         do: name
   end
-
-  defp content(%QueueItem{batch_id: batch_id}) when is_integer(batch_id),
-    do: Repo.get!(Batch, batch_id).content || %{}
-
-  defp content(_item), do: %{}
 
   @doc """
   The choices a dispute allows, as `{key, check}`

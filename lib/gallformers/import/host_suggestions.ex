@@ -57,6 +57,7 @@ defmodule Gallformers.Import.HostSuggestions do
   """
 
   alias Gallformers.Import.NameVariants
+  alias Gallformers.Import.Spelling
   alias Gallformers.Ranges.Wcvp, as: WcvpLinks
   alias Gallformers.Taxa
   alias Gallformers.Taxa.NameNormalizer
@@ -78,7 +79,6 @@ defmodule Gallformers.Import.HostSuggestions do
         }
 
   @plantae "Plantae"
-  @abbreviation ~r/\A([A-Z])\.\s*(.+)\z/
   @markers ~w(var. var subsp. subsp ssp. ssp f. forma)
   @doubtful ~w(Illegitimate Invalid Misapplied Unplaced)
   # A variety's species is only ever a suggestion: the variety may be sunk
@@ -203,7 +203,7 @@ defmodule Gallformers.Import.HostSuggestions do
             do: %{"taxon_id" => hit.taxon_id, "name" => hit.name}
 
       by_name =
-        for taxon <- taxa(Taxa.resolve_name(word, rank: :genus, kingdom: @plantae)),
+        for taxon <- Taxa.holding(word, rank: :genus, kingdom: @plantae),
             do: %{"taxon_id" => taxon.id, "name" => Taxa.accepted_name(taxon)}
 
       by_common ++ by_name
@@ -330,14 +330,14 @@ defmodule Gallformers.Import.HostSuggestions do
   defp names(t, context) do
     [t["name_reading"], t["name_as_written"]]
     |> Enum.filter(&is_binary/1)
-    |> Enum.map(&(&1 |> String.split() |> Enum.join(" ")))
+    |> Enum.map(&Spelling.tidy/1)
     |> Enum.flat_map(&expand(&1, context.genera))
     |> Enum.uniq_by(&NameNormalizer.normalize/1)
   end
 
   defp expand(name, genera) do
-    case Regex.run(@abbreviation, name) do
-      [_, initial, rest] -> for g <- genera, String.starts_with?(g, initial), do: "#{g} #{rest}"
+    case Spelling.abbreviated(name, genera) do
+      {genera, rest} -> Enum.map(genera, &"#{&1} #{rest}")
       nil -> [name]
     end
   end
@@ -365,7 +365,7 @@ defmodule Gallformers.Import.HostSuggestions do
 
   defp tree_variants(names, opts) do
     for {written, name} <- variant_names(names),
-        taxon <- taxa(Taxa.resolve_name(name, opts)),
+        taxon <- Taxa.holding(name, opts),
         do: tree_suggestion(taxon, "spelling_variant", written)
   end
 
@@ -376,7 +376,7 @@ defmodule Gallformers.Import.HostSuggestions do
           {"species_of_infraspecies", species},
           {"infraspecies_as_species", infra}
         ],
-        taxon <- taxa(Taxa.resolve_name(lookup, kingdom: @plantae)),
+        taxon <- Taxa.holding(lookup, kingdom: @plantae),
         do: tree_suggestion(taxon, match, name)
   end
 
@@ -402,10 +402,6 @@ defmodule Gallformers.Import.HostSuggestions do
       "synonym" => written
     }
   end
-
-  defp taxa({:ok, taxon}), do: [taxon]
-  defp taxa({:ambiguous, taxa}), do: taxa
-  defp taxa(:none), do: []
 
   # -- WCVP --------------------------------------------------------------------
 
@@ -561,11 +557,11 @@ defmodule Gallformers.Import.HostSuggestions do
         id
 
       [] ->
-        case Taxa.resolve_name(record.taxon_name,
-               rank: WcvpLinks.rank(record),
-               kingdom: @plantae
-             ) do
-          {:ok, taxon} -> taxon.id
+        # Of several, the one it is the accepted name of; none for a name
+        # that is only several plants' synonym.
+        case Taxa.holding(record.taxon_name, rank: WcvpLinks.rank(record), kingdom: @plantae) do
+          [taxon] -> taxon.id
+          [%{matched_name: %{status: :accepted}} = taxon | _] -> taxon.id
           _ -> nil
         end
     end

@@ -11,9 +11,9 @@ defmodule Gallformers.Import.Queue do
   | Item | Decision |
   |---|---|
   | a taxon (`t1`): ambiguous, unresolved, unresolved Host, held-valid synonym | `%{"taxon_id" => id}` or `%{"skip" => true}` |
-  | a name (`t1`, not a Host): ambiguous, unresolved | also `%{"new" => true}`, optionally with `"parent_id" => id`: the taxon it is created under, ranked above it |
+  | a name (`t1`), a Host or not: ambiguous, unresolved | also `%{"new" => true}`, optionally with `"parent_id" => id`, the taxon it is created under, `"name"` and `"rank"`; a plant at species rank or below with its `"range"` (`Gallformers.Import.NameDecisions`) |
   | a held-valid synonym (`Gallformers.Import.SynonymDecisions`) | also `%{"split" => true}` (a species of its own again) or `%{"synonym_of" => id}` (another species' synonym): tree edits for every Source |
-  | a Host name (`Gallformers.Import.HostDecisions`) | also `%{"taxon_id" => id, "add_synonym" => true}` or `%{"wcvp_id" => id}` |
+  | any name, a Host or not (`Gallformers.Import.NameDecisions`) | also `%{"taxon_id" => id, "add_synonym" => true}`; a Host also `%{"wcvp_id" => id}` |
   | a Gall (`g1`): ambiguous, undescribed candidates, unresolved | `%{"gall_id" => id}`, `%{"new" => true}` or `%{"skip" => true}`; each may add `"drop" => [fact refs]` and `"host_reading" => %{"name", "taxon_id"}`, and new `"generation" => value` (`Gallformers.Import.GallDecisions`) |
   | the package's Source (`"source"`) | `%{"source_id" => id}` or `%{"new" => true}` |
   | the Source a notice retracts (`"retracts"`) | `%{"source_id" => id}` or `%{"skip" => true}` |
@@ -46,9 +46,11 @@ defmodule Gallformers.Import.Queue do
   ## Honouring decisions
 
   A decided taxon or Gall becomes `:resolved` to the chosen entry (method
-  `"decision"`), one decided new becomes `:new` (created when the batch
-  is applied; the parent or generation it was decided with kept on its
-  detail as `"chosen_parent_id"` or `"chosen_generation"`), and a skipped
+  `"decision"`), one decided new becomes `:new` (a taxon with the one the
+  decision created, `Gallformers.Import.NameDecisions`; a Gall created
+  when the batch is applied; the parent or generation it was decided with
+  kept on its detail as `"chosen_parent_id"` or `"chosen_generation"`),
+  and a skipped
   one stays unresolved, flagged `"skipped"`, so
   the statements that need it are not applied and it holds nothing.
 
@@ -85,8 +87,8 @@ defmodule Gallformers.Import.Queue do
   alias Gallformers.Catalog
   alias Gallformers.Import.Disputes
   alias Gallformers.Import.GallDecisions
-  alias Gallformers.Import.HostDecisions
   alias Gallformers.Import.MissedNames
+  alias Gallformers.Import.NameDecisions
   alias Gallformers.Import.QueueItem
   alias Gallformers.Import.SetAside
   alias Gallformers.Import.SplitQuestions
@@ -97,7 +99,6 @@ defmodule Gallformers.Import.Queue do
   alias Gallformers.Sources
   alias Gallformers.Taxa
   alias Gallformers.Taxa.NameNormalizer
-  alias Gallformers.Taxa.Rank
 
   @blocking [:ambiguous_match, :unresolved_name, :unresolved_host, :undescribed_gall, :dispute]
 
@@ -116,20 +117,26 @@ defmodule Gallformers.Import.Queue do
 
   # -- validating decisions ----------------------------------------------------
 
-  @doc "Checks `decision` fits `item`, adding errors on `:decision` to `changeset`."
-  @spec validate_decision(Ecto.Changeset.t(), QueueItem.t(), map()) :: Ecto.Changeset.t()
-  def validate_decision(changeset, item, decision) when is_map(decision) do
+  @doc """
+  Checks `decision` fits `item`, adding errors on `:decision` to `changeset`.
+  `opts` are the decision's (`Gallformers.Import.decide_queue_item/4`).
+  """
+  @spec validate_decision(Ecto.Changeset.t(), QueueItem.t(), map(), keyword()) ::
+          Ecto.Changeset.t()
+  def validate_decision(changeset, item, decision, opts \\ [])
+
+  def validate_decision(changeset, item, decision, opts) when is_map(decision) do
     {choice, rest} = Map.split(decision, Map.keys(decision) -- ["note"])
 
     with :ok <- check_note(rest),
-         :ok <- check_host_or_choice(item, choice) do
+         :ok <- check_host_or_choice(item, choice, opts) do
       changeset
     else
       {:error, message} -> add_error(changeset, :decision, message)
     end
   end
 
-  def validate_decision(changeset, _item, _decision),
+  def validate_decision(changeset, _item, _decision, _opts),
     do: add_error(changeset, :decision, "must be a map")
 
   # A decision's note (older decisions; notes are saved on their own now).
@@ -137,20 +144,14 @@ defmodule Gallformers.Import.Queue do
   defp check_note(_rest), do: :ok
 
   # The questions of no package take their own shapes.
-  defp check_host_or_choice(%QueueItem{kind: :taxonomy_acceptance}, choice),
+  defp check_host_or_choice(%QueueItem{kind: :taxonomy_acceptance}, choice, _opts),
     do: TaxonomyQueue.check(choice)
 
-  defp check_host_or_choice(%QueueItem{kind: :split_inducer} = item, choice),
+  defp check_host_or_choice(%QueueItem{kind: :split_inducer} = item, choice, _opts),
     do: SplitQuestions.check(item, choice)
 
-  defp check_host_or_choice(item, choice) do
+  defp check_host_or_choice(item, choice, opts) do
     cond do
-      new_taxon_parent?(item, choice) ->
-        {parent_id, choice} = Map.pop(choice, "parent_id")
-
-        with :ok <- check_choice(choices(item), choice),
-             do: check_parent(item, choice, parent_id)
-
       GallDecisions.gall?(item) ->
         {extras, choice} = GallDecisions.split(choice)
 
@@ -167,29 +168,8 @@ defmodule Gallformers.Import.Queue do
              do: Disputes.check_extras(item, extras, choice)
 
       true ->
-        or_choice(HostDecisions.host?(item) && HostDecisions.check(item, choice), item, choice)
-    end
-  end
-
-  # A name decided new may name the taxon to create it under.
-  defp new_taxon_parent?(%QueueItem{kind: kind, statement_ref: "t" <> _}, choice)
-       when kind != :dispute,
-       do: Map.has_key?(choice, "parent_id")
-
-  defp new_taxon_parent?(_item, _choice), do: false
-
-  defp check_parent(_item, choice, _parent_id) when choice != %{"new" => true},
-    do: {:error, "parent_id goes only with new"}
-
-  defp check_parent(%QueueItem{subject: subject}, _choice, parent_id) do
-    parent = is_integer(parent_id) && Taxa.get_taxon(parent_id)
-    rank = Enum.find(Rank.all(), &(to_string(&1) == (subject || %{})["rank"]))
-
-    cond do
-      !parent -> {:error, "parent_id must be a taxon"}
-      rank == nil -> {:error, "the name has no rank to place it by"}
-      Rank.below?(rank, parent.rank) -> :ok
-      true -> {:error, "parent_id must rank above the new #{rank}"}
+        name = NameDecisions.name?(item) && NameDecisions.check(item, choice, opts)
+        or_choice(name, item, choice)
     end
   end
 
@@ -224,8 +204,7 @@ defmodule Gallformers.Import.Queue do
   defp choices(%QueueItem{kind: :taxonomy_disagreement, statement_ref: "t" <> _}),
     do: {:optional, [{"taxon_id", &taxon?/1}, {"skip", &(&1 == true)}]}
 
-  # A Host is never created by import (plants come from POWO), so only a
-  # name can be decided new (e.g. against a proposed spelling variant).
+  # A Host decided new is `NameDecisions.check/3`'s, before this.
   defp choices(%QueueItem{kind: :unresolved_host}),
     do: [{"taxon_id", &taxon?/1}, {"skip", &(&1 == true)}]
 
@@ -439,21 +418,38 @@ defmodule Gallformers.Import.Queue do
   @spec apply_decision(map(), statement_decision() | nil) :: map()
   def apply_decision(statement, nil), do: statement
 
+  # A Host read in the Source's sense (`Gallformers.Import.GallDecisions.read/2`)
+  # was decided for the whole package, over what was decided of its name.
+  def apply_decision(%{method: "sensu"} = s, decision) when is_map(decision), do: s
+
   def apply_decision(s, {:dropped, reason}) do
-    s
-    |> Map.merge(%{
-      resolution: :unresolved,
-      method: "decision",
-      flags: Enum.uniq(s.flags ++ ["skipped"]),
-      detail: Map.put(s.detail || %{}, "reason", "dropped: #{reason}")
+    skipped(%{
+      s
+      | resolution: :unresolved,
+        method: "decision",
+        detail: Map.put(s.detail || %{}, "reason", "dropped: #{reason}")
     })
-    |> clear(:taxon_id)
-    |> clear(:gall_id)
   end
 
-  def apply_decision(%{resolution: resolution} = s, %{"taxon_id" => id})
-      when resolution in [:unresolved, :ambiguous],
-      do: %{s | resolution: :resolved, taxon_id: id, method: "decision"}
+  # A taxon the decision created (`Gallformers.Import.NameDecisions`):
+  # `:new`, whatever the name resolves to now that the tree holds it, so the
+  # Source's own statements about it are accepted when the package is
+  # applied (`Gallformers.Import.ApplyTaxonomy`).
+  def apply_decision(s, %{"new" => true, "taxon_id" => id} = decision) when is_integer(id),
+    do: %{
+      s
+      | resolution: :new,
+        taxon_id: id,
+        method: "decision",
+        detail: with_chosen(s, decision)
+    }
+
+  # The name may resolve by now to what another package's decision taught the
+  # tree: what was decided for this package stands.
+  def apply_decision(%{resolution: :resolved, taxon_id: id} = s, %{"taxon_id" => id}), do: s
+
+  def apply_decision(s, %{"taxon_id" => id}),
+    do: %{s | resolution: :resolved, taxon_id: id, method: "decision"}
 
   def apply_decision(%{resolution: resolution} = s, %{"gall_id" => id})
       when resolution in [:unresolved, :ambiguous],
@@ -461,20 +457,31 @@ defmodule Gallformers.Import.Queue do
 
   def apply_decision(%{resolution: resolution} = s, %{"new" => true} = decision)
       when resolution in [:unresolved, :ambiguous] do
+    %{s | resolution: :new, method: "decision", detail: with_chosen(s, decision)}
+  end
+
+  def apply_decision(%{resolution: resolution} = s, %{"skip" => true})
+      when resolution in [:unresolved, :ambiguous],
+      do: skipped(s)
+
+  def apply_decision(s, %{"skip" => true}),
+    do: skipped(%{s | resolution: :unresolved, method: "decision"})
+
+  def apply_decision(statement, _decision), do: statement
+
+  defp skipped(s) do
+    %{s | flags: Enum.uniq(s.flags ++ ["skipped"])} |> clear(:taxon_id) |> clear(:gall_id)
+  end
+
+  defp with_chosen(s, decision) do
     chosen =
       for {key, detail_key} <- @chosen,
           Map.has_key?(decision, key),
           into: %{},
           do: {detail_key, decision[key]}
 
-    %{s | resolution: :new, method: "decision", detail: Map.merge(s.detail || %{}, chosen)}
+    Map.merge(s.detail || %{}, chosen)
   end
-
-  def apply_decision(%{resolution: resolution} = s, %{"skip" => true})
-      when resolution in [:unresolved, :ambiguous],
-      do: %{s | flags: Enum.uniq(s.flags ++ ["skipped"])}
-
-  def apply_decision(statement, _decision), do: statement
 
   defp clear(statement, key),
     do: if(Map.has_key?(statement, key), do: Map.put(statement, key, nil), else: statement)

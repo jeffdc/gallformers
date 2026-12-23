@@ -1,7 +1,7 @@
 defmodule GallformersWeb.ReviewComponents do
   @moduledoc """
   The pieces of the import review pages: the step bar on every page of a
-  Source, the overview of its steps and a step page's head; a section
+  Source and a step page's head; a section
   card of questions with its count, what leaving them means and a bulk
   action; a question's row, a button that opens it, and
   its parts when open (the question and its scope, the Source's quotes,
@@ -11,8 +11,7 @@ defmodule GallformersWeb.ReviewComponents do
   details. What an answer shows besides (Names and Galls steps): a taxon's
   identity line and whether it holds the Source's name, a Host's WCVP
   panel, a candidate Gall's side-by-side comparison, and small radio
-  choices for a follow-up (a statement to keep or leave out; a Gall's
-  value, the recommended one marked); a Trait's values to choose from,
+  choices for a follow-up (a Gall's value, the recommended one marked); a Trait's values to choose from,
   each defined (Traits step). `review_row/1` is the older compact row with actions, which the
   vocabulary page uses.
 
@@ -33,6 +32,8 @@ defmodule GallformersWeb.ReviewComponents do
   import GallformersWeb.UIComponents, only: [loading_spinner: 1, tooltip: 1]
 
   alias Gallformers.Import.InatTaxa
+  alias Gallformers.Import.Passages
+  alias Phoenix.LiveView.JS
 
   # The rows' columns, as flex items so the column heads line up with the
   # rows: a question row (`review_question_row/1`: the chevron, the Source's
@@ -216,55 +217,126 @@ defmodule GallformersWeb.ReviewComponents do
   end
 
   @doc """
-  A quote from the Source, with where in it. The `passage` slot, when
-  given, is the Source's passage around it (`review_passage/1`), behind
-  "Show the passage" ("Hide the passage" once open; matter `d213`, Task 22).
+  A quote from the Source, with where in it. Given its `excerpt` (the item
+  it is from, `Gallformers.Import.Passages.around/2`), it has its page in
+  the margin, and a table's row is shown under the table's caption and
+  column headings; without one, or when the item doesn't hold the words, it
+  is the words as given. A quote citing a whole item has no `text`.
+
+  Two actions, each where it is given: "Show the passage" puts the
+  `passage` around the quote (`review_passage/1`) in the excerpt's place,
+  and "Hide the passage" puts it back; "Look at it in the Source" sends
+  `on_read` (`item`, the question's `item_id`, with the quote's `ref` and
+  `text`), which opens the reader on this quote (`review_reader/1`); a
+  quote with no excerpt has no place there, so no such action.
 
   Where reading the passage is costly, the page can load it on request
-  instead (the Facts page, matter `f14c`): with `on_passage` and no
-  `passage` slot, "Show the passage" sends `on_passage` with
-  `phx-value-key` set to `passage_key`; given the slot then, with
-  `passage_open`, the passage shows open. A quote citing a whole item has
-  no `text`.
+  instead (the Facts page): with `on_passage` and no `passage`, "Show the
+  passage" sends `on_passage` with `phx-value-key` set to `passage_key`;
+  given the passage then, with `passage_open`, it shows open.
   """
   attr :text, :string, default: nil, doc: "the quote; nil when it cites a whole item"
   attr :where, :string, default: nil
+  attr :excerpt, :list, default: [], doc: "the item it is from, a table after its caption"
+  attr :passage, :list, default: nil, doc: "the passage it sits in; nil gives no way to show one"
+  attr :passage_open, :boolean, default: false
   attr :on_passage, :any, default: nil, doc: "loads the passage on request"
   attr :passage_key, :string, default: nil, doc: "sent with on_passage"
-  attr :passage_open, :boolean, default: false
-  slot :passage, doc: "the passage the quote sits in, shown on request"
+  attr :on_read, :any, default: nil, doc: "opens the reader on the quote"
+  attr :item_id, :any, default: nil, doc: "sent with on_read"
+  attr :ref, :string, default: nil, doc: "the quoted item's reference, sent with on_read"
 
   def review_quote(assigns) do
+    cited = Enum.find(assigns.excerpt, & &1.cited?)
+
+    assigns =
+      assign(assigns,
+        cited: cited,
+        look: cited != nil and assigns.on_read != nil,
+        rows: cited && cited.kind == :table && table_rows(Passages.quoted(cited, assigns.text))
+      )
+
     ~H"""
-    <.source_quote>
-      <span :if={@text}>“{@text}”</span>
-      <span :if={!@text} class="font-sans italic text-muted">The whole passage</span>
-      <span :if={@where} class="block font-sans text-caption text-muted">{@where}</span>
-      <details
-        :if={@passage != []}
-        class="group font-sans text-caption"
+    <div class="group/quote @container grid grid-cols-1 gap-2 min-w-0">
+      <div
+        data-role="excerpt"
+        class="grid grid-cols-1 gap-4 group-has-aria-expanded/quote:hidden"
+      >
+        <%= cond do %>
+          <% @rows -> %>
+            <.source_block
+              :for={{block, page} <- paged(@excerpt)}
+              block={block}
+              page={page}
+              cited={block.cited?}
+              quote={@text}
+              shown={if block.cited?, do: @rows}
+            />
+          <% @cited && @cited.kind != :table -> %>
+            <.source_line page={@cited.page}>
+              <blockquote class="m-0 border-0 p-0 text-ink"><.quote_words text={@text} /></blockquote>
+            </.source_line>
+          <% true -> %>
+            <.source_quote><.quote_words text={@text} /></.source_quote>
+        <% end %>
+      </div>
+      <div
+        :if={@passage}
         data-role="passage"
-        open={@passage_open}
+        class="hidden group-has-aria-expanded/quote:block"
       >
-        <summary class="cursor-pointer text-link">
-          <span class="group-open:hidden">Show the passage</span>
-          <span class="hidden group-open:inline">Hide the passage</span>
-        </summary>
-        <div class="mt-1 text-ui">{render_slot(@passage)}</div>
-      </details>
-      <button
-        :if={@passage == [] and @on_passage != nil}
-        type="button"
-        class="block self-start font-sans text-caption text-link hover:underline"
-        data-role="show-passage"
-        phx-click={@on_passage}
-        phx-value-key={@passage_key}
+        <.review_passage blocks={@passage} quote={@text} />
+      </div>
+      <p :if={@where} class={["text-meta text-muted", @cited && "@md:pl-14"]}>{@where}</p>
+      <div
+        :if={@passage || @on_passage || @look}
+        class={["flex flex-wrap gap-x-4 gap-y-1 text-ui", @cited && "@md:pl-14"]}
       >
-        Show the passage
-      </button>
-    </.source_quote>
+        <.button
+          :if={@passage || @on_passage}
+          type="button"
+          variant="link"
+          class="group/toggle"
+          data-role="show-passage"
+          aria-expanded={to_string(@passage != nil and @passage_open)}
+          phx-click={
+            if @passage,
+              do: JS.toggle_attribute({"aria-expanded", "true", "false"}),
+              else: @on_passage
+          }
+          phx-value-key={@passage_key}
+        >
+          <span class="group-aria-expanded/toggle:hidden">Show the passage</span>
+          <span class="hidden group-aria-expanded/toggle:inline">Hide the passage</span>
+        </.button>
+        <.button
+          :if={@look}
+          type="button"
+          variant="link"
+          data-role="look"
+          phx-click={
+            JS.push_focus()
+            |> JS.push(@on_read, value: %{item: @item_id, ref: @ref, text: @text})
+          }
+        >
+          Look at it in the Source
+        </.button>
+      </div>
+    </div>
     """
   end
+
+  attr :text, :string, required: true
+
+  defp quote_words(assigns) do
+    ~H"""
+    <p :if={@text} class="m-0">“{@text}”</p>
+    <p :if={!@text} class="m-0 font-sans italic text-muted">The whole passage</p>
+    """
+  end
+
+  defp table_rows({:rows, rows}), do: rows
+  defp table_rows(_quoted), do: nil
 
   @doc "How much is decided, and how much of the rest has a proposed answer, as a bar."
   attr :done, :integer, required: true
@@ -364,15 +436,14 @@ defmodule GallformersWeb.ReviewComponents do
   @doc """
   One Gall a Trait term's question covers: its name, the Source's quotes,
   what the producer and each checker said, and (the inner block) its
-  category choice. The `passage` slot, given a quote (`:let`), is the
-  passage that quote sits in (`review_quote/1`).
+  category choice. A quote may carry its `excerpt` and `passage`
+  (`review_quote/1`).
   """
   attr :id, :string, required: true
   attr :name, :string, required: true
-  attr :quotes, :list, default: [], doc: "`%{text, item}` maps"
+  attr :quotes, :list, default: [], doc: "`%{text, item}` maps, with `excerpt` and `passage`"
   attr :said, :list, default: [], doc: "the readers' words, one line each"
   slot :inner_block, doc: "the Gall's category choice"
-  slot :passage, doc: "a quote's passage, given the quote"
 
   def review_term_gall(assigns) do
     ~H"""
@@ -380,9 +451,12 @@ defmodule GallformersWeb.ReviewComponents do
       <div class="flex flex-col md:flex-row gap-x-3 gap-y-2">
         <div class="grid gap-1.5 min-w-0 md:min-w-48 md:flex-2">
           <b class="text-ink break-words">{@name}</b>
-          <.review_quote :for={quote <- @quotes} text={quote.text}>
-            <:passage :if={@passage != []}>{render_slot(@passage, quote)}</:passage>
-          </.review_quote>
+          <.review_quote
+            :for={quote <- @quotes}
+            text={quote.text}
+            excerpt={quote[:excerpt] || []}
+            passage={quote[:passage]}
+          />
           <ul class="text-ui text-ink-2 grid gap-0.5">
             <li :for={line <- @said}>{line}</li>
           </ul>
@@ -886,56 +960,6 @@ defmodule GallformersWeb.ReviewComponents do
     """
   end
 
-  @doc """
-  The Source's statements a chosen Gall disagrees with, each to keep or
-  leave out, and for a Host also another plant, labelled by the
-  statement's `other` ("He means another plant"; "On another plant" for a
-  Host above species rank), the `reading` slot rendered under it once
-  chosen (the plant search) with the statement's `note`. `settled` maps a
-  statement's key to `"keep"`, `"leave"` or `"other"`; `who` names the
-  Source.
-  """
-  attr :id, :string, required: true
-  attr :who, :string, required: true
-  attr :statements, :list, required: true
-  attr :settled, :map, default: %{}
-  attr :on_settle, :any, required: true
-  attr :target, :any, default: nil
-  slot :reading, doc: "the plant search, under a Host read as another plant"
-
-  def review_settle_list(assigns) do
-    ~H"""
-    <div id={@id} class="grid gap-2" data-role="settle">
-      <p class="text-ui text-ink-2">
-        {@who} disagrees with this Gall on {length(@statements)} {if length(@statements) == 1,
-          do: "statement",
-          else: "statements"}. For each, keep it or leave it out. A statement left out never becomes a Fact; the quote stays in {@who}'s text.
-      </p>
-      <.panel :for={s <- @statements} id={"#{@id}-#{s.key}"}>
-        <span class="text-ui font-medium text-ink">{s.label}</span>
-        <.review_segmented
-          id={"#{@id}-#{s.key}-choice"}
-          key={s.key}
-          label={s.label}
-          options={settle_options(s)}
-          value={@settled[s.key]}
-          on_pick={@on_settle}
-          target={@target}
-        />
-        <div :if={@settled[s.key] == "other"} class="grid gap-1">
-          {render_slot(@reading)}
-          <span :if={s.note} class="text-caption text-muted">{s.note}</span>
-        </div>
-      </.panel>
-    </div>
-    """
-  end
-
-  defp settle_options(%{reading: reading, keep: keep, other: other}) when is_binary(reading),
-    do: [{"keep", keep}, {"other", other}, {"leave", "Leave it out"}]
-
-  defp settle_options(%{keep: keep}), do: [{"keep", keep}, {"leave", "Leave it out"}]
-
   # -- a Source's steps (matter d213, Task 15) ---------------------------------
 
   @doc """
@@ -1089,89 +1113,6 @@ defmodule GallformersWeb.ReviewComponents do
   # "1 hedge" alone takes "is".
   defp one?([text]), do: String.starts_with?(text, "1 ")
   defp one?(_later), do: false
-
-  @doc """
-  Where a Source stands, step by step: a row per step (its number, title
-  and question; what is left and how much has a recommended answer, with a
-  bar; whether it holds approval), each opening its page, and "Continue"
-  to the first step with work left.
-  """
-  attr :id, :string, default: "overview"
-  attr :base, :string, required: true
-  attr :summaries, :list, required: true
-  attr :next, :map, default: nil, doc: "the first step with work left, or nil"
-  attr :status, :string, default: nil, doc: "a line on what approval waits for"
-
-  def review_step_overview(assigns) do
-    ~H"""
-    <.panel id={@id} padding={:none} class="mt-4 overflow-hidden">
-      <div>
-        <div class="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-line">
-          <div class="flex-1 min-w-64">
-            <h2 class="text-subsection text-ink">Where this Source stands</h2>
-            <p :if={@status} class="text-meta text-muted">{@status}</p>
-          </div>
-          <.button
-            :if={@next}
-            id="continue"
-            navigate={"#{@base}/#{@next.slug}"}
-            variant="primary"
-          >
-            Continue: {@next.title} →
-          </.button>
-        </div>
-        <div class="divide-y divide-line">
-          <.link
-            :for={s <- @summaries}
-            id={"#{@id}-#{s.step.slug}"}
-            navigate={"#{@base}/#{s.step.slug}"}
-            class="flex flex-wrap md:flex-nowrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-sky-soft hover:no-underline"
-          >
-            <span class="w-6 md:w-8 shrink-0 font-bold text-muted tabular-nums">{s.step.n}</span>
-            <span class="min-w-0 flex-1 md:min-w-40 md:flex-5 font-semibold text-ink">
-              {s.step.title}
-              <span class="block text-meta font-normal text-muted">{s.step.question}</span>
-            </span>
-            <span class="basis-full pl-10 md:pl-0 md:min-w-48 md:flex-7 text-meta text-ink-2">
-              <%= if s.left > 0 do %>
-                {s.left} of {s.total} left · {s.recommended} with a recommended answer
-              <% else %>
-                All settled
-              <% end %>
-              <.review_progress
-                done={s.total - s.left}
-                proposed={s.recommended}
-                total={s.total}
-                class="mt-1 max-w-64"
-              />
-            </span>
-            <span class="basis-full pl-10 md:pl-0 md:basis-auto">
-              <%= cond do %>
-                <% s.holding > 0 -> %>
-                  <.chip variant={:warn}>Holds approval</.chip>
-                <% s.left == 0 -> %>
-                  <.chip variant={:ok}>Done</.chip>
-                <% true -> %>
-                  <.review_tag>Doesn't hold approval</.review_tag>
-              <% end %>
-            </span>
-          </.link>
-          <.link
-            id={"#{@id}-facts"}
-            navigate={"#{@base}/facts"}
-            class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-4 py-3 hover:bg-sky-soft"
-          >
-            <span class="font-semibold text-link">See every Fact this Source would add →</span>
-            <span class="text-meta text-muted">
-              Optional: what approving writes, by Gall, given the answers so far. Facts can be
-              edited there.
-            </span>
-          </.link>
-        </div>
-      </div>
-    </.panel>
-    """
-  end
 
   @doc """
   A step page's head: which step of how many, whether it holds approval,
@@ -1545,10 +1486,12 @@ defmodule GallformersWeb.ReviewComponents do
     * `:question` and `:trait`: the kind of question (`section`, with
       "needed before you can approve" when it `holds`), **Affects** (`affects`:
       `%{name, undescribed, what}`), the question (`heading`, `scope`), the
-      Source's words (`quotes`: `%{text, where}`, two at most), earlier
+      Source's words (`quotes`: `%{text, where}`, two at most, each a
+      `review_quote` with the `excerpt`, `passage` and `item` it carries, its
+      passage showing when `open`), earlier
       `notes`, the answers (the inner block) and a footer: Add a note…
       (`on_note`, `phx-value-id` `item_id`, to `note_target`), Read the
-      Source (`on_read`, `phx-value-item` `item_id`), and Skip for now (`on_skip` with `phx-value-key` `skip_key`).
+      Source (`on_read`, with `item`, `item_id`), and Skip for now (`on_skip` with `phx-value-key` `skip_key`).
     * `:batch`: a section's suggested answers as a checklist (`rows`:
       `%{id, trait, term, answer, covers}`), ticked but for `unticked`;
       `stage` and `of` (the stage's questions left) say how many these are.
@@ -1740,9 +1683,17 @@ defmodule GallformersWeb.ReviewComponents do
 
       <h2 class="font-brand text-section text-ink text-wrap">{@heading}</h2>
       <p :if={@scope} class="text-body text-ink-2">{@scope}</p>
-      <.source_quote :for={quote <- Enum.take(@quotes, 2)} page={quote.where}>
-        <p>“{quote.text}”</p>
-      </.source_quote>
+      <.review_quote
+        :for={quote <- Enum.take(@quotes, 2)}
+        text={quote.text}
+        where={quote.where}
+        excerpt={quote[:excerpt] || []}
+        passage={quote[:passage]}
+        passage_open={quote[:open] == true}
+        on_read={quote[:excerpt] && @on_read}
+        item_id={@item_id}
+        ref={quote[:item]}
+      />
       <.review_note_list :if={@notes != []} id={"#{@id}-notes"} notes={@notes} />
 
       <div data-role="answers" class="flex flex-col gap-2">{render_slot(@inner_block)}</div>
@@ -1762,8 +1713,7 @@ defmodule GallformersWeb.ReviewComponents do
           :if={@on_read}
           type="button"
           class="text-link hover:underline"
-          phx-click={@on_read}
-          phx-value-item={@item_id}
+          phx-click={JS.push_focus() |> JS.push(@on_read, value: %{item: @item_id})}
         >
           Read the Source
         </button>
@@ -2154,27 +2104,35 @@ defmodule GallformersWeb.ReviewComponents do
 
   # -- the Source in context (matter d213, Task 22) ------------------------------
 
-  # A quoted block's highlight, as the quote's own (`review_quote/1`).
-  @cited_class "bg-surface-2 border-l-3 border-autumn pl-2 text-ink"
+  # The quoted words, or a quoted table row's; what the find box holds.
+  @quoted_mark "bg-sky-soft font-semibold text-ink"
+  @found_mark "bg-warn-bg text-warn rounded-ctl"
 
   @doc """
   The Source's passage around a quote (`Gallformers.Import.Passages.passage/2`):
-  its blocks in order, each heading bold, each quoted block highlighted
-  (`data-cited`), the page given where it changes. Said so when the
-  Source's text doesn't hold it.
+  its blocks in order, headings as headings, a table as a table under its
+  caption, the page in the margin where it changes. The quoted words are
+  marked in the quoted block (`data-cited`), or a table's quoted rows; the
+  whole block when `quote` is nil or the block doesn't hold it. Said so when
+  the Source's text doesn't hold the passage.
   """
-  attr :blocks, :list, required: true, doc: "`%{ref, text, page, heading?, cited?}` maps"
+  attr :blocks, :list, required: true, doc: "`Gallformers.Import.Passages` blocks, with `cited?`"
+  attr :quote, :string, default: nil, doc: "the quoted words"
 
   def review_passage(assigns) do
-    assigns = assign(assigns, paged: paged(assigns.blocks))
-
     ~H"""
     <div
       :if={@blocks != []}
       data-role="passage-text"
-      class="grid gap-1.5 max-h-88 overflow-y-auto bg-surface border border-line rounded-panel px-3 py-2 font-serif text-ui text-ink-2"
+      class="@container grid grid-cols-1 gap-4 max-h-120 overflow-y-auto"
     >
-      <.source_block :for={{block, page} <- @paged} block={block} page={page} cited={block.cited?} />
+      <.source_block
+        :for={{block, page} <- paged(@blocks)}
+        block={block}
+        page={page}
+        cited={block.cited?}
+        quote={@quote}
+      />
     </div>
     <p :if={@blocks == []} class="text-ui text-muted">The passage isn’t in the Source’s text.</p>
     """
@@ -2182,7 +2140,7 @@ defmodule GallformersWeb.ReviewComponents do
 
   @doc """
   "Read the Source ▸": opens the reader panel (`review_reader/1`) on a
-  question, sending `on_read` with `phx-value-item` set to `item`.
+  question, sending `on_read` with `item`.
   """
   attr :id, :string, required: true
   attr :item, :any, required: true
@@ -2195,8 +2153,7 @@ defmodule GallformersWeb.ReviewComponents do
       type="button"
       size="sm"
       variant="secondary"
-      phx-click={@on_read}
-      phx-value-item={@item}
+      phx-click={JS.push_focus() |> JS.push(@on_read, value: %{item: @item})}
     >
       Read the Source ▸
     </.button>
@@ -2207,34 +2164,40 @@ defmodule GallformersWeb.ReviewComponents do
   The reader panel: the Source's whole text (`Gallformers.Import.Passages.blocks/1`)
   beside the questions, fixed to the right on a wide screen (the page makes
   room for it) and covering the page on a narrow one. Its head names the
-  Source and the question it was opened on, with a find box and Close.
-  The question's quoted blocks (`cited`) are highlighted; what the find box
-  holds is marked wherever it appears, ignoring case, with how many blocks
-  hold it. The `SourceReader` hook scrolls to the first quoted block on
-  opening, and to the first match as the find changes.
+  Source and the question it was opened on, with a find box and Back to the
+  question, which returns the focus to what opened it.
+
+  One of the question's `quotes` is marked at a time, the one `at` that
+  place, as in a passage (`review_passage/1`); with several, Previous and
+  Next step between them ("Quote 1 of 3"), each sending `on_quote` with
+  `phx-value-at`. While the find box holds something, that is what is
+  marked instead, wherever it appears, ignoring case, with how many blocks
+  hold it. The `SourceReader` hook scrolls to the first mark on opening and
+  as the quote or the find changes.
 
   `on_find` is the find form's `phx-change` (its field is `find`);
-  `on_close` is Close's `phx-click`.
+  `on_close` is the event Back to the question sends.
   """
   attr :id, :string, default: "source-reader"
   attr :title, :string, required: true, doc: "the Source's short name"
   attr :question, :string, default: nil, doc: "the question it was opened on"
-  attr :blocks, :list, required: true, doc: "`%{ref, text, page, heading?}` maps"
-  attr :cited, :list, default: [], doc: "the refs of the question's quoted blocks"
+  attr :blocks, :list, required: true, doc: "`Gallformers.Import.Passages` blocks"
+  attr :quotes, :list, default: [], doc: "the question's quotes: `%{item: ref, text}` maps"
+  attr :at, :integer, default: 0, doc: "which of them is marked, from 0"
   attr :find, :string, default: ""
   attr :on_find, :any, required: true
+  attr :on_quote, :any, required: true
   attr :on_close, :any, required: true
 
   def review_reader(assigns) do
     find = String.trim(assigns.find || "")
-    cited = MapSet.new(assigns.cited)
 
     assigns =
       assign(assigns,
         needle: find,
-        cited_set: cited,
-        paged: paged(assigns.blocks),
-        hits: if(find == "", do: 0, else: Enum.count(assigns.blocks, &matches?(&1.text, find)))
+        quote: Enum.at(assigns.quotes, assigns.at),
+        count: length(assigns.quotes),
+        hits: if(find == "", do: 0, else: Enum.count(assigns.blocks, &holds?(&1, find)))
       )
 
     ~H"""
@@ -2243,11 +2206,48 @@ defmodule GallformersWeb.ReviewComponents do
       aria-label="The Source’s text"
       class="fixed inset-y-0 right-0 z-60 flex flex-col w-full lg:w-reader bg-surface border-l border-line-strong shadow-float"
     >
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3 border-b border-line">
-        <b data-role="title" class="text-ink">{@title}</b>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 border-b border-line">
+        <b data-role="title" class="flex-1 text-ink">{@title}</b>
+        <.button
+          type="button"
+          size="sm"
+          variant="secondary"
+          data-role="close"
+          phx-mounted={JS.focus()}
+          phx-click={JS.push(@on_close) |> JS.pop_focus()}
+        >
+          Back to the question
+        </.button>
         <span :if={@question} data-role="question" class="basis-full text-meta text-muted">
           {@question}
         </span>
+        <div
+          :if={@count > 1}
+          id={"#{@id}-quotes"}
+          class="flex items-center gap-1 text-ui text-ink-2"
+        >
+          <span class="mr-1 tabular-nums">Quote {@at + 1} of {@count}</span>
+          <.button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={@at == 0}
+            phx-click={@on_quote}
+            phx-value-at={@at - 1}
+          >
+            Previous
+          </.button>
+          <.button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={@at == @count - 1}
+            phx-click={@on_quote}
+            phx-value-at={@at + 1}
+          >
+            Next
+          </.button>
+        </div>
         <form
           id={"#{@id}-find"}
           phx-change={@on_find}
@@ -2262,7 +2262,6 @@ defmodule GallformersWeb.ReviewComponents do
             debounce="300"
           />
         </form>
-        <.button type="button" size="sm" variant="ghost" phx-click={@on_close}>Close ✕</.button>
         <span :if={@needle != ""} id={"#{@id}-hits"} class="basis-full text-meta text-muted">
           {hits_text(@hits)}
         </span>
@@ -2271,15 +2270,16 @@ defmodule GallformersWeb.ReviewComponents do
         id={"#{@id}-body"}
         phx-hook="SourceReader"
         data-find={@needle}
-        data-cited={Enum.join(@cited, " ")}
-        class="relative flex-1 overflow-y-auto grid content-start gap-2 px-4 pt-3 pb-8 font-serif text-ui text-ink-2"
+        data-cited={@quote && "#{@at} #{@quote.item}"}
+        class="@container relative flex-1 overflow-y-auto grid grid-cols-1 content-start gap-4 px-4 pt-4 pb-16"
       >
         <.source_block
-          :for={{block, page} <- @paged}
+          :for={{block, page} <- paged(@blocks)}
           id={"#{@id}-#{block_id(block.ref)}"}
           block={block}
           page={page}
-          cited={MapSet.member?(@cited_set, block.ref)}
+          cited={@quote != nil and block.ref == @quote.item}
+          quote={@quote && @quote.text}
           find={@needle}
         />
       </div>
@@ -2288,40 +2288,131 @@ defmodule GallformersWeb.ReviewComponents do
   end
 
   attr :id, :string, default: nil
-  attr :block, :map, required: true
-  attr :page, :any, required: true, doc: "the page to give before it, or nil"
-  attr :cited, :boolean, default: false
-  attr :find, :string, default: ""
+  attr :page, :any, default: nil, doc: "the page to give beside it, or nil"
+  attr :rest, :global
+  slot :inner_block, required: true
 
-  # One block of the Source's text, in a passage or the reader.
-  defp source_block(assigns) do
-    assigns = assign(assigns, cited_class: @cited_class)
-
+  # A piece of the Source's text with its page in the left margin, or above
+  # it where there is no room for one.
+  defp source_line(assigns) do
     ~H"""
-    <p
-      id={@id}
-      data-role="block"
-      data-cited={@cited}
-      data-heading={@block.heading?}
-      class={[
-        "m-0 max-w-text break-words",
-        @block.heading? && "font-semibold text-ink",
-        @cited && @cited_class
-      ]}
-    >
-      <span
-        :if={@page}
-        data-role="page"
-        class="inline-block mr-1.5 font-sans text-caption text-muted tabular-nums"
-      >
-        p. {@page}
-      </span>
-      {marked(@block.text, @find)}
-    </p>
+    <div id={@id} class="flex flex-col gap-1 @md:flex-row @md:gap-4" {@rest}>
+      <div class={["shrink-0 @md:w-10 @md:text-right", !@page && "hidden @md:block"]}>
+        <span :if={@page} data-role="page" class="font-sans text-meta text-muted tabular-nums">
+          p. {@page}
+        </span>
+      </div>
+      <div class="min-w-0 flex-1 max-w-text font-serif text-body text-ink break-words">
+        {render_slot(@inner_block)}
+      </div>
+    </div>
     """
   end
 
-  # Each block with the page to give before it: its own where it changes.
+  attr :id, :string, default: nil
+  attr :block, :map, required: true
+  attr :page, :any, required: true
+  attr :cited, :boolean, default: false
+  attr :quote, :string, default: nil, doc: "the words quoted from it, when cited"
+  attr :find, :string, default: ""
+  attr :shown, :any, default: nil, doc: "the places of a table's rows to show; nil shows all"
+
+  # One block of the Source's text, in a quote, a passage or the reader.
+  defp source_block(assigns) do
+    %{block: block, cited: cited, find: find} = assigns
+
+    # What is looked for is marked alone: the quote is again once it is cleared.
+    quoted = if cited and find == "", do: Passages.quoted(block, assigns.quote)
+    assigns = assign(assigns, quoted: quoted)
+
+    ~H"""
+    <.source_line
+      id={@id}
+      page={@page}
+      data-role="block"
+      data-cited={@cited}
+    >
+      <h3 :if={@block.kind == :heading} data-heading class="m-0 text-subsection font-semibold">
+        {words(@block.text, @quoted, @find)}
+      </h3>
+      <p :if={@block.kind == :caption} class="m-0 text-ui text-ink-2">
+        {words(@block.text, @quoted, @find)}
+      </p>
+      <p :if={@block.kind == :text} class="m-0">{words(@block.text, @quoted, @find)}</p>
+      <.source_table
+        :if={@block.kind == :table}
+        rows={@block.rows}
+        quoted={@quoted}
+        find={@find}
+        shown={@shown}
+      />
+    </.source_line>
+    """
+  end
+
+  attr :rows, :list, required: true
+  attr :quoted, :any, required: true
+  attr :find, :string, required: true
+  attr :shown, :any, required: true
+
+  # A table as the Source sets it. One wider than its place scrolls.
+  defp source_table(assigns) do
+    rows =
+      for {row, i} <- Enum.with_index(assigns.rows),
+          do: Map.merge(row, %{place: i, quoted: row_quoted(assigns.quoted, i)})
+
+    {head, body} = Enum.split_while(rows, & &1.heading?)
+    body = if assigns.shown, do: Enum.filter(body, &(&1.place in assigns.shown)), else: body
+    assigns = assign(assigns, head: head, body: body)
+
+    ~H"""
+    <div class="overflow-x-auto">
+      <table class="w-full border-collapse text-ui">
+        <thead :if={@head != []}>
+          <tr :for={row <- @head} data-quoted={row.quoted != nil} class="border-b border-line-strong">
+            <th
+              :for={cell <- row.cells}
+              colspan={cell.span > 1 && cell.span}
+              class="py-1.5 pr-4 text-left align-bottom font-semibold"
+            >
+              {words(cell.text, row.quoted, @find)}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            :for={row <- @body}
+            data-quoted={row.quoted != nil}
+            class={["border-b border-line", row.quoted && "bg-sky-soft"]}
+          >
+            <td
+              :for={cell <- row.cells}
+              colspan={cell.span > 1 && cell.span}
+              class={["py-1.5 pr-4 text-left align-top", row.heading? && "font-semibold"]}
+            >
+              {words(cell.text, row.quoted, @find)}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    """
+  end
+
+  # A quoted row is marked cell by cell, whichever of its words were quoted.
+  defp row_quoted({:rows, rows}, i), do: if(i in rows, do: :all)
+  defp row_quoted(nil, _i), do: nil
+  defp row_quoted(_whole, _i), do: :all
+
+  # A block's or a cell's words with what is quoted, or else looked for, marked.
+  defp words(text, nil, find), do: marked(text, find)
+
+  defp words(_text, {:text, {before, quoted, rest}}, _find),
+    do: {:safe, [escape(before), mark(quoted, @quoted_mark), escape(rest)]}
+
+  defp words(text, _all, _find), do: {:safe, mark(text, @quoted_mark)}
+
+  # Each block with the page to give beside it: its own where it changes.
   defp paged(blocks) do
     {paged, _last} =
       Enum.map_reduce(blocks, :none, fn block, last ->
@@ -2331,6 +2422,11 @@ defmodule GallformersWeb.ReviewComponents do
 
     paged
   end
+
+  defp holds?(%{rows: rows}, find) when is_list(rows),
+    do: Enum.any?(rows, fn row -> Enum.any?(row.cells, &matches?(&1.text, find)) end)
+
+  defp holds?(%{text: text}, find), do: matches?(text, find)
 
   defp matches?(text, find), do: String.contains?(String.downcase(text), String.downcase(find))
 
@@ -2343,13 +2439,15 @@ defmodule GallformersWeb.ReviewComponents do
     |> Enum.with_index()
     |> Enum.map(fn
       {part, i} when rem(i, 2) == 1 ->
-        ["<mark class=\"bg-warn-bg text-warn rounded-ctl\">", escape(part), "</mark>"]
+        mark(part, @found_mark)
 
       {part, _i} ->
         escape(part)
     end)
     |> then(&{:safe, &1})
   end
+
+  defp mark(text, class), do: ["<mark class=\"", class, "\">", escape(text), "</mark>"]
 
   defp escape(text), do: text |> Phoenix.HTML.html_escape() |> Phoenix.HTML.safe_to_string()
 

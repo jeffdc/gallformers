@@ -120,10 +120,17 @@ defmodule Gallformers.Import.ProposalsTest do
           proposal: proposal
         })
 
-    test "a name: its proposed taxon; a suggestion without one is weak" do
-      for kind <- [:ambiguous_match, :unresolved_name, :taxonomy_disagreement] do
+    test "a name: its proposed taxon, the spelling its synonym; without one it is weak" do
+      add = %{"taxon_id" => 4, "add_synonym" => true}
+
+      # Of a synonym question the tree holds the name already.
+      for {kind, decision} <- [
+            ambiguous_match: add,
+            unresolved_name: add,
+            taxonomy_disagreement: %{"taxon_id" => 4}
+          ] do
         assert proposed(kind, "t1", %{"candidate_ids" => [3, 4], "proposed" => 4}) ==
-                 {:ok, %{"taxon_id" => 4}}
+                 {:ok, decision}
 
         assert proposed(kind, "t1", %{"candidate_ids" => [3, 4]}) == {:none, :weak}
         assert proposed(kind, "t1", %{"candidate_ids" => []}) == {:none, :no_proposal}
@@ -149,8 +156,9 @@ defmodule Gallformers.Import.ProposalsTest do
       assert proposed(:unresolved_host, "t2", %{"candidate_ids" => []}, host) ==
                {:none, :no_proposal}
 
-      # A Host name several plants hold already is one of their names.
-      assert proposed(:ambiguous_match, "t2", %{"candidate_ids" => [5, 6], "proposed" => 5}, host) ==
+      common = Map.put(host, "common_name", true)
+
+      assert proposed(:ambiguous_match, "t2", %{"candidate_ids" => [5], "proposed" => 5}, common) ==
                {:ok, %{"taxon_id" => 5}}
     end
 
@@ -361,20 +369,6 @@ defmodule Gallformers.Import.ProposalsTest do
       assert_replays_again(entries, test_actor())
       assert snapshot(package, ctx) == after_accept
     end
-  end
-
-  # Runs `fun`, then undoes it: the replay entries it appended, and what it returned.
-  defp logged_and_undone(fun) do
-    before = MapSet.new(Import.list_replay_entries(), & &1.id)
-
-    {:error, {:undone, entries, result}} =
-      Repo.transaction(fn ->
-        result = fun.()
-        entries = Enum.reject(Import.list_replay_entries(), &MapSet.member?(before, &1.id))
-        Repo.rollback({:undone, entries, result})
-      end)
-
-    {entries, result}
   end
 
   defp snapshot(package, ctx) do

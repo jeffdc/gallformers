@@ -3,9 +3,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   Answering one question of a Source's review (matter `6611`): what a
   question's row on the old step pages (`GallformersWeb.Admin.ReviewLive.ItemRow`)
   and its card in the one-at-a-time review share. The choice picked and what
-  its follow-up input holds (a name search, a value, the statements a Gall
-  disagrees with settled, a value per Gall, the Galls of identical disputes
-  ticked); the searches; the decision that makes, or what is still missing,
+  its follow-up input holds (a name search, a value, a value per Gall, the
+  Galls of identical disputes ticked); the searches; the decision that makes, or what is still missing,
   and what it does; deciding through `Gallformers.Import` as the page's
   actor, with a refusal in words; the question's notes; a Host's WCVP panel
   read in the background; and the follow-up inputs themselves (`picker/1`).
@@ -20,8 +19,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   taxon…", matter `cb28`) lists iNaturalist's taxa too, as "On
   iNaturalist", read in the background; picking one tells the page
   `{GallformersWeb.Admin.ReviewLive.Answer, {:inat_open, item_id, inat_id,
-  matched}}`, which opens the import panel on it, and `decide_imported/3`
-  answers the question with the taxon it brought in.
+  matched}}`, which opens the import panel on it, and `decide_inat/4`
+  answers the question with the taxon chosen there, bringing it in.
   """
   use GallformersWeb, :html
 
@@ -43,8 +42,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   # What "Keep as text" sends from a Gall's category select.
   @text "__text__"
 
-  @events ~w(pick pick_tree settle note_draft save_note select_pick clear_pick pick_value
-             pick_galls pick_gall fill_galls filter_values toggle_value toggle_member
+  @events ~w(pick pick_tree note_draft save_note select_pick clear_pick pick_value
+             pick_gall fill_galls filter_values toggle_value toggle_member
              pick_missed_taxon)
 
   @doc ~S|The events `handle_event/3` takes, besides every "search_" one.|
@@ -62,7 +61,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
       pick: empty_pick(),
       galls: %{},
       unticked: MapSet.new(),
-      settled: %{},
       host: nil,
       error: nil,
       inat: false
@@ -89,7 +87,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
 
   # -- events --------------------------------------------------------------------
 
-  @doc ~S|Picking, searching, settling, ticking and noting, for the events in `events/0`.|
+  @doc ~S|Picking, searching, ticking and noting, for the events in `events/0`.|
   def handle_event("pick", params, socket) do
     choice =
       case Integer.parse(params["choice"] || "") do
@@ -99,44 +97,13 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
 
     same? = choice == socket.assigns.choice
     pick = if same?, do: socket.assigns.pick, else: first_results(socket.assigns, choice)
-    settled = if same?, do: socket.assigns.settled, else: %{}
 
-    {:noreply, assign(socket, choice: choice, pick: pick, settled: settled, error: nil)}
+    {:noreply, assign(socket, choice: choice, pick: pick, error: nil)}
   end
 
   # What a synonym becomes when the Source is right: "own" or "move".
   def handle_event("pick_tree", %{"value" => value}, socket) when value in ~w(own move),
     do: {:noreply, assign(socket, pick: %{empty_pick() | kind: value}, error: nil)}
-
-  # Keep, leave out, or ("other") read as another plant one of the Source's
-  # statements a chosen Gall disagrees with. The plant search starts with
-  # the Host genus's sections, if any; settling the Host otherwise clears it.
-  def handle_event("settle", %{"key" => key, "value" => value}, socket)
-      when value in ~w(keep leave other) do
-    %{pick: pick, settled: settled} = socket.assigns
-
-    pick =
-      cond do
-        value == "other" and pick == empty_pick() ->
-          first_results(socket.assigns, socket.assigns.choice)
-
-        value == "other" ->
-          pick
-
-        settled[key] == "other" ->
-          empty_pick()
-
-        true ->
-          pick
-      end
-
-    {:noreply,
-     assign(socket,
-       settled: Map.put(settled, key, value),
-       pick: pick,
-       error: nil
-     )}
-  end
 
   def handle_event("note_draft", %{"note" => note}, socket),
     do: {:noreply, assign(socket, note: note)}
@@ -199,15 +166,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
         else: %{empty_pick() | kind: kind}
 
     {:noreply, assign(socket, pick: pick, error: nil)}
-  end
-
-  # A Gall's category select: picks the per-Gall answer.
-  def handle_event("pick_galls", params, socket) do
-    galls = Map.merge(socket.assigns.galls, Map.get(params, "gall", %{}))
-    per_gall = Enum.find_index(socket.assigns.choices, &(&1.picker == :galls))
-
-    {:noreply,
-     assign(socket, galls: galls, choice: per_gall || socket.assigns.choice, error: nil)}
   end
 
   # A Gall's value, on the per-Gall choices of a Trait term.
@@ -325,7 +283,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   end
 
   defp plant_sections(%Choice{picker: {:reading, _name}, sections: sections}), do: sections
-  defp plant_sections(%Choice{picker: :statements, sections: sections}), do: sections
   defp plant_sections(_choice), do: []
 
   defp first_pick(%Choice{picker: {:trait_values, _trait}, values: values}, _others),
@@ -499,9 +456,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
 
   defp sections?(%Choice{picker: {:reading, _name}}), do: true
 
-  defp sections?(%Choice{picker: :statements, statements: statements}),
-    do: Enum.any?(statements, &(Map.get(&1, :as) == "host_taxon_id"))
-
   defp sections?(_choice), do: false
 
   # iNaturalist's taxa for a search that reaches it, read in the background.
@@ -608,32 +562,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
     end
   end
 
-  # Each statement the Gall disagrees with settled; a Host read as another
-  # plant, the plant picked.
-  defp choice_decision(%Choice{picker: :statements} = choice, assigns) do
-    reading = reading_id(assigns.pick)
-
-    settled =
-      Map.new(choice.statements, fn s ->
-        case assigns.settled[s.key] do
-          "keep" -> {s.key, :keep}
-          "leave" -> {s.key, :leave}
-          "other" when is_integer(reading) -> {s.key, {:reading, reading}}
-          _ -> {s.key, nil}
-        end
-      end)
-
-    case Enum.count(settled, fn {_key, v} -> v == nil end) do
-      0 ->
-        {:ok, Questions.picked_decision(choice, {:statements, settled})}
-
-      n ->
-        {:error,
-         "Settle #{n} more #{if n == 1, do: "statement", else: "statements"} " <>
-           "#{assigns.source_name || "the Source"} disagrees on."}
-    end
-  end
-
   # A section of the genus, picked from the list by name.
   # A missed name stated on the Gall picked: a Host when its taxon is a
   # plant, else the Gall's Inducer.
@@ -702,9 +630,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
 
   defp picked(_picker, _pick), do: nil
 
-  defp reading_id(%{selected: %{id: "taxon:" <> id}}), do: String.to_integer(id)
-  defp reading_id(_pick), do: nil
-
   @doc ~S|A Gall's recommended value as the per-Gall choices send it.|
   # A Gall's recommended value as the per-Gall choices send it.
   def default_value(:text), do: @text
@@ -742,30 +667,13 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
     end
   end
 
-  # What a follow-up's picks do: a synonym's new place in the tree, the
-  # statements left out or read as another plant, a new Gall's generation.
+  # What a follow-up's picks do: a synonym's new place in the tree, a new
+  # Gall's generation.
   defp effect_for(%Choice{picker: :tree, effects: effects}, %{pick: pick}) do
     case pick do
       %{kind: "own"} -> effects[:split]
       %{selected: %{name: name}} -> String.replace(effects[:synonym_of], "%{taxon}", name)
     end
-  end
-
-  defp effect_for(%Choice{picker: :statements} = choice, assigns) do
-    plant = get_in(assigns.pick, [:selected, :name])
-
-    parts =
-      for s <- choice.statements,
-          text =
-            (case assigns.settled[s.key] do
-               "leave" -> s.left
-               "other" -> s.read && String.replace(s.read, "%{taxon}", plant || "another plant")
-               _ -> nil
-             end),
-          is_binary(text),
-          do: text
-
-    Enum.join([hint_or_label(choice) | parts], " ")
   end
 
   # A Trait term's value or values picked: what the Galls get.
@@ -859,19 +767,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   {:decided, item}}`); a refusal goes in `error`.
   """
   def decide(socket, decision, from) do
-    %{actor: actor, entry: entry} = socket.assigns
-
-    result =
-      case members(entry) do
-        [] ->
-          Import.decide_queue_item(actor, entry.item, decision)
-
-        items ->
-          with {:ok, [item | _]} <- Import.decide_group(actor, items, decision), do: {:ok, item}
-      end
-
-    case result do
-      {:ok, item} ->
+    case settle(socket.assigns.actor, socket.assigns.entry, decision) do
+      {:ok, [item | _]} ->
         send(self(), {from, {:decided, item}})
         {:noreply, assign(socket, open: false, error: nil)}
 
@@ -881,18 +778,49 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   end
 
   @doc """
-  Answers the question with the taxon brought in from iNaturalist (matter
-  `cb28`), as the chosen search's Gallformers result would: a Host with
-  the Source's spelling as its synonym, any other name as that taxon;
-  telling the page as `from` (`decide/3`).
+  Decides `entry`'s item, or a group of identical disputes all at once:
+  the items decided.
   """
-  def decide_imported(socket, taxon_id, from) do
-    case chosen(socket.assigns) do
-      %Choice{} = choice ->
-        decide(socket, Questions.picked_decision(choice, {:taxon, taxon_id}), from)
+  def settle(actor, entry, decision) do
+    case members(entry) do
+      [] ->
+        with {:ok, item} <- Import.decide_queue_item(actor, entry.item, decision),
+             do: {:ok, [item]}
+
+      items ->
+        Import.decide_group(actor, items, decision)
+    end
+  end
+
+  @doc """
+  Answers the question with the iNaturalist taxon chosen in the import panel
+  (`plan` and `choices`), as the chosen search's Gallformers result would,
+  bringing it in with the decision
+  (`Gallformers.Import.decide_with_inat_taxon/5`). Tells the page as `from`:
+  `{:decided, item}`, or `{:inat_refused, reason}`, nothing brought in.
+  """
+  def decide_inat(socket, plan, choices, from) do
+    %{actor: actor, entry: entry} = socket.assigns
+
+    result =
+      with %Choice{} = choice <- chosen(socket.assigns) do
+        items = if members(entry) == [], do: entry.item, else: members(entry)
+        decision = &Questions.picked_decision(choice, {:taxon, &1})
+        Import.decide_with_inat_taxon(actor, items, plan, choices, decision)
+      end
+
+    case result do
+      {:ok, [item | _]} ->
+        send(self(), {from, {:decided, item}})
+        assign(socket, open: false, error: nil)
 
       nil ->
-        {:noreply, assign(socket, error: "Choose an answer above.")}
+        send(self(), {from, {:inat_refused, :no_answer}})
+        socket
+
+      {:error, reason} ->
+        send(self(), {from, {:inat_refused, reason}})
+        socket
     end
   end
 
@@ -943,11 +871,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
         :for={m <- @open}
         id={"#{@id}-#{m.item.id}"}
         name={m.question.about || "a Gall"}
-        quotes={m.quotes}
+        quotes={Document.placed(@document, m.quotes)}
       >
-        <:passage :let={quote} :if={@document}>
-          <.review_passage blocks={Document.passage(@document, quote)} />
-        </:passage>
         <label for={"#{@id}-#{m.item.id}-tick"} class="inline-flex items-center gap-2 text-meta">
           <input
             type="checkbox"
@@ -973,8 +898,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   attr :definitions, :map, required: true
   attr :target, :any, required: true
   attr :choice, :any, default: nil, doc: "the chosen `GallformersWeb.Admin.Review.Choice`"
-  attr :settled, :map, default: %{}, doc: "the statements settled so far, by key"
-  attr :who, :string, default: nil, doc: "what the page calls the Source"
   attr :entry, :map, default: nil, doc: "the question's entry (a missed name's taxa)"
 
   # What a synonym becomes when the Source is right.
@@ -1000,30 +923,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
         target={@target}
       />
     </div>
-    """
-  end
-
-  # The Source's statements the chosen Gall disagrees with.
-  def picker(%{picker: :statements} = assigns) do
-    ~H"""
-    <.review_settle_list
-      id={"#{@id}-settle"}
-      who={@who || "The Source"}
-      statements={@choice.statements}
-      settled={@settled}
-      on_settle="settle"
-      target={@target}
-    >
-      <:reading>
-        <.name_search
-          id={@id}
-          what="plant"
-          label="Find the plant meant"
-          pick={@pick}
-          target={@target}
-        />
-      </:reading>
-    </.review_settle_list>
     """
   end
 

@@ -23,6 +23,7 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
   alias Gallformers.Import.Package
   alias Gallformers.Import.QueueItem
   alias Gallformers.Repo
+  alias Gallformers.Storage.PrivateStub
 
   setup %{conn: conn} do
     {conn, _user} = log_in_admin(conn, "Rita Reviewer")
@@ -324,6 +325,25 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
       assert Import.get_package!(package.id).status in [:approved, :applying, :applied]
     end
 
+    test "says so when the Source's files can't be read", %{conn: conn} do
+      package = settled!()
+      PrivateStub.fail_reads(:timeout)
+
+      {:ok, view, _html} = review(conn, package)
+      render_async(view, 5_000)
+      assert has_element?(view, "#unit", "couldn't be worked out")
+    end
+
+    test "says the list is incomplete when a batch can't be worked out", %{conn: conn} do
+      package = settled!()
+      {:ok, _} = package |> Ecto.Changeset.change(s3_prefix: "gone/") |> Repo.update()
+
+      {:ok, view, _html} = review(conn, package)
+      render_async(view, 5_000)
+      assert has_element?(view, "#facts-incomplete", "this isn't everything")
+      refute has_element?(view, "#unit", "Approving adds nothing new")
+    end
+
     test "Deny asks for a reason, then denies the Source", %{conn: conn} do
       package = awaiting!()
       {:ok, view, _html} = review(conn, package)
@@ -358,6 +378,28 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
       decided = Import.get_queue_item!(item.id)
       assert decided.status == :decided
       assert decided.decision == %{"categories" => %{"g1" => ["white"], "g2" => ["tan"]}}
+    end
+
+    test "a Gall's quote is read in the Source, and the next Gall's from there", %{conn: conn} do
+      %{package: package, item: item} = delivered!()
+      {:ok, view, _html} = review(conn, package, "?stage=traits")
+      gall = "#q-#{item.id}-gall-g2"
+
+      assert has_element?(view, "#{gall} [data-role=excerpt]", "“pale tan and lumpy”")
+      assert has_element?(view, "#{gall} [data-role=passage] mark", "pale tan and lumpy")
+
+      # Both quotes are from one block: only the one asked for is marked.
+      view |> element("#{gall} [data-role=look]") |> render_click()
+      assert has_element?(view, "#source-reader-quotes", "Quote 2 of 2")
+      assert has_element?(view, "#source-reader-body mark", "pale tan and lumpy")
+      refute has_element?(view, "#source-reader-body mark", "pale tan, rough")
+
+      view |> element("#source-reader-find") |> render_change(%{"find" => "lumpy"})
+      view |> element("#source-reader-quotes button", "Previous") |> render_click()
+      assert has_element?(view, "#source-reader-quotes", "Quote 1 of 2")
+      assert has_element?(view, "#source-reader-body mark", "pale tan, rough")
+      # Stepping leaves the find.
+      refute has_element?(view, "#source-reader-hits")
     end
 
     test "one Gall's answer can be used for the others", %{conn: conn} do
@@ -395,7 +437,7 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
       Enum.count(
         Import.list_queue_items(package),
         &(&1.status == :open and
-            &1.kind not in [:set_aside_term, :set_aside_statement, :trait_term])
+            &1.kind not in [:set_aside_statement, :trait_term])
       )
     end
 
@@ -516,6 +558,13 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
       assert has_element?(view, "#unit li[data-id='#{item.id}']", "Quercus alba · p. 12")
 
       view |> element("#unit li[data-id='#{item.id}'] button", "Look at it…") |> render_click()
+
+      # Where the Source prints it is open to read, and to look at in place.
+      assert has_element?(view, "#q-#{item.id} button[aria-expanded=true]", "Hide the passage")
+      assert has_element?(view, "#q-#{item.id} [data-role=passage] [data-cited]", "parasitoid")
+      view |> element("#q-#{item.id} [data-role=look]") |> render_click()
+      assert has_element?(view, "#source-reader-body [data-cited]", "parasitoid")
+
       use_answer(view, "Not needed")
 
       assert Import.get_queue_item!(item.id).decision == %{"dismiss" => true}
@@ -587,7 +636,7 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
   describe "everything" do
     test "lists every open question by section; a row opens its card", %{conn: conn} do
       package = awaiting!()
-      [item | _] = open_items(package) |> Enum.reject(&(&1.kind == :set_aside_term))
+      [item | _] = open_items(package)
       {:ok, view, _html} = review(conn, package, "?view=all")
 
       assert has_element?(view, "#everything")

@@ -8,8 +8,7 @@ defmodule Gallformers.Import.SetAside do
   Entries with a Trait slot (detachable, plant_part, form, shape, color,
   texture, alignment, walls, cells, season; format 3 only) are Trait terms:
   `Gallformers.Import.TraitTerms` places them, as it places the terms of
-  trait Facts. (Before it, they were `:set_aside_term` items; no new ones
-  are made.)
+  trait Facts.
 
   ## Items
 

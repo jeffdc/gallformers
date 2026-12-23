@@ -6,7 +6,7 @@ defmodule Gallformers.Import.Package do
     * `status` — `:received` (registered) → `:validated` (phase 4 and the
       readiness gate passed; `:invalid` when they did not) → `:resolving` →
       `:awaiting_review` → `:approved` or `:denied` (with `denied_reason`;
-      `Gallformers.Import.deny_package/3`).
+      `Gallformers.Import.deny_package/4`).
     * `problems` — the last validation's problems, as
       `%{"level", "file", "message"}` maps (warnings included).
     * `source_id` — the Source, once matched or created (Task 13).

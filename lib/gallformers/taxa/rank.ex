@@ -32,6 +32,7 @@ defmodule Gallformers.Taxa.Rank do
     :form
   ]
   @positions @ranks |> Enum.with_index() |> Map.new()
+  @by_text Map.new(@ranks, &{Atom.to_string(&1), &1})
 
   @type t ::
           :kingdom
@@ -61,6 +62,10 @@ defmodule Gallformers.Taxa.Rank do
   @doc "Every rank, highest first."
   @spec all() :: [t()]
   def all, do: @ranks
+
+  @doc "The rank `text` names, as a form, a batch or iNaturalist gives it; nil for anything else."
+  @spec parse(term()) :: t() | nil
+  def parse(text), do: Map.get(@by_text, text)
 
   @doc "Species and the ranks below it (an organism, not a group)."
   @spec species_and_below() :: [t()]

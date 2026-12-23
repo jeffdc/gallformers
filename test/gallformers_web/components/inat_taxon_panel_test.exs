@@ -208,10 +208,11 @@ defmodule GallformersWeb.InatTaxonPanelTest do
   defmodule HostLive do
     use Phoenix.LiveView
 
-    def mount(_params, %{"start" => start}, socket) do
+    def mount(_params, %{"start" => start} = session, socket) do
       {:ok,
        Phoenix.Component.assign(socket,
          start: start,
+         answering: session["answering"] == true,
          said: [],
          actor: Gallformers.DataCase.test_actor()
        )}
@@ -229,14 +230,15 @@ defmodule GallformersWeb.InatTaxonPanelTest do
         actor={@actor}
         start={@start}
         back
-        answering
+        answering={@answering}
       />
       """
     end
   end
 
-  defp host(conn, start) do
-    {:ok, view, _html} = live_isolated(conn, HostLive, session: %{"start" => start})
+  defp host(conn, start, session \\ %{}) do
+    session = Map.put(session, "start", start)
+    {:ok, view, _html} = live_isolated(conn, HostLive, session: session)
     view
   end
 
@@ -278,6 +280,16 @@ defmodule GallformersWeb.InatTaxonPanelTest do
 
       assert Enum.find(Taxa.get_taxon!(arguti.id).names, &(&1.status == :accepted)).authorship ==
                "Focke"
+    end
+
+    test "answering a question, Add hands the choice back and brings nothing in", %{conn: conn} do
+      rubus_tree()
+      view = host(conn, {:taxon, 1_449_402, "Rubus pensilvanicus"}, %{"answering" => true})
+      render_async(view)
+      view |> element("[data-role=inat-add]") |> render_click()
+
+      assert view |> element("#said") |> render() =~ "chosen:"
+      assert Taxa.resolve_name("Arguti") == :none
     end
 
     test "opened from its caller's search: “Other results” and Close go back", %{conn: conn} do

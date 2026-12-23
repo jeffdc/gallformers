@@ -21,7 +21,10 @@ defmodule Gallformers.DoclingFixtures do
       text(4, "Figure 1. A gall.")
     ]
 
-    header = [cell("Species", 0, 0), cell("Count", 0, 1), cell("Note", 0, 2)]
+    header =
+      for {text, col} <- [{"Species", 0}, {"Count", 1}, {"Note", 2}],
+          do: text |> cell(0, col) |> Map.put("column_header", true)
+
     row = [cell("Torymus sp.", 1, 0), cell("14", 1, 1), cell("reared", 1, 2)]
     spanning = cell("Parasitoids", 2, 0, 3)
 

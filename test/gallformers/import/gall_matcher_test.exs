@@ -779,6 +779,14 @@ defmodule Gallformers.Import.GallMatcherTest do
       assert best == ctx.toothed.id
     end
 
+    test "a Host decided new is matched by as one held", ctx do
+      [inducer, host] = genus_taxa(ctx)
+      taxa = [inducer, %{host | resolution: :new, method: "decision"}]
+      statements = match([toothed_gall("Toothed rosinweed cryptic stem gall")], taxa)
+      assert [%{candidate_ids: [id]}] = Map.values(statements)
+      assert id == ctx.toothed.id
+    end
+
     test "with no epithet in common, the entries sharing descriptive words are offered", ctx do
       other = plant_fixture(name: "Silphium terebinthinaceum", parent: ctx.silphium)
 

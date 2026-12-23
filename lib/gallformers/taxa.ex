@@ -185,6 +185,18 @@ defmodule Gallformers.Taxa do
   def follows_facts?(%Taxon{kingdom: kingdom}), do: follows_facts?(kingdom)
   def follows_facts?(kingdom), do: kingdom != "Plantae"
 
+  @doc """
+  Whether `taxon` (a taxon, or the kingdom and rank of one to be) is a plant
+  at species rank or below: one with a Host range and page.
+  """
+  @spec host_plant?(%{
+          required(:kingdom) => String.t() | nil,
+          required(:rank) => Rank.t() | nil,
+          optional(atom()) => term()
+        }) :: boolean()
+  def host_plant?(%{kingdom: kingdom, rank: rank}),
+    do: kingdom == "Plantae" and rank in Rank.species_and_below()
+
   @doc "A taxon's accepted name."
   @spec accepted_name(taxon_ref()) :: String.t()
   def accepted_name(%Taxon{names: names}) when is_list(names) do
@@ -689,6 +701,15 @@ defmodule Gallformers.Taxa do
       |> TaxonInaturalist.changeset(%{inat_id: inat_id})
       |> Repo.insert_or_update()
       |> unwrap_or_rollback()
+    end)
+  end
+
+  @doc "Takes `taxon`'s link to iNaturalist away, in a transaction audited as `actor`."
+  @spec clear_inat(Actor.t(), taxon_ref()) :: {:ok, :cleared}
+  def clear_inat(%Actor{} = actor, taxon) do
+    Audit.transaction(actor, "taxa.clear_inat", fn ->
+      Repo.delete_all(from(l in TaxonInaturalist, where: l.taxon_id == ^taxon_id(taxon)))
+      :cleared
     end)
   end
 
@@ -1301,6 +1322,20 @@ defmodule Gallformers.Taxa do
       [] -> :none
       [taxon] -> {:ok, taxon}
       taxa -> {:ambiguous, taxa}
+    end
+  end
+
+  @doc """
+  Every taxon that holds `name`, matched as `resolve_name/2` matches it
+  (same options): those it is the accepted name of first, then by ID. The
+  one check of whether the tree holds a name already.
+  """
+  @spec holding(String.t(), keyword()) :: [Taxon.t()]
+  def holding(name, opts \\ []) do
+    case resolve_name(name, opts) do
+      {:ok, taxon} -> [taxon]
+      {:ambiguous, taxa} -> Enum.sort_by(taxa, &(&1.matched_name.status != :accepted))
+      :none -> []
     end
   end
 

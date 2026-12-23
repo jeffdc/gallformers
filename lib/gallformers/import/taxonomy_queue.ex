@@ -590,14 +590,18 @@ defmodule Gallformers.Import.TaxonomyQueue do
   After `op` on attribution `attribution_id`: a reopened statement is asked
   again (its latest question reopened), and so are the older statements in
   its slot whose questions its acceptance closed as history, where the
-  rules call for them now.
+  rules call for them now. Of one about to be withdrawn (`:withdraw`, an
+  undone iNaturalist import's), only the older ones are asked.
   """
-  @spec asked_again(op(), integer()) :: :ok
+  @spec asked_again(op() | :withdraw, integer()) :: :ok
   def asked_again(:reopen, attribution_id) do
     history = closed_as_history(attribution_id)
     :ok = ask_again(attribution_id)
     Enum.each(history, &ask_again/1)
   end
+
+  def asked_again(:withdraw, attribution_id),
+    do: attribution_id |> closed_as_history() |> Enum.each(&ask_again/1)
 
   def asked_again(_op, _attribution_id), do: :ok
 

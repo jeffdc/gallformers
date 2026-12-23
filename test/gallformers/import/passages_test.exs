@@ -57,15 +57,17 @@ defmodule Gallformers.Import.PassagesTest do
                  ref: "#/texts/2",
                  text: "1. ANDRICUS FOO, new species.",
                  page: 1,
-                 heading?: true
+                 kind: :heading,
+                 rows: nil
                },
                %{
                  ref: "#/texts/3",
                  text: "Gall.—A round gall on the twigs of the black oak.",
                  page: 1,
-                 heading?: false
+                 kind: :text,
+                 rows: nil
                },
-               %{ref: "#/texts/7", text: "Type.—No. 1, U.S.N.M.", page: 2, heading?: false}
+               %{ref: "#/texts/7", text: "Type.—No. 1, U.S.N.M.", page: 2, kind: :text, rows: nil}
              ]
     end
 
@@ -78,7 +80,7 @@ defmodule Gallformers.Import.PassagesTest do
     end
 
     test "an item before any heading runs from the start" do
-      assert [%{ref: "#/texts/0", page: 1, heading?: false}] =
+      assert [%{ref: "#/texts/0", page: 1, kind: :text}] =
                Passages.entry(document(), "#/texts/0")
     end
 
@@ -127,8 +129,126 @@ defmodule Gallformers.Import.PassagesTest do
       assert refs(blocks) == ~w(#/texts/0 #/texts/1 #/texts/2 #/texts/3 #/texts/7
                                 #/texts/10 #/texts/11 #/texts/12 #/texts/13)
 
-      assert Enum.filter(blocks, & &1.heading?) |> refs() ==
+      assert Enum.filter(blocks, &(&1.kind == :heading)) |> refs() ==
                ~w(#/texts/1 #/texts/2 #/texts/10 #/texts/12)
+    end
+  end
+
+  # A table whose caption the document lists after it, as Docling does:
+  # a heading row, a row, and a cell spanning the table.
+  defp with_table do
+    cell = fn text, row, col, span, head ->
+      %{
+        "text" => text,
+        "start_row_offset_idx" => row,
+        "start_col_offset_idx" => col,
+        "end_col_offset_idx" => col + span,
+        "column_header" => head
+      }
+    end
+
+    wide = cell.("Reared by us", 2, 0, 2, false)
+
+    table = %{
+      "self_ref" => "#/tables/0",
+      "label" => "table",
+      "prov" => [%{"page_no" => 3}],
+      "captions" => [%{"$ref" => "#/texts/14"}],
+      "children" => [%{"$ref" => "#/texts/14"}],
+      "data" => %{
+        "grid" => [
+          [cell.("Species", 0, 0, 1, true), cell.("Host", 0, 1, 1, true)],
+          [cell.("A. foo", 1, 0, 1, false), cell.("Q. alba", 1, 1, 1, false)],
+          [wide, wide]
+        ]
+      }
+    }
+
+    document()
+    |> Map.put("tables", [table])
+    |> update_in(["texts"], &(&1 ++ [text(14, "Table 1. Pairs.", "caption", 3)]))
+    |> update_in(["body", "children"], &(&1 ++ [%{"$ref" => "#/tables/0"}]))
+  end
+
+  describe "tables" do
+    test "a table keeps its rows, its caption put above it" do
+      assert [_heading, _text, caption, table] = Passages.entry(with_table(), "#/tables/0")
+      assert %{ref: "#/texts/14", kind: :caption, text: "Table 1. Pairs.", rows: nil} = caption
+
+      assert table == %{
+               ref: "#/tables/0",
+               text: "Species | Host\nA. foo | Q. alba\nReared by us",
+               page: 3,
+               kind: :table,
+               rows: [
+                 %{
+                   heading?: true,
+                   cells: [%{text: "Species", span: 1}, %{text: "Host", span: 1}]
+                 },
+                 %{
+                   heading?: false,
+                   cells: [%{text: "A. foo", span: 1}, %{text: "Q. alba", span: 1}]
+                 },
+                 %{heading?: false, cells: [%{text: "Reared by us", span: 2}]}
+               ]
+             }
+    end
+  end
+
+  describe "around/2" do
+    test "gives each quoted item on its own, a table with its caption, and its passage" do
+      around = Passages.around(with_table(), ["#/tables/0", "#/texts/3", "#/texts/99"])
+
+      assert around |> Map.keys() |> Enum.sort() == ["#/tables/0", "#/texts/3"]
+      assert refs(around["#/tables/0"].excerpt) == ["#/texts/14", "#/tables/0"]
+      assert Enum.map(around["#/tables/0"].excerpt, & &1.cited?) == [false, true]
+      assert refs(around["#/texts/3"].excerpt) == ["#/texts/3"]
+
+      assert around["#/texts/3"].passage == Passages.passage(with_table(), ["#/texts/3"])
+    end
+
+    test "a quoted item that isn't shown (a page header) has no excerpt" do
+      assert Passages.around(document(), ["#/texts/5"])["#/texts/5"].excerpt == []
+    end
+  end
+
+  describe "quoted/2" do
+    defp block(text), do: %{text: text, rows: nil}
+
+    test "cuts a text at the quote, as the validator matches it" do
+      assert Passages.quoted(block("On the twigs of the black oak."), "twigs of the  black") ==
+               {:text, {"On the ", "twigs of the black", " oak."}}
+
+      # A word broken over a line is found whole.
+      assert Passages.quoted(block("a glob-\nular gall"), "globular") ==
+               {:text, {"a ", "glob-\nular", " gall"}}
+    end
+
+    test "gives the rows of a table the quote is from" do
+      table = with_table() |> Passages.blocks() |> Enum.find(&(&1.kind == :table))
+
+      assert Passages.quoted(table, "A. foo | Q. alba") == {:rows, [1]}
+      assert Passages.quoted(table, "Q. alba") == {:rows, [1]}
+      assert Passages.quoted(table, "A. foo | Q. alba Reared by us") == {:rows, [1, 2]}
+    end
+
+    test "counts a line break inside a cell as part of its row" do
+      row = fn texts -> %{heading?: false, cells: Enum.map(texts, &%{text: &1, span: 1})} end
+
+      rows = [
+        row.(["Species", "Host"]),
+        row.(["A.\nfoo", "Q. alba"]),
+        row.(["A. bar", "Q. phellos"])
+      ]
+
+      table = %{text: "Species | Host\nA.\nfoo | Q. alba\nA. bar | Q. phellos", rows: rows}
+
+      assert Passages.quoted(table, "A. bar | Q. phellos") == {:rows, [2]}
+    end
+
+    test "is everything for a quote of the whole item, and :error for one not there" do
+      assert Passages.quoted(block("Text"), nil) == :all
+      assert Passages.quoted(block("Text"), "other words") == :error
     end
   end
 end

@@ -65,8 +65,8 @@ defmodule GallformersWeb.Admin.ReviewLive.SourceTextTest do
       {:ok, view, _html} = step(conn, package, "names")
       open_row(view, host)
 
-      passage = "#item-#{host.id}-quotes details[data-role=passage]"
-      assert has_element?(view, "#{passage} summary", "Show the passage")
+      passage = "#item-#{host.id}-quotes [data-role=passage]"
+      assert has_element?(view, "#item-#{host.id}-quotes button", "Show the passage")
 
       assert has_element?(
                view,
@@ -90,14 +90,16 @@ defmodule GallformersWeb.Admin.ReviewLive.SourceTextTest do
 
       assert has_element?(
                view,
-               "#item-#{hedge.id}-quotes details[data-role=passage] [data-cited]",
+               "#item-#{hedge.id}-quotes [data-role=passage] [data-cited]",
                "Torymus developed as an external parasitoid"
              )
     end
   end
 
   describe "Read the Source" do
-    test "opens the whole text, the question's quotes marked; Close shuts it", %{conn: conn} do
+    test "opens the whole text, the question's quotes marked; Back to the question shuts it", %{
+      conn: conn
+    } do
       %{package: package} = awaiting!()
       host = open_item(package, :unresolved_host)
       {:ok, view, _html} = step(conn, package, "names")
@@ -114,7 +116,7 @@ defmodule GallformersWeb.Admin.ReviewLive.SourceTextTest do
       # The page makes room for it.
       assert has_element?(view, "#step-page[data-reading]")
 
-      view |> element("#source-reader button", "Close") |> render_click()
+      view |> element("#source-reader button", "Back to the question") |> render_click()
       refute has_element?(view, "#source-reader")
       refute has_element?(view, "#step-page[data-reading]")
     end
@@ -130,6 +132,17 @@ defmodule GallformersWeb.Admin.ReviewLive.SourceTextTest do
 
       assert has_element?(view, "#source-reader-body mark", "douglasii")
       assert has_element?(view, "#source-reader-hits", "1 passage")
+    end
+
+    test "Look at it in the Source marks that quote's words", %{conn: conn} do
+      %{package: package} = awaiting!()
+      host = open_item(package, :unresolved_host)
+      {:ok, view, _html} = step(conn, package, "names")
+      open_row(view, host)
+
+      view |> element("#item-#{host.id}-quotes [data-role=look]") |> render_click()
+      assert has_element?(view, "#source-reader-body [data-cited] mark", "Q. lobata")
+      refute has_element?(view, "#source-reader-body mark", "misidentifications")
     end
   end
 

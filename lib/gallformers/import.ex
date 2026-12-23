@@ -38,7 +38,7 @@ defmodule Gallformers.Import do
        (`accept_proposals/2`, `Gallformers.Import.Proposals`), having
        rejected those they disagree with (`reject_proposal/2`). Host
        decisions may add a synonym or a plant from WCVP
-       (`Gallformers.Import.HostDecisions`); `candidate_comparison/1` sets a
+       (`Gallformers.Import.NameDecisions`); `candidate_comparison/1` sets a
        name's candidates side by side. The same queue holds rename
        proposals, which come from taxonomy changes rather than packages
        (`Gallformers.Import.GallRenames`, `list_gall_renames/1`). A Trait
@@ -64,7 +64,7 @@ defmodule Gallformers.Import do
   note it: `edit_fact/5`, `Gallformers.Import.FactEdits`), which applying
   honours. `facts_for_source/1` shows a Source's applied Facts the same way.
   Instead of approving, an admin can deny a package or one of its batches
-  (`deny_package/3`, `deny_batch/3`) until it is applied.
+  (`deny_package/4`, `deny_batch/4`) until it is applied.
 
   The review screens list packages and the open queue items of every
   package (`list_packages/1`, `list_open_queue_items/1`). Gallformers' own
@@ -131,6 +131,7 @@ defmodule Gallformers.Import do
       GallComparison,
       GallformersFragment,
       InatTaxa,
+      NameDecisions,
       Package,
       Passages,
       QueueItem,
@@ -139,6 +140,7 @@ defmodule Gallformers.Import do
       Replay,
       ReplayEntry,
       SourceCorrection,
+      Spelling,
       StatementEdit,
       TermCandidate,
       UnusedNames,
@@ -170,10 +172,10 @@ defmodule Gallformers.Import do
   alias Gallformers.Import.GallFacts
   alias Gallformers.Import.GallMatcher
   alias Gallformers.Import.GallRenames
-  alias Gallformers.Import.HostDecisions
   alias Gallformers.Import.InatTaxa
   alias Gallformers.Import.Merge
   alias Gallformers.Import.MissedNames
+  alias Gallformers.Import.NameDecisions
   alias Gallformers.Import.Package
   alias Gallformers.Import.Preview
   alias Gallformers.Import.Proposals
@@ -181,6 +183,7 @@ defmodule Gallformers.Import do
   alias Gallformers.Import.QueueItem
   alias Gallformers.Import.QueueItemNote
   alias Gallformers.Import.ReadingFixes
+  alias Gallformers.Import.RecordRefs
   alias Gallformers.Import.Replay
   alias Gallformers.Import.ReplayEntry
   alias Gallformers.Import.ReplayExport
@@ -191,6 +194,7 @@ defmodule Gallformers.Import do
   alias Gallformers.Import.SourceCorrections
   alias Gallformers.Import.SourceEdits
   alias Gallformers.Import.SourceStep
+  alias Gallformers.Import.Spelling
   alias Gallformers.Import.SplitQuestions
   alias Gallformers.Import.StableRef
   alias Gallformers.Import.StatementEdit
@@ -502,6 +506,10 @@ defmodule Gallformers.Import do
       Audit.transaction(actor, "import.resolve_package", fn ->
         package = lock_package(package.id)
         if package.status not in @resolvable, do: Repo.rollback(:not_resolvable)
+
+        # Its arrival: what it asks depends on what the tree holds by now.
+        if package.status != :awaiting_review,
+          do: ReplayLog.append!(:package_delivered, %{"package" => package.key})
 
         package
         |> resolve(files)
@@ -871,13 +879,6 @@ defmodule Gallformers.Import do
   end
 
   @doc """
-  Every Source's statement of each of `fact_ids`, by Fact ID, oldest first
-  (`Gallformers.Import.FactsView.statements/1`).
-  """
-  @spec fact_statements([integer()]) :: %{integer() => [FactsView.statement()]}
-  defdelegate fact_statements(fact_ids), to: FactsView, as: :statements
-
-  @doc """
   The taxon and Gall statements of `batch_ids` with these refs, in one
   query, by `{batch_id, ref}`: what the queue items of several packages
   speak of (`pairs` is `[{batch_id, ref}]`).
@@ -1100,7 +1101,7 @@ defmodule Gallformers.Import do
   records it.
 
   A Host decision that adds a synonym or a plant adds it first
-  (`Gallformers.Import.HostDecisions`). A Gall decision may leave out
+  (`Gallformers.Import.NameDecisions`). A Gall decision may leave out
   statements the Source gets wrong and read a Host name in the Source's
   sense, recording that sense on the plant first
   (`Gallformers.Import.GallDecisions`). A synonym question may be decided by
@@ -1122,18 +1123,28 @@ defmodule Gallformers.Import do
   one a later resolution removed (its statement no longer needs anyone);
   `{:error, changeset}` (errors on `:decision`) for a decision that does
   not fit the item.
+
+  `opts`: `:carried_out`, the log's entries of the tree edits
+  `Gallformers.Import.Replay` made for a replayed decision, in the same
+  transaction, kept with it for Undo and for denying its package;
+  `:files`, the package's files, when read already; and `:create`, false
+  for a name decided new in a log older than such decisions
+  creating their taxon, which approving its package then creates.
   """
-  @spec decide_queue_item(Actor.t(), QueueItem.t(), map()) ::
+  @spec decide_queue_item(Actor.t(), QueueItem.t(), map(), keyword()) ::
           {:ok, QueueItem.t()} | {:error, :already_decided | :gone | Changeset.t() | term()}
+  def decide_queue_item(actor, item, decision, opts \\ [])
+
   def decide_queue_item(
         %Actor{} = actor,
         %QueueItem{kind: :taxonomy_acceptance} = item,
-        decision
+        decision,
+        _opts
       ),
       do: decide_taxonomy_question(actor, item, decision)
 
-  def decide_queue_item(%Actor{} = actor, %QueueItem{} = item, decision) do
-    files = decision_files(item.package_id, [item])
+  def decide_queue_item(%Actor{} = actor, %QueueItem{} = item, decision, opts) do
+    files = Keyword.get_lazy(opts, :files, fn -> decision_files(item.package_id, [item]) end)
 
     Audit.transaction(actor, "import.decide_queue_item", fn ->
       # The package first, as resolving locks it before its items.
@@ -1142,9 +1153,47 @@ defmodule Gallformers.Import do
       if item == nil, do: Repo.rollback(:gone)
       if item.status == :decided, do: Repo.rollback(:already_decided)
 
-      item = actor |> decide(item, package, decision, files) |> unwrap_or_rollback()
+      item = actor |> decide(item, package, decision, files, opts) |> unwrap_or_rollback()
       settle(package, [item], files)
       item
+    end)
+  end
+
+  @doc """
+  Decides `items` (one question, or a group of identical disputes) with a
+  taxon brought in from iNaturalist: imports it as `record_inat_taxon/3`
+  does and decides with what `decision` makes of its ID, in one
+  transaction, so a refused decision leaves nothing and Undo takes the
+  import back with it. Returns the items decided, or the import's or the
+  decision's error.
+  """
+  @spec decide_with_inat_taxon(
+          Actor.t(),
+          QueueItem.t() | [QueueItem.t()],
+          InatTaxa.plan(),
+          InatTaxa.choices(),
+          (integer() -> map())
+        ) :: {:ok, [QueueItem.t()]} | {:error, term()}
+  def decide_with_inat_taxon(%Actor{} = actor, items, plan, choices, decision)
+      when is_function(decision, 1) do
+    [first | _] = items = List.wrap(items)
+    # Read before anything is locked.
+    files = decision_files(first.package_id, items)
+
+    Audit.transaction(actor, "import.decide_with_inat_taxon", fn ->
+      # The package first, as a decision locks it before the tree.
+      if first.package_id, do: lock_package(first.package_id)
+
+      {imported, logged} =
+        ReplayLog.collect(fn -> InatTaxa.carry_out(actor, plan, choices) end)
+
+      %{taxon_id: taxon_id} = unwrap_or_rollback(imported)
+      opts = [carried_out: logged, files: files]
+
+      case items do
+        [item] -> [unwrap_or_rollback(decide_queue_item(actor, item, decision.(taxon_id), opts))]
+        group -> unwrap_or_rollback(decide_group(actor, group, decision.(taxon_id), opts))
+      end
     end)
   end
 
@@ -1218,18 +1267,20 @@ defmodule Gallformers.Import do
   `{:error, :not_one_group}` unless `items` are disputes of one package
   sharing a group, every exception among them; `{:error, :invalid_decision}`
   for another decision; `{:error, :already_decided}` or `{:error, :gone}`
-  when one of them is decided or removed since it was listed.
+  when one of them is decided or removed since it was listed. `opts` as
+  `decide_queue_item/4` takes them, `:carried_out` kept with the first.
   """
-  @spec decide_group(Actor.t(), [QueueItem.t()], map()) ::
+  @spec decide_group(Actor.t(), [QueueItem.t()], map(), keyword()) ::
           {:ok, [QueueItem.t()]}
           | {:error, :not_one_group | :invalid_decision | :already_decided | :gone | term()}
-  def decide_group(%Actor{} = actor, items, decision) when is_list(items) and is_map(decision) do
+  def decide_group(%Actor{} = actor, items, decision, opts \\ [])
+      when is_list(items) and is_map(decision) do
     items = Enum.uniq_by(items, & &1.id)
 
     with {:ok, chosen, except} <- group_decision(decision),
          :ok <- one_group(items, except) do
       package_id = hd(items).package_id
-      files = decision_files(package_id, items)
+      files = Keyword.get_lazy(opts, :files, fn -> decision_files(package_id, items) end)
       ids = Enum.map(items, & &1.id)
 
       Audit.transaction(actor, "import.decide_group", fn ->
@@ -1246,9 +1297,9 @@ defmodule Gallformers.Import do
         end
 
         decided =
-          for item <- current do
+          for {item, opts} <- Enum.zip(current, Stream.concat([opts], Stream.cycle([[]]))) do
             actor
-            |> decide(item, package, group_choice(item, chosen, except), files)
+            |> decide(item, package, group_choice(item, chosen, except), files, opts)
             |> unwrap_or_rollback()
           end
 
@@ -1488,21 +1539,24 @@ defmodule Gallformers.Import do
   # locked, or nil), inside the caller's transaction, and logs it. The
   # package is not resolved again (`settle/3`). {:ok, item}, or {:error,
   # changeset} for a decision that does not fit.
-  defp decide(actor, item, package, decision, files) do
+  defp decide(actor, item, package, decision, files, opts \\ []) do
     decision = TraitTerms.remembered(item, decision)
 
     changeset =
       item
       |> QueueItem.decide_changeset(decision, actor)
-      |> Queue.validate_decision(item, decision)
+      |> Queue.validate_decision(item, decision, opts)
 
     if changeset.valid? do
       # What carrying it out logged, and what it says it moved besides
       # (a split's answer), kept with the decision for Undo.
       {{decision, moved}, logged} =
-        ReplayLog.collect(fn -> actor |> carry_out(item, decision) |> carried_or_rollback() end)
+        ReplayLog.collect(fn ->
+          actor |> carry_out(item, decision, opts) |> carried_or_rollback()
+        end)
 
-      carried_out = Enum.map(logged, &entry_json/1) ++ moved
+      carried_out =
+        Enum.map(Keyword.get(opts, :carried_out, []) ++ logged, &entry_json/1) ++ moved
 
       item =
         changeset
@@ -1523,9 +1577,9 @@ defmodule Gallformers.Import do
     end
   end
 
-  defp carry_out(actor, item, decision) do
+  defp carry_out(actor, item, decision, opts) do
     cond do
-      HostDecisions.host?(item) -> HostDecisions.carry_out(actor, item, decision)
+      NameDecisions.name?(item) -> NameDecisions.carry_out(actor, item, decision, opts)
       GallDecisions.gall?(item) -> GallDecisions.carry_out(actor, item, decision)
       Disputes.host?(item) -> GallDecisions.carry_out(actor, item, decision)
       SynonymDecisions.synonym?(item) -> SynonymDecisions.carry_out(actor, item, decision)
@@ -1877,9 +1931,9 @@ defmodule Gallformers.Import do
   defp refresh_batch_status(_batch), do: :ok
 
   # The decision, keyed by stable references (`decision_key/1`); a decision
-  # that may have changed the tree keeps the entries carrying it out
-  # logged before it (`"carried_out"`), and a split's answer what it
-  # moved, for Undo (`Gallformers.Import.Undo`).
+  # that may have changed the tree, or brought a taxon in, keeps the
+  # entries carrying it out logged before it (`"carried_out"`), and a
+  # split's answer what it moved, for Undo (`Gallformers.Import.Undo`).
   defp log_decision(%QueueItem{} = item, carried_out) do
     payload = %{"decision" => StableRef.encode_decision(item.decision)}
 
@@ -1890,7 +1944,7 @@ defmodule Gallformers.Import do
       end
 
     payload =
-      if Undo.tree_item?(item),
+      if carried_out != [] or Undo.tree_item?(item),
         do: Map.put(payload, "carried_out", carried_out),
         else: payload
 
@@ -1973,7 +2027,7 @@ defmodule Gallformers.Import do
       item = item.id |> lock_item() |> undoable(package)
       ops = item |> carried_out() |> Undo.reversal() |> unwrap_or_rollback()
       key = decision_key(item)
-      undo(actor, item, package, ops, files, key)
+      undo(actor, item, package, files, key, %{"reverse" => ops})
     end)
   end
 
@@ -1986,13 +2040,24 @@ defmodule Gallformers.Import do
           {:ok, [QueueItem.t() | nil]} | {:error, Undo.refusal() | term()}
   def undo_decisions(%Actor{} = actor, items) when is_list(items) do
     Audit.transaction(actor, "import.undo_decision", fn ->
-      for item <- items do
-        case undo_decision(actor, item) do
-          {:ok, undone} -> undone
-          {:error, reason} -> Repo.rollback(reason)
-        end
-      end
+      undone =
+        items
+        |> Enum.sort_by(&decision_id/1, :desc)
+        |> Map.new(fn item ->
+          {item.id, actor |> undo_decision(item) |> unwrap_or_rollback()}
+        end)
+
+      Enum.map(items, &undone[&1.id])
     end)
+  end
+
+  # The first decision of a group holds what it brought in, which the others
+  # name: the latest goes first.
+  defp decision_id(item) do
+    case decision_entry(item) do
+      nil -> 0
+      entry -> entry.id
+    end
   end
 
   @doc "Why `undo_decision/2` refused, in words, with the record to change instead (`Gallformers.Import.Undo.refusal/1`)."
@@ -2003,7 +2068,8 @@ defmodule Gallformers.Import do
   Replays a logged undo (`Gallformers.Import.Replay`): `item` (found by
   the entry's key, or nil when no item asks any more) is reopened if
   decided, the logged reverse tree edits made where not done already, and
-  `package` (or nil) resolved again, logged again with `key`.
+  `package` (or nil) resolved again, logged again with `key`, as
+  `"replayed"`: how a replay run again knows how far it got.
   """
   @spec replay_undo(Actor.t(), QueueItem.t() | nil, Package.t() | nil, map(), map()) ::
           {:ok, QueueItem.t() | nil} | {:error, term()}
@@ -2013,7 +2079,8 @@ defmodule Gallformers.Import do
     Audit.transaction(actor, "import.undo_decision", fn ->
       package = package && lock_package(package.id)
       item = item && lock_item(item.id)
-      undo(actor, item, package, List.wrap(payload["reverse"]), files, key)
+      reverse = List.wrap(payload["reverse"])
+      undo(actor, item, package, files, key, %{"reverse" => reverse, "replayed" => true})
     end)
   end
 
@@ -2048,25 +2115,26 @@ defmodule Gallformers.Import do
   # `:queue_decision` entry. A decision that may have changed the tree and
   # kept nothing was made before decisions kept them.
   defp carried_out(%QueueItem{} = item) do
-    if Undo.tree_item?(item) do
-      key = decision_key(item)
+    case decision_entry(item) do
+      %ReplayEntry{payload: %{"carried_out" => entries}} when is_list(entries) ->
+        entries
 
-      entry =
-        Repo.one(
-          from(e in ReplayEntry,
-            where: e.kind == :queue_decision and e.key == ^key,
-            order_by: [desc: e.id],
-            limit: 1
-          )
-        )
-
-      case entry do
-        %ReplayEntry{payload: %{"carried_out" => entries}} when is_list(entries) -> entries
-        _ -> Repo.rollback({:cannot_undo, :no_record})
-      end
-    else
-      []
+      _ ->
+        if Undo.tree_item?(item), do: Repo.rollback({:cannot_undo, :no_record}), else: []
     end
+  end
+
+  # The latest `:queue_decision` entry of a decided item, or nil.
+  defp decision_entry(item) do
+    key = decision_key(item)
+
+    Repo.one(
+      from(e in ReplayEntry,
+        where: e.kind == :queue_decision and e.key == ^key,
+        order_by: [desc: e.id],
+        limit: 1
+      )
+    )
   end
 
   # The package's files when an undo will resolve it again; nil otherwise,
@@ -2081,9 +2149,9 @@ defmodule Gallformers.Import do
   defp undo_files(_package), do: nil
 
   # Inside the caller's transaction (the package locked): puts back what
-  # decided `item` changed, reopens it, makes the reverse tree edits `ops`,
-  # resolves the package again and logs the undo under `key`.
-  defp undo(actor, item, package, ops, files, key) do
+  # decided `item` changed, reopens it, makes the reverse tree edits
+  # (`"reverse"`), resolves the package again and logs the undo under `key`.
+  defp undo(actor, item, package, files, key, %{"reverse" => ops} = payload) do
     item =
       case item do
         %QueueItem{status: :decided} ->
@@ -2100,7 +2168,7 @@ defmodule Gallformers.Import do
     if package && files && package.status in @resolvable,
       do: resolve(Repo.get!(Package, package.id), files)
 
-    ReplayLog.append!(:queue_decision_undone, key, %{"reverse" => ops})
+    ReplayLog.append!(:queue_decision_undone, key, payload)
     item && (Repo.get(QueueItem, item.id) || asked_now(item))
   end
 
@@ -2658,17 +2726,22 @@ defmodule Gallformers.Import do
   @doc """
   Denies a package: it and its batches become `:denied` with `reason` (the
   same for each), and its open queue items are dropped (decided ones are
-  kept), so nothing of it is applied. The replay log records it by the
-  package's key.
+  kept), so nothing of it is applied. The taxa its decisions created are
+  deleted, each unless a curator edited it or something else uses it since
+  (a name split off goes back to its taxon), and what they brought in from
+  iNaturalist is taken back whole, on the same terms. The replay log records it by
+  the package's key, with each deletion before it (`"carried_out"`); a
+  replay makes those (`opts[:deletions]`, a function giving `:ok` or an
+  error) and works out none.
 
   Refused (`{:error, :not_deniable}`) for a package approved or denied
   already, or with a batch applied (deny its other batches one by one,
-  `deny_batch/3`). `{:error, changeset}` (errors on `:denied_reason`) when
+  `deny_batch/4`). `{:error, changeset}` (errors on `:denied_reason`) when
   `reason` is blank.
   """
-  @spec deny_package(Actor.t(), Package.t(), String.t() | nil) ::
+  @spec deny_package(Actor.t(), Package.t(), String.t() | nil, keyword()) ::
           {:ok, Package.t()} | {:error, :not_deniable | Changeset.t()}
-  def deny_package(%Actor{} = actor, %Package{} = package, reason) do
+  def deny_package(%Actor{} = actor, %Package{} = package, reason, opts \\ []) do
     Audit.transaction(actor, "import.deny_package", fn ->
       package = lock_package(package.id)
       batches = list_batches(package)
@@ -2678,17 +2751,16 @@ defmodule Gallformers.Import do
 
       package = deny_whole_package(package, batches, reason)
 
-      ReplayLog.append!(:package_denied, %{"package" => package.key}, %{
-        "reason" => package.denied_reason
-      })
-
+      payload = denial(actor, package, package.denied_reason, opts)
+      ReplayLog.append!(:package_denied, %{"package" => package.key}, payload)
       package
     end)
   end
 
   @doc """
   Denies one batch of a package: it becomes `:denied` with `reason` and its
-  open queue items are dropped (decided ones are kept). Resolving and
+  open queue items are dropped (decided ones are kept). The taxa its
+  decisions created go as for `deny_package/4`. Resolving and
   applying the package leave it out; the package waits on for its other
   batches, and is denied too when none is left that is not denied. The
   replay log records it by the package's key and the producer's
@@ -2698,9 +2770,9 @@ defmodule Gallformers.Import do
   or of a package approved or denied. `{:error, changeset}` (errors on
   `:denied_reason`) when `reason` is blank.
   """
-  @spec deny_batch(Actor.t(), Batch.t(), String.t() | nil) ::
+  @spec deny_batch(Actor.t(), Batch.t(), String.t() | nil, keyword()) ::
           {:ok, Batch.t()} | {:error, :not_deniable | Changeset.t()}
-  def deny_batch(%Actor{} = actor, %Batch{} = batch, reason) do
+  def deny_batch(%Actor{} = actor, %Batch{} = batch, reason, opts \\ []) do
     Audit.transaction(actor, "import.deny_batch", fn ->
       package = lock_package(batch.package_id)
       batch = Repo.one!(from(b in Batch, where: b.id == ^batch.id, lock: "FOR UPDATE"))
@@ -2711,19 +2783,129 @@ defmodule Gallformers.Import do
       batch = batch |> Batch.deny_changeset(reason) |> Repo.update() |> unwrap_or_rollback()
       Repo.delete_all(from(q in QueueItem, where: q.batch_id == ^batch.id and q.status == :open))
 
-      ReplayLog.append!(
-        :batch_denied,
-        %{"package" => package.key, "batch_id" => batch.producer_batch_id},
-        %{"reason" => batch.denied_reason}
-      )
-
       batches = list_batches(package)
 
       if Enum.all?(batches, &(&1.status == :denied)),
         do: deny_whole_package(package, batches, batch.denied_reason)
 
+      ReplayLog.append!(
+        :batch_denied,
+        %{"package" => package.key, "batch_id" => batch.producer_batch_id},
+        denial(actor, package, batch.denied_reason, opts)
+      )
+
       batch
     end)
+  end
+
+  # A denial's replay payload, once what goes with it is deleted.
+  defp denial(actor, package, reason, opts) do
+    deletions = Keyword.get(opts, :deletions, fn -> delete_created(actor, package) end)
+
+    {:ok, logged} =
+      ReplayLog.collect(fn ->
+        with {:error, why} <- deletions.(), do: Repo.rollback(why)
+      end)
+
+    case Enum.map(logged, &entry_json/1) do
+      [] -> %{"reason" => reason}
+      entries -> %{"reason" => reason, "carried_out" => entries}
+    end
+  end
+
+  # Deletes the taxa the decisions on the package's denied batches created,
+  # the newest first, each unless a curator has edited it since or something
+  # outside those batches uses it. A batch denied earlier counts too: what
+  # it created may have been kept for one denied only now. An iNaturalist
+  # import goes whole (`take_import_back/4`).
+  defp delete_created(actor, package) do
+    denied = for batch <- list_batches(package), batch.status == :denied, do: batch.id
+
+    from(q in QueueItem,
+      where: q.package_id == ^package.id and q.batch_id in ^denied and q.status == :decided
+    )
+    |> Repo.all()
+    |> Enum.flat_map(fn item ->
+      for entry <- List.wrap(decision_entry(item)), do: {item, entry}
+    end)
+    |> Enum.sort_by(fn {_item, entry} -> entry.id end, :desc)
+    |> Enum.each(fn {item, entry} ->
+      carried_out = List.wrap(entry.payload["carried_out"])
+
+      with {:ok, ops} <- Undo.reversal(carried_out) do
+        if Undo.import?(carried_out),
+          do: take_import_back(actor, item, ops, denied),
+          else: delete_created_by(actor, item, ops, denied)
+      end
+    end)
+  end
+
+  # A taxon brought in from iNaturalist goes back whole, with what was moved
+  # under it and iNaturalist's statements, or, when something else uses a
+  # taxon it made, stays whole.
+  defp take_import_back(actor, item, ops, denied) do
+    if unedited?(item) do
+      {deletions, edits} = Enum.split_with(ops, &(&1["op"] == "delete_taxon"))
+
+      ReplayLog.attempt(fn ->
+        :ok = actor |> reverse_decision(decision_key(item), edits) |> unwrap_or_rollback()
+
+        delete_unused(actor, Undo.deleted_taxa(deletions), denied)
+      end)
+    end
+  end
+
+  # Deletes `taxon_ids` in order, up to one something else uses (`:cancel`).
+  defp delete_unused(actor, taxon_ids, denied) do
+    Enum.reduce_while(taxon_ids, :ok, fn taxon_id, :ok ->
+      if RecordRefs.used_outside?(taxon_id, denied) do
+        {:halt, :cancel}
+      else
+        actor |> record_deletion({:taxon, taxon_id}) |> unwrap_or_rollback()
+        {:cont, :ok}
+      end
+    end)
+  end
+
+  @doc false
+  # A denial's, and its replay's (`Gallformers.Import.Replay`): makes the
+  # reverse tree edits `ops` of the decision logged under `key`.
+  @spec reverse_decision(Actor.t(), map(), [map()]) :: {:ok, :ok} | {:error, term()}
+  def reverse_decision(%Actor{} = actor, key, ops) do
+    Audit.transaction(actor, "import.reverse_decision", fn ->
+      :ok = Undo.run(actor, ops)
+      ReplayLog.append!(:decision_reversed, key, %{"reverse" => ops})
+      :ok
+    end)
+  end
+
+  # What one decision created (`ops` its reverse edits), while the taxon it
+  # is stored with is one of them: a decision whose taxon is gone names none,
+  # and one of that name added since is another's. The name a split took goes
+  # back once the species made of it is gone.
+  defp delete_created_by(actor, item, ops, denied) do
+    created = Undo.deleted_taxa(ops)
+
+    if item.decision["taxon_id"] in created and unedited?(item) do
+      for taxon_id <- created,
+          not RecordRefs.used_outside?(taxon_id, denied),
+          do: actor |> record_deletion({:taxon, taxon_id}) |> unwrap_or_rollback()
+
+      if Taxa.get_taxon(item.decision["taxon_id"]) == nil, do: give_back(actor, ops)
+    end
+  end
+
+  defp unedited?(item) do
+    transaction_id = Undo.decision_transaction(item.id)
+    transaction_id != nil and Undo.edited_since(transaction_id, questions: false) == nil
+  end
+
+  defp give_back(actor, ops) do
+    for %{"op" => "add_synonym"} = op <- ops,
+        {:ok, taxon_id} <- [StableRef.resolve_taxon(op["taxon"])] do
+      opts = [sensu: op["sensu"], authorship: op["authorship"]]
+      :ok = actor |> Spelling.ensure_synonym(taxon_id, op["name"], opts) |> or_rollback()
+    end
   end
 
   # Inside the caller's transaction, the package row locked: the package
@@ -3323,8 +3505,13 @@ defmodule Gallformers.Import do
 
   # The stable key and payload, taken before the edit changes any name.
   defp edit_entry({:place, taxon, parent}) do
+    from = Taxa.get_taxon!(taxon_id(taxon)).parent_id
+
     {%{"op" => "place", "taxon" => StableRef.taxon(taxon_id(taxon))},
-     %{"parent" => parent && StableRef.taxon(taxon_id(parent))}}
+     %{
+       "parent" => parent && StableRef.taxon(taxon_id(parent)),
+       "from" => from && StableRef.taxon(from)
+     }}
   end
 
   defp edit_entry({:rename, taxon, new_name}),
@@ -3340,7 +3527,8 @@ defmodule Gallformers.Import do
        "parent" => attrs[:parent_id] && StableRef.taxon(attrs[:parent_id]),
        "kingdom" => attrs[:kingdom],
        "origin" => to_string(attrs[:origin] || :curated)
-     }}
+     }
+     |> StableRef.with_sensu(attrs[:sensu])}
   end
 
   defp edit_entry(edit), do: TaxonomyEdits.entry(edit)
@@ -3435,6 +3623,14 @@ defmodule Gallformers.Import do
   defdelegate record_taxon_created(actor, attrs, child_ids, entries),
     to: TaxonomyAdmin,
     as: :create_taxon
+
+  @doc "Why a taxon can't be added by hand without a parent (`Gallformers.Import.TaxonomyAdmin.parent_problem/2`)."
+  @spec new_taxon_parent_problem(Taxa.Rank.t(), integer() | nil) :: String.t() | nil
+  defdelegate new_taxon_parent_problem(rank, parent_id), to: TaxonomyAdmin, as: :parent_problem
+
+  @doc "Why a taxon can't be added by hand with a Host range (`Gallformers.Import.TaxonomyAdmin.range_problem/2`)."
+  @spec new_taxon_range_problem(map(), [TaxonomyAdmin.range_entry()]) :: String.t() | nil
+  defdelegate new_taxon_range_problem(taxon, entries), to: TaxonomyAdmin, as: :range_problem
 
   @doc """
   Adds a plant from its WCVP record at the record's rank, a genus under its
