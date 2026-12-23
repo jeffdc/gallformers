@@ -40,7 +40,7 @@ jobs:
         with:
           fetch-depth: 0
       - id: changes
-        uses: jeffdc/heartwood/guardrails/actions/changes@v0.2.7
+        uses: jeffdc/heartwood/guardrails/actions/changes@v0.2.6
 
   elixir-audit:
     name: Elixir Security Audit
