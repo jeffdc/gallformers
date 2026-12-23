@@ -10,12 +10,16 @@ defmodule GallformersWeb.Admin.InatTaxonPanel do
   Attributes: `id`, `actor`, `start` (`{:taxon, inat_id, matched}` to open
   on a taxon, `{:query, name}` to search for a name, nil for an empty
   search), `back` (opened from a search of its caller's: "← Other results"
-  closes it), `answering` (a question is answered with the taxon), `class`
+  closes it), `answering` (a question is answered with the taxon: Add hands
+  the choice back instead of bringing it in), `class`
   (the panel's placement in its caller's layout, e.g. its grid column).
 
   It tells its caller, as `{GallformersWeb.Admin.InatTaxonPanel, message}`
   sent to the LiveView: `{:imported, taxon_id}` once the taxon is in our
-  tree, `:close` on Close, Cancel, or "← Other results" back to the
+  tree; with `answering`, `{:chosen, {plan, choices}}` on Add, for the
+  question to be decided with
+  (`Gallformers.Import.decide_with_inat_taxon/5`), which when refused
+  sends the panel why (`send_update/3` with `refused: reason`); `:close` on Close, Cancel, or "← Other results" back to the
   caller's search.
   """
   use GallformersWeb, :live_component
@@ -23,6 +27,7 @@ defmodule GallformersWeb.Admin.InatTaxonPanel do
   alias Gallformers.Import
   alias Gallformers.Sources
   alias Gallformers.Taxa.Rank
+  alias GallformersWeb.Admin.ReviewLive.Answer
   alias GallformersWeb.ReviewComponents
 
   @unreachable "iNaturalist couldn't be reached."
@@ -51,6 +56,8 @@ defmodule GallformersWeb.Admin.InatTaxonPanel do
   end
 
   @impl true
+  def update(%{refused: reason}, socket), do: {:ok, assign(socket, error: refusal(reason))}
+
   def update(assigns, socket) do
     start = Map.get(assigns, :start)
     fresh? = start != socket.assigns.start
@@ -125,13 +132,18 @@ defmodule GallformersWeb.Admin.InatTaxonPanel do
       authorship: socket.assigns.authorship
     }
 
-    case Import.record_inat_taxon(actor, plan, choices) do
-      {:ok, %{taxon_id: taxon_id}} ->
-        send(self(), {__MODULE__, {:imported, taxon_id}})
-        {:noreply, assign(socket, error: nil)}
+    if socket.assigns.answering do
+      send(self(), {__MODULE__, {:chosen, {plan, choices}}})
+      {:noreply, assign(socket, error: nil)}
+    else
+      case Import.record_inat_taxon(actor, plan, choices) do
+        {:ok, %{taxon_id: taxon_id}} ->
+          send(self(), {__MODULE__, {:imported, taxon_id}})
+          {:noreply, assign(socket, error: nil)}
 
-      {:error, reason} ->
-        {:noreply, assign(socket, error: refusal(reason))}
+        {:error, reason} ->
+          {:noreply, assign(socket, error: refusal(reason))}
+      end
     end
   end
 
@@ -211,6 +223,11 @@ defmodule GallformersWeb.Admin.InatTaxonPanel do
   defp refusal(:inactive),
     do: "iNaturalist no longer uses this taxon: bring in the one that replaced it."
 
+  # The question's own refusals.
+  defp refusal(reason) when reason in [:already_decided, :gone, :not_one_group],
+    do: "Nothing was added. #{Answer.refusal(reason)}"
+
+  defp refusal(:no_answer), do: "Nothing was added: choose an answer to the question first."
   defp refusal({:outranked, message}), do: message
   defp refusal({:still_held, message}), do: message
   defp refusal({:rejected, _listener, _reason} = reason), do: Import.taxonomy_refusal(reason)

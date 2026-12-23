@@ -60,7 +60,9 @@ defmodule Gallformers.Import.Replay do
     * `:package_denied` (`%{"package"}`) — the package, registered from its
       files if it is not yet, is denied with the logged reason. What a
       denial deleted or gave back is logged before it (`"carried_out"`),
-      and made again as part of it, never worked out afresh.
+      and made again as part of it, never worked out afresh; so is what it
+      took back of an iNaturalist import (`:decision_reversed`, keyed as its
+      decision, the reverse edits `"reverse"`).
     * `:batch_denied` (`%{"package", "batch_id"}`) — the package is made
       ready as for `:batch_applied`, and the batch denied with the logged
       reason.
@@ -565,6 +567,10 @@ defmodule Gallformers.Import.Replay do
       {:error, reason} -> {:error, reason}
     end
   end
+
+  # Only a denial logs one, and replays it with its own.
+  defp replay(actor, %{kind: :decision_reversed, key: key, payload: %{"reverse" => ops}}),
+    do: ok(Import.reverse_decision(actor, key, ops))
 
   defp replay(actor, %{kind: :merge, key: key}) do
     case Merge.decode(key) do

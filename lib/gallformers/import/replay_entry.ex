@@ -23,7 +23,10 @@ defmodule Gallformers.Import.ReplayEntry do
   `Gallformers.Import.SourceCorrections`) and `:queue_decision_undone` (a
   decided question undone, keyed as its `:queue_decision`:
   `Gallformers.Import.Undo`) and `:package_delivered` (a package's arrival:
-  resolved for the first time, `Gallformers.Import.resolve_package/2`). The log is ordered by `id`.
+  resolved for the first time, `Gallformers.Import.resolve_package/2`) and
+  `:decision_reversed` (what a denial takes back of a taxon the decision
+  brought in from iNaturalist, keyed as its `:queue_decision`). The log is
+  ordered by `id`.
   """
   use Ecto.Schema
   import Ecto.Changeset
@@ -50,7 +53,8 @@ defmodule Gallformers.Import.ReplayEntry do
     :taxonomic_statement,
     :source_correction,
     :queue_decision_undone,
-    :package_delivered
+    :package_delivered,
+    :decision_reversed
   ]
 
   @type kind ::
@@ -76,6 +80,7 @@ defmodule Gallformers.Import.ReplayEntry do
           | :source_correction
           | :queue_decision_undone
           | :package_delivered
+          | :decision_reversed
 
   @type t :: %__MODULE__{
           id: integer() | nil,

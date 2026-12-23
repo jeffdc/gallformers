@@ -53,6 +53,29 @@ defmodule Gallformers.Import.ReplayLog do
     end
   end
 
+  @doc """
+  Runs `fun`, inside the caller's transaction, for what may turn out not to
+  be wanted: unless it returns `:ok`, all it wrote is taken back, its
+  entries with it (a savepoint: `Repo.rollback/1` would end the caller's
+  transaction too).
+  """
+  @spec attempt((-> :ok | :cancel)) :: :ok | :cancel
+  def attempt(fun) when is_function(fun, 0) do
+    collected = Process.get(@collecting)
+    Repo.query!("SAVEPOINT replay_log_attempt")
+
+    case fun.() do
+      :ok ->
+        Repo.query!("RELEASE SAVEPOINT replay_log_attempt")
+        :ok
+
+      :cancel ->
+        Repo.query!("ROLLBACK TO SAVEPOINT replay_log_attempt")
+        if collected, do: Process.put(@collecting, collected)
+        :cancel
+    end
+  end
+
   @doc "Every entry, in order."
   @spec list() :: [ReplayEntry.t()]
   def list, do: Repo.all(from(e in ReplayEntry, order_by: e.id))

@@ -33,7 +33,15 @@ defmodule Gallformers.Import.Undo do
       is removed, a synonym removed is added back (its sensu and
       authorship kept), a taxon created is deleted (its range cleared
       first; refused while anything else names it,
-      `Gallformers.Import.TaxonomyEdits`). A decision made before
+      `Gallformers.Import.TaxonomyEdits`). A taxon brought in from
+      iNaturalist with the decision
+      (`Gallformers.Import.decide_with_inat_taxon/5`) goes the same way,
+      with every rank, child and name ticked: a plant moved goes back where
+      it was, iNaturalist's statements about an animal are withdrawn, so the
+      tree follows those before them (an animal no other statement places
+      goes back where it was too), and a taxon held loses the
+      iNaturalist link it gained. The day's iNaturalist Source stays. A
+      decision made before
       decisions kept them, which may have changed the tree, can't be
       undone here.
     * A dispute dropped: the Trait words it kept as text go.
@@ -78,6 +86,8 @@ defmodule Gallformers.Import.Undo do
 
   alias Gallformers.Audit.Actor
   alias Gallformers.Catalog
+  alias Gallformers.Facts
+  alias Gallformers.Facts.Attribution
   alias Gallformers.Import.BatchStatement
   alias Gallformers.Import.BatchUnmapped
   alias Gallformers.Import.Disputes
@@ -88,7 +98,9 @@ defmodule Gallformers.Import.Undo do
   alias Gallformers.Import.QueueItem
   alias Gallformers.Import.StableRef
   alias Gallformers.Import.SynonymDecisions
+  alias Gallformers.Import.TaxonomicDecisions
   alias Gallformers.Import.TaxonomyEdits
+  alias Gallformers.Import.TaxonomyQueue
   alias Gallformers.Ranges
   alias Gallformers.Repo
   alias Gallformers.Taxa
@@ -344,8 +356,12 @@ defmodule Gallformers.Import.Undo do
   before itself, as `%{"kind", "key", "payload"}`), the newest first, by
   stable reference: `%{"op" => "remove_synonym" | "add_synonym", "taxon",
   "name", "sensu"}` (`"add_synonym"` with the synonym's `"authorship"`
-  too) and `%{"op" => "delete_taxon", "taxon"}`. A taxon's range or WCVP
-  link set when it was created goes with it. A split's answer
+  too) and `%{"op" => "delete_taxon", "taxon"}`. What was set on a taxon
+  when it was created (its range, links, authorship, common names) goes with
+  it. Of an iNaturalist import also `"place"` (back under `"parent"`),
+  `"clear_inat"`, `"remove_common_name"` and `"withdraw_statement"`
+  (`"source", "kind", "fact"`, and `"from"`, where a placement moved its
+  taxon from). A split's answer
   (`"inducer_moved"`, `Gallformers.Import.SplitQuestions.moved/5`) is
   reversed by `%{"op" => "return_inducer", "gall", "from", "to",
   "statements", "reason"}`: exactly the attributions and notes it moved
@@ -415,6 +431,34 @@ defmodule Gallformers.Import.Undo do
             "authorship" => entry["payload"]["authorship"]
           }}
 
+  # A taxon the decision made goes whole, with what was set on it.
+  defp reverse(%{"kind" => "taxonomy_edit", "key" => %{"op" => op} = key} = entry, created)
+       when op in ["set_host_range", "set_wcvp", "set_authorship", "set_inat", "add_common_name"] do
+    if Enum.any?(created, &same_ref?(&1, key["taxon"])),
+      do: :skip,
+      else: reverse_held(op, key["taxon"], entry["payload"])
+  end
+
+  defp reverse(%{"kind" => "taxonomy_edit", "key" => %{"op" => "place"} = key} = entry, _created) do
+    case entry["payload"] do
+      %{"from" => from} -> {:ok, %{"op" => "place", "taxon" => key["taxon"], "parent" => from}}
+      _logged_before -> :error
+    end
+  end
+
+  # iNaturalist's statement goes, and its acceptance with it.
+  defp reverse(%{"kind" => "taxonomic_statement", "key" => key, "payload" => payload}, _created),
+    do:
+      {:ok,
+       payload |> Map.take(["from"]) |> Map.merge(key) |> Map.put("op", "withdraw_statement")}
+
+  defp reverse(%{"kind" => "taxonomic_decision", "key" => %{"op" => "accept"}}, _created),
+    do: :skip
+
+  # The day's iNaturalist Source stays: other imports of the day state by it.
+  defp reverse(%{"kind" => "source_edit", "key" => %{"op" => "create_inaturalist"}}, _created),
+    do: :skip
+
   # A split's answer moved the Inducer from the split taxon to the daughter:
   # back, from the daughter to the split taxon.
   defp reverse(%{"kind" => "inducer_moved", "key" => key, "payload" => payload}, _created) do
@@ -435,11 +479,6 @@ defmodule Gallformers.Import.Undo do
     end
   end
 
-  defp reverse(%{"kind" => "taxonomy_edit", "key" => %{"op" => op} = key}, created)
-       when op in ["set_host_range", "set_wcvp"] do
-    if Enum.any?(created, &same_ref?(&1, key["taxon"])), do: :skip, else: :error
-  end
-
   defp reverse(entry, _created) do
     case created_ref(entry) do
       nil -> :error
@@ -447,10 +486,35 @@ defmodule Gallformers.Import.Undo do
     end
   end
 
+  # The same on a taxon held before the decision.
+  defp reverse_held("set_inat", taxon, _payload),
+    do: {:ok, %{"op" => "clear_inat", "taxon" => taxon}}
+
+  defp reverse_held("add_common_name", taxon, %{"name" => name}),
+    do: {:ok, %{"op" => "remove_common_name", "taxon" => taxon, "name" => name}}
+
+  defp reverse_held(_op, _taxon, _payload), do: :error
+
   defp same_ref?(a, b) when is_map(a) and is_map(b),
     do: a["name"] == b["name"] and a["rank"] == b["rank"]
 
   defp same_ref?(_a, _b), do: false
+
+  @doc """
+  Whether `carried_out` (as `reversal/1` takes it) holds a taxon brought in
+  from iNaturalist: one made or linked, a move, a statement. No decision
+  logs these otherwise.
+  """
+  @spec import?([map()]) :: boolean()
+  def import?(carried_out) when is_list(carried_out) do
+    carried_out
+    |> Enum.map(&entry_map/1)
+    |> Enum.any?(fn entry ->
+      entry["kind"] in ["taxonomic_statement", "source_edit"] or
+        entry["key"]["op"] in ["place", "set_inat", "add_common_name"] or
+        entry["payload"]["origin"] == "inaturalist"
+    end)
+  end
 
   @doc "The taxa the reverse edits `ops` delete, found by their stable references now."
   @spec deleted_taxa([map()]) :: [integer()]
@@ -493,6 +557,42 @@ defmodule Gallformers.Import.Undo do
     end
   end
 
+  defp run_op(actor, %{"op" => "clear_inat", "taxon" => ref}) do
+    with {:ok, taxon_id} <- StableRef.resolve_taxon(ref),
+         do: actor |> Taxa.clear_inat(taxon_id) |> ok_or_rollback()
+  end
+
+  defp run_op(actor, %{"op" => "remove_common_name", "taxon" => ref, "name" => name}) do
+    with {:ok, taxon_id} <- StableRef.resolve_taxon(ref),
+         %{} = common <- Enum.find(Taxa.list_common_names(taxon_id), &(&1.name == name)),
+         do: actor |> Taxa.remove_common_name(common) |> ok_or_rollback()
+  end
+
+  defp run_op(actor, %{"op" => "place", "taxon" => ref, "parent" => parent}) do
+    with {:ok, taxon_id} <- StableRef.resolve_taxon(ref),
+         {:ok, parent_id} <- if(parent, do: StableRef.resolve_taxon(parent), else: {:ok, nil}),
+         do: actor |> Taxa.place(taxon_id, parent_id) |> ok_or_rollback()
+  end
+
+  # Reopened first, so the questions its acceptance closed are asked again.
+  # The Fact goes too when no other Source states it.
+  defp run_op(actor, %{"op" => "withdraw_statement", "kind" => kind} = op) do
+    with {:ok, kind} <- TaxonomicDecisions.kind(kind),
+         {:ok, source_id} <- StableRef.resolve_source(op["source"]),
+         {:ok, key} <- TaxonomicDecisions.decode_key(kind, op["fact"]),
+         {:ok, fact_id} when is_integer(fact_id) <- Taxa.find_act_fact(kind, key),
+         %Attribution{id: id} <- Facts.get_attribution(fact_id, source_id) do
+      actor |> Facts.reopen(id) |> ok_or_rollback()
+      :ok = TaxonomyQueue.asked_again(:withdraw, id)
+      actor |> Facts.remove_attribution(fact_id, source_id) |> ok_or_rollback()
+
+      if Facts.list_attributions(fact_id) == [],
+        do: actor |> Taxa.delete_act_facts([fact_id]) |> ok_or_rollback()
+
+      if is_map_key(op, "from"), do: place_back(actor, key, op["from"])
+    end
+  end
+
   # The Gall's Inducer goes back to the split taxon (exactly what moved),
   # and its rename proposal is worked out again.
   defp run_op(actor, %{"op" => "return_inducer"} = op) do
@@ -505,6 +605,17 @@ defmodule Gallformers.Import.Undo do
     else
       {:error, reason} -> Repo.rollback(reason)
     end
+  end
+
+  # The tree leaves a taxon no statement places where it is.
+  defp place_back(actor, %{taxon_id: taxon_id, parent_id: parent_id}, from) do
+    placed? =
+      taxon_id |> Taxa.list_placement_facts() |> Enum.any?(&(&1.fact.standing == :current))
+
+    with false <- placed?,
+         ^parent_id <- Taxa.get_taxon!(taxon_id).parent_id,
+         {:ok, from_id} <- if(from, do: StableRef.resolve_taxon(from), else: {:ok, nil}),
+         do: actor |> Taxa.place(taxon_id, from_id) |> ok_or_rollback()
   end
 
   # The statements a split's answer moved, as `Gallformers.Catalog.return_inducer/5` takes them.

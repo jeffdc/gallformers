@@ -61,7 +61,8 @@ defmodule Gallformers.Import.TaxonomyStatements do
   title), the act's kind and natural key (taxa as stable references, taken
   before the change: `Gallformers.Import.TaxonomicDecisions.encode_key/2`),
   payload its `"stance"` and, for a Gallformers statement, `"stated"` and
-  `"statement_text"` (a name's `"authorship_as_written"` too). Its
+  `"statement_text"` (a name's `"authorship_as_written"` too, and `"from"`,
+  the parent a placement moves its taxon from). Its
   acceptance is the `:taxonomic_decision` entry after it; a new citation
   the `:source_edit` `"create"` entry before it. Replay records the
   statement again (`replay/3`); a statement already held is unchanged.
@@ -333,6 +334,8 @@ defmodule Gallformers.Import.TaxonomyStatements do
             into: %{},
             do: {Atom.to_string(field), to_string(value)}
 
+      payload = Map.merge(payload, moved_from(kind, key))
+
       case Taxa.assert_act(kind, actor, key, Map.put(attrs, :source_id, source_id)) do
         {:ok, result} ->
           ReplayLog.append!(:taxonomic_statement, entry_key, payload)
@@ -343,6 +346,18 @@ defmodule Gallformers.Import.TaxonomyStatements do
       end
     end)
   end
+
+  # Where the taxon is, when the placement moves it: taking the statement
+  # back puts it there when no other statement places it
+  # (`Gallformers.Import.Undo`).
+  defp moved_from(:placement, %{taxon_id: taxon_id, parent_id: parent_id}) do
+    case Taxa.get_taxon!(taxon_id).parent_id do
+      ^parent_id -> %{}
+      from -> %{"from" => from && StableRef.taxon(from)}
+    end
+  end
+
+  defp moved_from(_kind, _key), do: %{}
 
   @doc """
   Replays a logged statement: the Source found by its title, the act's

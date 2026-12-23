@@ -34,9 +34,10 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
 
   "Another plant…" and "Another taxon…" search iNaturalist too: "Look at
   it" on one of its taxa asks the page to open the import panel on it
-  (`GallformersWeb.Admin.InatTaxonPanel`, matter `cb28`), and the taxon it
-  brings in answers the question (`send_update/3` with `imported:
-  taxon_id`).
+  (`GallformersWeb.Admin.InatTaxonPanel`, matter `cb28`), and the taxon
+  chosen there answers the question (`send_update/3` with `inat_chosen:
+  {plan, choices}`), brought in with the decision; refused, the page is told
+  (`{__MODULE__, {:inat_refused, reason}}`).
 
   "Add a note…" opens a note box (saved apart from the decision); earlier
   notes are listed under the quotes. Deciding tells the page
@@ -63,13 +64,10 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
   # The card's searches reach iNaturalist too (matter `cb28`).
   defp state, do: Answer.state() ++ [noting: false, inat: true]
 
-  # The taxon brought in from iNaturalist answers the question (the page
-  # sends it once the import panel has brought it in).
+  # The iNaturalist taxon chosen in the import panel answers the question.
   @impl true
-  def update(%{imported: taxon_id}, socket) do
-    {:noreply, socket} = Answer.decide_imported(socket, taxon_id, __MODULE__)
-    {:ok, socket}
-  end
+  def update(%{inat_chosen: {plan, choices}}, socket),
+    do: {:ok, Answer.decide_inat(socket, plan, choices, __MODULE__)}
 
   def update(assigns, socket) do
     fresh? =

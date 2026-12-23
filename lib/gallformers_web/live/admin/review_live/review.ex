@@ -23,8 +23,9 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
 
   A question's "Look at it" on an iNaturalist taxon opens the import
   panel (`GallformersWeb.Admin.InatTaxonPanel`, matter `cb28`) in the
-  rail's place; the taxon it brings in answers the question, and the
-  review moves on as after any answer.
+  rail's place; the taxon chosen there answers the question, brought in with
+  the decision, and the review moves on as after any answer; a refusal shows
+  in the panel, which stays.
 
   Params: `view=all`, `stage=<step>` (that stage's work first), `hedges`
   (the hedged statements), `facts` (what approving will add).
@@ -245,11 +246,18 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
 
   def handle_info({InatTaxonPanel, :close}, socket), do: {:noreply, assign(socket, inat: nil)}
 
-  # Brought in: its question is answered with it.
-  def handle_info({InatTaxonPanel, {:imported, taxon_id}}, socket) do
-    %{item_id: item_id} = socket.assigns.inat
-    send_update(QuestionCard, id: "q-#{item_id}", imported: taxon_id)
-    {:noreply, assign(socket, inat: nil)}
+  # Chosen: its question is answered with it, which brings it in.
+  def handle_info({InatTaxonPanel, {:chosen, chosen}}, %{assigns: %{inat: %{}}} = socket) do
+    send_update(QuestionCard, id: "q-#{socket.assigns.inat.item_id}", inat_chosen: chosen)
+    {:noreply, socket}
+  end
+
+  # A second press of Add, once the first has answered the question.
+  def handle_info({InatTaxonPanel, {:chosen, _chosen}}, socket), do: {:noreply, socket}
+
+  def handle_info({QuestionCard, {:inat_refused, reason}}, socket) do
+    send_update(InatTaxonPanel, id: "inat-taxon", refused: reason)
+    {:noreply, socket}
   end
 
   def handle_info({QuestionCard, {:decided, item}}, socket) do
@@ -258,7 +266,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
 
     {:noreply,
      socket
-     |> assign(saved: saved(entry, items), open_row: nil, open_hedge: nil, open_missed: nil)
+     |> assign(saved: saved(entry, items), inat: nil)
+     |> assign(open_row: nil, open_hedge: nil, open_missed: nil)
      |> SourcePage.load()
      |> preview()}
   end
@@ -406,6 +415,13 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
     end
   end
 
+  # The item of the question whose card is on the page, if one is.
+  defp shown(%{view: "all", open_row: id}, _current), do: id
+  defp shown(assigns, :hedges), do: assigns.open_hedge
+  defp shown(assigns, :missed), do: assigns.open_missed
+  defp shown(_assigns, {:one, _section, entry}), do: entry.item.id
+  defp shown(_assigns, _current), do: nil
+
   defp hedge_groups(entries) do
     entries
     |> Enum.filter(&(&1.item.status == :open and &1.question.section.id in @hedges))
@@ -506,6 +522,9 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
         units: units,
         current: current,
         tally: Units.tally(assigns.entries),
+        # Left with its question: another came up, or its row was closed.
+        inat:
+          if(assigns.inat && assigns.inat.item_id == shown(assigns, current), do: assigns.inat),
         stages:
           Units.stages(assigns.entries, if(current in [:hedges, :missed], do: nil, else: current)),
         next: units |> Units.next() |> Enum.map(&Units.label/1)

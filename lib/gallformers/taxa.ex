@@ -692,6 +692,15 @@ defmodule Gallformers.Taxa do
     end)
   end
 
+  @doc "Takes `taxon`'s link to iNaturalist away, in a transaction audited as `actor`."
+  @spec clear_inat(Actor.t(), taxon_ref()) :: {:ok, :cleared}
+  def clear_inat(%Actor{} = actor, taxon) do
+    Audit.transaction(actor, "taxa.clear_inat", fn ->
+      Repo.delete_all(from(l in TaxonInaturalist, where: l.taxon_id == ^taxon_id(taxon)))
+      :cleared
+    end)
+  end
+
   # -- the tree ----------------------------------------------------------------
 
   @doc """

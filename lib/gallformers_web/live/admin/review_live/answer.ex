@@ -19,8 +19,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   taxon…", matter `cb28`) lists iNaturalist's taxa too, as "On
   iNaturalist", read in the background; picking one tells the page
   `{GallformersWeb.Admin.ReviewLive.Answer, {:inat_open, item_id, inat_id,
-  matched}}`, which opens the import panel on it, and `decide_imported/3`
-  answers the question with the taxon it brought in.
+  matched}}`, which opens the import panel on it, and `decide_inat/4`
+  answers the question with the taxon chosen there, bringing it in.
   """
   use GallformersWeb, :html
 
@@ -793,18 +793,34 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   end
 
   @doc """
-  Answers the question with the taxon brought in from iNaturalist (matter
-  `cb28`), as the chosen search's Gallformers result would: a Host with
-  the Source's spelling as its synonym, any other name as that taxon;
-  telling the page as `from` (`decide/3`).
+  Answers the question with the iNaturalist taxon chosen in the import panel
+  (`plan` and `choices`), as the chosen search's Gallformers result would,
+  bringing it in with the decision
+  (`Gallformers.Import.decide_with_inat_taxon/5`). Tells the page as `from`:
+  `{:decided, item}`, or `{:inat_refused, reason}`, nothing brought in.
   """
-  def decide_imported(socket, taxon_id, from) do
-    case chosen(socket.assigns) do
-      %Choice{} = choice ->
-        decide(socket, Questions.picked_decision(choice, {:taxon, taxon_id}), from)
+  def decide_inat(socket, plan, choices, from) do
+    %{actor: actor, entry: entry} = socket.assigns
+
+    result =
+      with %Choice{} = choice <- chosen(socket.assigns) do
+        items = if members(entry) == [], do: entry.item, else: members(entry)
+        decision = &Questions.picked_decision(choice, {:taxon, &1})
+        Import.decide_with_inat_taxon(actor, items, plan, choices, decision)
+      end
+
+    case result do
+      {:ok, [item | _]} ->
+        send(self(), {from, {:decided, item}})
+        assign(socket, open: false, error: nil)
 
       nil ->
-        {:noreply, assign(socket, error: "Choose an answer above.")}
+        send(self(), {from, {:inat_refused, :no_answer}})
+        socket
+
+      {:error, reason} ->
+        send(self(), {from, {:inat_refused, reason}})
+        socket
     end
   end
 
