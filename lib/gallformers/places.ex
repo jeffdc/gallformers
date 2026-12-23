@@ -5,13 +5,12 @@ defmodule Gallformers.Places do
   Provides functions for working with geographic places (states, provinces, regions).
   """
   use Boundary,
-    deps: [Gallformers.Repo, Gallformers.SchemaFields, Gallformers.TextMatch],
+    deps: [Gallformers.Repo, Gallformers.SchemaFields],
     exports: :all
 
   import Ecto.Query
   alias Gallformers.Places.Place
   alias Gallformers.Repo
-  alias Gallformers.TextMatch
 
   # Bounding boxes per place code, extracted from PMTiles by extract_bounds.py.
   # Format: %{"US-CA" => [west, south, east, north], ...}
@@ -189,21 +188,6 @@ defmodule Gallformers.Places do
       limit: 1
     )
     |> Repo.one()
-  end
-
-  @doc """
-  Searches places by name (case-insensitive).
-  """
-  @spec search_places(String.t(), integer()) :: [Place.t()]
-  def search_places(query, limit \\ 20) do
-    filter = TextMatch.build_filter(query, [:name])
-
-    from(p in Place,
-      where: ^filter,
-      order_by: p.name,
-      limit: ^limit
-    )
-    |> Repo.all()
   end
 
   @doc """

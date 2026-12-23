@@ -44,6 +44,9 @@ defmodule GallformersWeb.Admin.Review.Choice do
       iNaturalist's taxa, to bring one in and answer with it ("Another
       plant…", "Another taxon…", matter `cb28`).
 
+    * `only` — what a `:taxon` choice's search is kept to (options of
+      `GallformersWeb.Choices.taxa/2`: "Only the genus…" finds plant genera).
+
   What an answer shows besides its label (matter `d213`, Names and Galls
   steps):
 
@@ -84,6 +87,7 @@ defmodule GallformersWeb.Admin.Review.Choice do
     tags: [],
     generations: [],
     sections: [],
+    only: [],
     proposed: false,
     pending: false,
     inat: false
@@ -126,6 +130,7 @@ defmodule GallformersWeb.Admin.Review.Choice do
           tags: [%{text: String.t(), kind: :best | :conflict}],
           generations: [%{value: String.t(), held: boolean()}],
           sections: [%{id: integer(), name: String.t(), common_name: String.t() | nil}],
+          only: keyword(),
           proposed: boolean(),
           pending: boolean(),
           inat: boolean()

@@ -57,6 +57,11 @@ defmodule Gallformers.Wcvp.LookupTest do
        "alnobetula", "(Regel) Raus", nil},
       {"301", "Alnus incana", "Accepted", "301", "Betulaceae", "Alnus", "incana", "(L.) Moench",
        nil},
+      {"302", "Rubus × loganobaccus", "Artificial Hybrid", "302", "Rosaceae", "Rubus",
+       "loganobaccus", "L.H.Bailey", nil},
+      {"303", "Rubus villosus", "Illegitimate", "", "Rosaceae", "Rubus", "villosus", "Lasch",
+       nil},
+      {"304", "Rubus villosus", "Unplaced", nil, "Rosaceae", "Rubus", "villosus", "Aiton", nil},
       {"400", "Quercus borealis", "Synonym", "101", "Fagaceae", "Quercus", "borealis", "F.Michx.",
        nil}
     ]
@@ -223,6 +228,11 @@ defmodule Gallformers.Wcvp.LookupTest do
       results = Lookup.search("Quercus")
       assert length(results) == 3
       refute Enum.any?(results, fn r -> r.taxon_status == "Synonym" end)
+    end
+
+    test "gives by default the records that are plants of their own: hybrids and unplaced too" do
+      assert ["302", "304"] == "Rubus" |> Lookup.search() |> Enum.map(& &1.plant_name_id)
+      assert ["304"] == "villosus" |> Lookup.search_contains() |> Enum.map(& &1.plant_name_id)
     end
 
     test "includes synonyms when option is set" do

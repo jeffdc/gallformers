@@ -16,7 +16,8 @@ defmodule Gallformers.Import.Proposals do
   `"proposed"` is set only where resolution is confident
   (`Gallformers.Import.Resolver`, `Gallformers.Import.GallMatcher`,
   `Gallformers.Import.HostSuggestions`: an edit-distance Host name, a
-  doubtful WCVP record or a choice between several is never proposed).
+  doubtful WCVP record, a name matched only by its epithet across a kingdom
+  or a choice between several is never proposed).
   An item with candidates or suggestions but nothing proposed is only a
   suggestion to check (`:weak`), as is a rename to a name another Gall has
   and the package's Source when several match; it is never accepted in

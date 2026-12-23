@@ -19,7 +19,7 @@ defmodule GallformersWeb.GallLive.Editor do
   alias Gallformers.Catalog
   alias Gallformers.Curation
   alias Gallformers.Sources
-  alias Gallformers.Taxa
+  alias GallformersWeb.Choices
   alias GallformersWeb.GallNameParts
 
   @impl true
@@ -174,8 +174,12 @@ defmodule GallformersWeb.GallLive.Editor do
   def handle_event("close_name", _params, socket),
     do: {:noreply, assign(socket, name_dialog: nil)}
 
+  # A name's Host qualifier is a species or below (a name is written "on" a
+  # plant).
   def handle_event("search_qualifier", %{"value" => query}, socket),
-    do: {:noreply, assign(socket, qualifier_query: query, qualifier_results: plants(query))}
+    do:
+      {:noreply,
+       assign(socket, qualifier_query: query, qualifier_results: Choices.plants(query, limit: 20))}
 
   def handle_event("select_qualifier", %{"id" => id}, socket) do
     case Enum.find(socket.assigns.qualifier_results, &("#{&1.id}" == id)) do
@@ -292,12 +296,6 @@ defmodule GallformersWeb.GallLive.Editor do
   defp refusal(:no_such_taxon), do: "That plant isn't in Gallformers."
   defp refusal(:invalid_value), do: "That value isn't one of the Trait's."
   defp refusal(reason), do: "The change couldn't go in your tray (#{reason})."
-
-  # The plants a name's Host qualifier may be: species and below (a name
-  # is written "on" a plant).
-  defp plants(query) do
-    if String.length(String.trim(query)) >= 2, do: Taxa.search_plants(query, 20), else: []
-  end
 
   # -- what the page shows ---------------------------------------------------------
 

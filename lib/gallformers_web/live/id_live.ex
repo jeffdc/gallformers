@@ -377,9 +377,7 @@ defmodule GallformersWeb.IDLive do
   # A plant (Plantae at species rank or below) by accepted name or synonym.
   defp find_plant(name) do
     name
-    |> Taxa.holding(kingdom: "Plantae")
-    |> Enum.filter(&(&1.rank in Rank.species_and_below()))
-    |> pick_taxon()
+    |> Taxa.holder(rank: Rank.species_and_below(), kingdom: "Plantae")
     |> host_ref()
   end
 
@@ -388,18 +386,8 @@ defmodule GallformersWeb.IDLive do
     preferred = Enum.filter(@group_ranks, &(to_string(&1) == type))
 
     (preferred ++ (@group_ranks -- preferred))
-    |> Enum.find_value(&pick_taxon(Taxa.holding(name, rank: &1, kingdom: "Plantae")))
+    |> Enum.find_value(&Taxa.holder(name, rank: &1, kingdom: "Plantae"))
     |> group_ref()
-  end
-
-  # One taxon, or the one matched by its accepted name among several.
-  defp pick_taxon([taxon]), do: taxon
-
-  defp pick_taxon(taxa) do
-    case Enum.filter(taxa, &(&1.matched_name.status == :accepted)) do
-      [taxon] -> taxon
-      _ -> nil
-    end
   end
 
   # A plant taxon by ID, as the host picker shows it, or nil.

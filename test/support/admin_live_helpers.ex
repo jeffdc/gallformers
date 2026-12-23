@@ -43,4 +43,23 @@ defmodule GallformersWeb.AdminLiveHelpers do
 
     {conn, user}
   end
+
+  @doc """
+  Makes WCVP unreachable for the rest of the test (`Gallformers.Wcvp.LookupDown`),
+  as `use_wcvp/1` does.
+  """
+  def wcvp_down, do: use_wcvp(Gallformers.Wcvp.LookupDown)
+
+  @doc """
+  Looks WCVP up in `lookup` for the rest of the test. For a test that is not
+  async: the lookup is the application's.
+  """
+  def use_wcvp(lookup) do
+    configured = Application.fetch_env!(:gallformers, :wcvp_lookup)
+    Application.put_env(:gallformers, :wcvp_lookup, lookup)
+
+    ExUnit.Callbacks.on_exit(fn ->
+      Application.put_env(:gallformers, :wcvp_lookup, configured)
+    end)
+  end
 end

@@ -25,8 +25,9 @@ defmodule Gallformers.Wcvp.LookupStub do
   Only "920", "930" and "931" give their `taxon_rank`; a record without one is read by its
   name's infraspecific marker.
 
-  Like `Gallformers.Wcvp.Lookup`, `search/2` leaves out records that are not
-  Accepted unless asked for synonyms, and `get_accepted_name/1` returns the
+  Like `Gallformers.Wcvp.Lookup`, `search/2` gives only the records that are
+  plants of their own (accepted ones, hybrids and unplaced names) unless
+  asked for synonyms, and `get_accepted_name/1` returns the
   accepted record without its distributions.
   """
   @behaviour Gallformers.Wcvp.LookupBehaviour
@@ -253,13 +254,18 @@ defmodule Gallformers.Wcvp.LookupStub do
     |> Enum.take(limit)
   end
 
-  # The records a search sees: Accepted ones, unless asked for synonyms.
+  # The records a search sees: plants of their own, unless asked for synonyms.
   defp listed(opts) do
     names = Map.values(@names)
 
     if Keyword.get(opts, :include_synonyms),
       do: names,
-      else: Enum.filter(names, &(&1.taxon_status == "Accepted"))
+      else:
+        Enum.filter(
+          names,
+          &(&1.taxon_status in ["Accepted", "Unplaced"] or
+              &1.accepted_plant_name_id == &1.plant_name_id)
+        )
   end
 
   @impl true

@@ -80,7 +80,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.NewTest do
     test "adds the plant with its family, genus, native range and WCVP link", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/admin/taxonomy/new")
 
-      html = render_click(view, "select_wcvp", %{"id" => "800"})
+      html = render_click(view, "select_wcvp", %{"id" => "wcvp:800"})
       assert html =~ "Loading WCVP data..."
 
       html = render_async(view)
@@ -108,7 +108,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.NewTest do
 
     test "adds a genus record as a genus under its family", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/admin/taxonomy/new")
-      render_click(view, "select_wcvp", %{"id" => "920"})
+      render_click(view, "select_wcvp", %{"id" => "wcvp:920"})
       render_async(view)
       view |> element("#add-from-wcvp") |> render_click()
 
@@ -121,7 +121,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.NewTest do
 
     test "includes the introduced range when asked", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/admin/taxonomy/new")
-      render_click(view, "select_wcvp", %{"id" => "800"})
+      render_click(view, "select_wcvp", %{"id" => "wcvp:800"})
       render_async(view)
 
       render_click(view, "toggle_wcvp_introduced", %{})
@@ -140,7 +140,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.NewTest do
       genus = plant_fixture(rank: :genus, name: "Wcvpseedus", parent: family)
 
       {:ok, view, _html} = live(conn, ~p"/admin/taxonomy/new")
-      render_click(view, "select_wcvp", %{"id" => "800"})
+      render_click(view, "select_wcvp", %{"id" => "wcvp:800"})
       render_async(view)
       view |> element("#add-from-wcvp") |> render_click()
 
@@ -153,7 +153,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.NewTest do
       {:ok, _} = Wcvp.put_link(actor, linked, %{wcvp_id: "700"})
 
       {:ok, view, _html} = live(conn, ~p"/admin/taxonomy/new")
-      render_click(view, "select_wcvp", %{"id" => "700"})
+      render_click(view, "select_wcvp", %{"id" => "wcvp:700"})
       html = render_async(view)
 
       assert html =~ "Possible duplicate"
@@ -162,9 +162,32 @@ defmodule GallformersWeb.Admin.TaxonomyLive.NewTest do
       assert html =~ "WCVP record is already linked to"
     end
 
+    test "a name WCVP leaves unplaced is found, and added without a Host range when it has none",
+         %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/admin/taxonomy/new")
+      render_keyup(view, "search_wcvp", %{"value" => "Wcvpunplacedus"})
+      assert render_async(view) =~ "WCVP leaves it unplaced"
+
+      view |> element("#wcvp-picker-results button", "Wcvpunplacedus vagus") |> render_click()
+      assert render_async(view) =~ "it is added without a Host range"
+
+      view |> element("#add-from-wcvp") |> render_click()
+      plant = resolve("Wcvpunplacedus vagus")
+      assert_redirect(view, "/admin/taxonomy/#{plant.id}")
+      assert Ranges.get_places_for_taxon_with_precision(plant.id) == []
+    end
+
+    test "results for a name typed over are left out", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/admin/taxonomy/new")
+      render_keyup(view, "search_wcvp", %{"value" => "Zzyzx"})
+      html = render_keyup(view, "search_wcvp", %{"value" => "Zz"})
+      refute html =~ "wcvp-search-loading"
+      refute render_async(view) =~ "Zzyzx wcvponly"
+    end
+
     test "a record with no range in WCVP is refused", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/admin/taxonomy/new")
-      render_click(view, "select_wcvp", %{"id" => "500"})
+      render_click(view, "select_wcvp", %{"id" => "wcvp:500"})
       render_async(view)
 
       html = view |> element("#add-from-wcvp") |> render_click()

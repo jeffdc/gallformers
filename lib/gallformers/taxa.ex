@@ -1287,7 +1287,7 @@ defmodule Gallformers.Taxa do
 
   Options:
 
-    * `:rank` — only taxa of this rank
+    * `:rank` — only taxa of this rank, or of one of these (a list)
     * `:kingdom` — only taxa of this kingdom (e.g. `"Plantae"`)
     * `:sensu` — match only misapplied names recorded with this sensu
       (case-insensitive); without it, misapplied names are skipped
@@ -1336,6 +1336,24 @@ defmodule Gallformers.Taxa do
       {:ok, taxon} -> [taxon]
       {:ambiguous, taxa} -> Enum.sort_by(taxa, &(&1.matched_name.status != :accepted))
       :none -> []
+    end
+  end
+
+  @doc """
+  The one taxon that `name` names, found as `holding/2` finds it: the only
+  one it is the accepted name of, though others in its kingdom hold it as a
+  synonym, else the only one that holds it. Nil when it could be several, or
+  none. A plant and an animal may share a name, so between kingdoms neither
+  is chosen without `:kingdom`.
+  """
+  @spec holder(String.t(), keyword()) :: Taxon.t() | nil
+  def holder(name, opts \\ []) do
+    held = holding(name, opts)
+
+    case Enum.split_with(held, &(&1.matched_name.status == :accepted)) do
+      {[], [taxon]} -> taxon
+      {[taxon], _synonyms} -> if(Enum.all?(held, &(&1.kingdom == taxon.kingdom)), do: taxon)
+      _ -> nil
     end
   end
 
@@ -1468,6 +1486,7 @@ defmodule Gallformers.Taxa do
   end
 
   defp filter_rank(query, nil), do: query
+  defp filter_rank(query, ranks) when is_list(ranks), do: where(query, [_n, t], t.rank in ^ranks)
   defp filter_rank(query, rank), do: where(query, [_n, t], t.rank == ^rank)
 
   defp filter_kingdom(query, nil), do: query

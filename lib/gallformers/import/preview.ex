@@ -63,6 +63,40 @@ defmodule Gallformers.Import.Preview do
   def plan(_ctx), do: nil
 
   @doc """
+  `ctx` with each name the Source calls new that one of `items` (the
+  package's open ones) asks about left unresolved, and each new Gall such a
+  name identifies: they wait on its answer, and aren't written as new
+  meanwhile.
+  """
+  @spec waiting(map(), [QueueItem.t()]) :: map()
+  def waiting(%{batch: batch} = ctx, items) do
+    asked =
+      for %{kind: :unresolved_name} = item <- items,
+          {id, ref} <- [
+            {item.batch_id, item.statement_ref} | also(item, %{batch.file => batch.id})
+          ],
+          id == batch.id,
+          match?(%{resolution: :new}, ctx.taxa[ref]),
+          into: MapSet.new(),
+          do: ref
+
+    galls =
+      for %{"ref" => ref} = g <- List.wrap(batch.content["galls"]),
+          Enum.any?(identified_by(g), &(&1 in asked)),
+          do: ref
+
+    %{ctx | taxa: unresolved(ctx.taxa, asked), galls: unresolved(ctx.galls, galls)}
+  end
+
+  defp unresolved(statements, refs) do
+    Map.new(statements, fn {ref, s} ->
+      if s.resolution == :new and ref in refs,
+        do: {ref, %{s | resolution: :unresolved}},
+        else: {ref, s}
+    end)
+  end
+
+  @doc """
   What applying the batch of `ctx` wrote (`result`, the runner's), read
   inside the preview's transaction. `opts`: `:plan` (`plan/1`, before the
   run), `:items` (the package's open queue items now), `:batches` (the

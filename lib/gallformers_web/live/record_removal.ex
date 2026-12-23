@@ -26,10 +26,8 @@ defmodule GallformersWeb.RecordRemoval do
   """
   use GallformersWeb, :live_component
 
-  alias Gallformers.Catalog
   alias Gallformers.Import
-  alias Gallformers.Taxa
-  alias Gallformers.Taxa.Rank
+  alias GallformersWeb.Choices
 
   # Names listed in a consequence before "and N more".
   @listed 12
@@ -177,24 +175,11 @@ defmodule GallformersWeb.RecordRemoval do
 
   defp spec(%{merge: type, subject: {_kind, id}}, survivor_id), do: {type, id, survivor_id}
 
-  defp survivors(%{merge: :gall, subject: {:gall, id}}, query) do
-    if long_enough?(query),
-      do: query |> Catalog.search_galls() |> Enum.reject(&(&1.id == id)) |> Enum.take(20),
-      else: []
-  end
+  defp survivors(%{merge: :gall, subject: {:gall, id}}, query),
+    do: Choices.galls(query, except: [id], limit: 20)
 
-  defp survivors(%{merge: :plant, subject: {:taxon, id}}, query) do
-    if long_enough?(query) do
-      query
-      |> Taxa.search_plants(25)
-      |> Enum.filter(&(&1.id != id and &1.rank in Rank.species_and_below()))
-      |> Enum.take(20)
-    else
-      []
-    end
-  end
-
-  defp long_enough?(query), do: String.length(String.trim(query)) >= 2
+  defp survivors(%{merge: :plant, subject: {:taxon, id}}, query),
+    do: Choices.plants(query, except: [id], limit: 20)
 
   # Deleted, or merged away, since the page loaded: by another curator, most
   # likely.

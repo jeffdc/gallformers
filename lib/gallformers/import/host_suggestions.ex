@@ -37,19 +37,27 @@ defmodule Gallformers.Import.HostSuggestions do
 
   Each suggestion is a map: `"source"` (`"tree"` or `"wcvp"`), `"match"`,
   `"name"`, and for WCVP `"wcvp_id"`, `"authors"`, `"wcvp_status"` and,
-  for a record that is not itself accepted, its `"accepted"` record. Its
-  `"taxon_id"` is the tree's taxon for it (nil when the tree has none) and
-  its `"action"` what deciding it would take: `"add_synonym"` (the name as
-  written, `"synonym"`, becomes a synonym of that taxon) or
-  `"add_from_wcvp"` (add the accepted record as a new plant).
+  for a record that stands for another (`Gallformers.Import.WcvpPlants`),
+  that `"accepted"` record. Its `"taxon_id"` is the tree's taxon for it (nil
+  when the tree has none) and its `"action"` what deciding it would take:
+  `"add_synonym"` (the name as written, `"synonym"`, becomes a synonym of
+  that taxon) or `"add_from_wcvp"` (add the record as a new plant, one WCVP
+  leaves `"unplaced"` too, which may have `"no_range"`). A record can't be
+  added, so has no action, when WCVP gives no plant for it.
+
+  A record gives a suggestion for each of the tree's plants for it. When the
+  tree holds its name only as another plant's synonym, that plant is
+  suggested first and adding WCVP's own plant second, both with that plant's
+  name, `"synonym_of"`; neither is proposed.
 
   The proposed taxon (one click) is the tree's taxon of the first
   suggestion found by steps 1–3 (not a variety's species, the weak or
   fuzzy ones, nor a doubtful WCVP record), when all of that step's
-  suggestions agree on it. A variety's species (step 5) comes after any
-  WCVP record found for the variety itself, and is only suggested: WCVP
-  may sink the variety into another plant (*Rubus ursinus* var.
-  *loganobaccus* is *Rubus × loganobaccus*, the loganberry).
+  suggestions agree on it, none of them only through a synonym. A variety's
+  species (step 5) comes after any WCVP record found for the variety itself,
+  and is only suggested: WCVP may sink the variety into another plant
+  (*Rubus ursinus* var. *loganobaccus* is *Rubus × loganobaccus*, the
+  loganberry).
 
   Hybrid formulas ("R. ursinus x idaeus" for *Rubus × loganobaccus*) are
   not looked up: `Gallformers.Wcvp.LookupBehaviour` does not read WCVP's
@@ -58,6 +66,7 @@ defmodule Gallformers.Import.HostSuggestions do
 
   alias Gallformers.Import.NameVariants
   alias Gallformers.Import.Spelling
+  alias Gallformers.Import.WcvpPlants
   alias Gallformers.Ranges.Wcvp, as: WcvpLinks
   alias Gallformers.Taxa
   alias Gallformers.Taxa.NameNormalizer
@@ -104,7 +113,7 @@ defmodule Gallformers.Import.HostSuggestions do
       (tree_variants(names, opts) ++ wcvp_names(names, wcvp, "exact"))
       |> unless_tree(&wcvp_variants(names, wcvp, &1))
       |> unless_tree(&(&1 ++ near_unless_found(&1, names, wcvp) ++ infraspecific(names)))
-      |> Enum.uniq_by(&(&1["wcvp_id"] || {:tree, &1["taxon_id"]}))
+      |> Enum.uniq_by(&{&1["wcvp_id"], &1["taxon_id"]})
 
     if found != [], do: result(found)
   end
@@ -286,12 +295,14 @@ defmodule Gallformers.Import.HostSuggestions do
   defp proposed(found) do
     case Enum.filter(found, &proposable?/1) do
       [first | _] = proposable ->
-        proposable
-        |> Enum.filter(&(&1["match"] == first["match"]))
-        |> Enum.map(& &1["taxon_id"])
-        |> Enum.uniq()
-        |> case do
-          [id] -> id
+        same_match = Enum.filter(proposable, &(&1["match"] == first["match"]))
+
+        # A plant found both ways is proposed: not only through a synonym.
+        case same_match
+             |> Enum.sort_by(&is_map_key(&1, "synonym_of"))
+             |> Enum.uniq_by(& &1["taxon_id"]) do
+          [%{"synonym_of" => _}] -> nil
+          [%{"taxon_id" => id}] -> id
           _ -> nil
         end
 
@@ -409,7 +420,8 @@ defmodule Gallformers.Import.HostSuggestions do
     for name <- names,
         query <- Enum.uniq([name | hybrid(name)]),
         record <- exact(wcvp, query),
-        do: wcvp_suggestion(wcvp, record, match, name)
+        suggestion <- wcvp_suggestions(wcvp, record, match, name),
+        do: suggestion
   end
 
   defp wcvp_variants(names, wcvp, found) do
@@ -417,7 +429,8 @@ defmodule Gallformers.Import.HostSuggestions do
       for {written, name} <- variant_names(names),
           query <- Enum.uniq([name | hybrid(name)]),
           record <- exact(wcvp, query),
-          do: wcvp_suggestion(wcvp, record, "spelling_variant", written)
+          suggestion <- wcvp_suggestions(wcvp, record, "spelling_variant", written),
+          do: suggestion
 
     found ++ variants
   end
@@ -450,8 +463,8 @@ defmodule Gallformers.Import.HostSuggestions do
     |> Enum.sort_by(&elem(&1, 0))
     |> Enum.uniq_by(&elem(&1, 1).plant_name_id)
     |> Enum.take(@max_fuzzy)
-    |> Enum.map(fn {_distance, record, name} ->
-      wcvp_suggestion(wcvp, record, "edit_distance", name)
+    |> Enum.flat_map(fn {_distance, record, name} ->
+      wcvp_suggestions(wcvp, record, "edit_distance", name)
     end)
   end
 
@@ -481,7 +494,7 @@ defmodule Gallformers.Import.HostSuggestions do
               NameVariants.edit_distance(wanted, NameNormalizer.normalize(record.taxon_name)),
             distance in 1..max//1,
             in_genus?(record, genus),
-            in_genus?(accepted(wcvp, record), genus),
+            in_genus?(WcvpPlants.stands_for(record, wcvp), genus),
             do: {distance, record, name}
 
       _ ->
@@ -499,71 +512,76 @@ defmodule Gallformers.Import.HostSuggestions do
     String.downcase(record_genus || "") == String.downcase(genus)
   end
 
-  # WCVP records are `Gallformers.Wcvp.WcvpName`s from the lookup, read as
-  # maps (Import's boundary does not reach Gallformers.Wcvp).
-  defp wcvp_suggestion(wcvp, record, match, written) do
-    accepted = accepted(wcvp, record)
-    taxon_id = tree_taxon(accepted)
-    match = if match == "exact" and accepted != record, do: "synonym", else: match
+  # A record's suggestions: each of the tree's plants for it; else the plants
+  # holding its name as a synonym, then WCVP's plant to add, when it can be.
+  defp wcvp_suggestions(wcvp, record, match, written) do
+    plant = WcvpPlants.stands_for(record, wcvp)
+    match = if match == "exact" and plant != record, do: "synonym", else: match
 
-    %{
-      "source" => "wcvp",
-      "match" => match,
-      "name" => record.taxon_name,
-      "authors" => record.taxon_authors,
-      "wcvp_id" => record.plant_name_id,
-      "wcvp_status" => record.taxon_status,
-      "taxon_id" => taxon_id,
-      "action" => action(taxon_id, accepted),
-      "synonym" => if(taxon_id, do: written)
-    }
-    |> put_accepted(record, accepted)
-    |> Map.reject(fn {key, value} -> is_nil(value) and key != "taxon_id" end)
+    base =
+      %{
+        "source" => "wcvp",
+        "match" => match,
+        "name" => record.taxon_name,
+        "authors" => record.taxon_authors,
+        "wcvp_id" => record.plant_name_id,
+        "wcvp_status" => record.taxon_status
+      }
+      |> put_accepted(record, plant)
+      |> drop_nil()
+
+    case plant && WcvpPlants.held(plant) do
+      [_ | _] = ids -> for id <- ids, do: holder(base, id, written)
+      _ -> as_synonym(base, plant, written) ++ [add(base, plant, wcvp)]
+    end
   end
 
-  # A plant WCVP doesn't accept (an unplaced name) can't be added from it.
-  defp action(taxon_id, _accepted) when is_integer(taxon_id), do: "add_synonym"
-  defp action(nil, accepted), do: if(accepted?(accepted), do: "add_from_wcvp")
+  defp holder(base, id, written),
+    do: Map.merge(base, %{"taxon_id" => id, "action" => "add_synonym", "synonym" => written})
 
-  defp put_accepted(suggestion, record, accepted) when accepted in [nil, record], do: suggestion
+  defp as_synonym(_base, nil, _written), do: []
 
-  defp put_accepted(suggestion, _record, accepted) do
+  defp as_synonym(base, plant, written) do
+    for id <- WcvpPlants.synonym_of(plant),
+        do: base |> holder(id, written) |> Map.put("synonym_of", Taxa.accepted_name(id))
+  end
+
+  defp add(base, plant, wcvp) do
+    if WcvpPlants.addable?(plant) do
+      synonym_of = plant |> WcvpPlants.synonym_of() |> List.first()
+
+      %{
+        "action" => "add_from_wcvp",
+        "synonym_of" => synonym_of && Taxa.accepted_name(synonym_of),
+        "unplaced" => WcvpPlants.unplaced?(plant) || nil,
+        "no_range" => (WcvpPlants.unplaced?(plant) and rangeless?(wcvp, plant)) || nil
+      }
+      |> drop_nil()
+      |> Enum.into(base)
+      |> Map.put("taxon_id", nil)
+    else
+      Map.put(base, "taxon_id", nil)
+    end
+  end
+
+  # No native region of WCVP's that is a place here. The records a search or
+  # a synonym gives have no distribution.
+  defp rangeless?(wcvp, plant) do
+    with %{} = record <- wcvp.get(plant.plant_name_id) do
+      {entries, _native, _introduced} = WcvpLinks.range_entries(record)
+      not Enum.any?(entries, fn {_place, _precision, kind} -> kind == "native" end)
+    end
+  end
+
+  defp put_accepted(suggestion, record, plant) when plant in [nil, record], do: suggestion
+
+  defp put_accepted(suggestion, _record, plant) do
     Map.put(suggestion, "accepted", %{
-      "name" => accepted.taxon_name,
-      "authors" => accepted.taxon_authors,
-      "wcvp_id" => accepted.plant_name_id
+      "name" => plant.taxon_name,
+      "authors" => plant.taxon_authors,
+      "wcvp_id" => plant.plant_name_id
     })
   end
 
-  # The record `record` points to: itself when accepted (or when WCVP names
-  # nothing else), else the record WCVP names, accepted or not.
-  defp accepted(_wcvp, %{accepted_plant_name_id: id} = record) when id in [nil, ""], do: record
-
-  defp accepted(wcvp, record) do
-    if accepted?(record), do: record, else: wcvp.get_accepted_name(record.plant_name_id)
-  end
-
-  defp accepted?(%{taxon_status: "Accepted"}), do: true
-  defp accepted?(%{plant_name_id: id, accepted_plant_name_id: id}), do: true
-  defp accepted?(_record), do: false
-
-  # The tree's plant for a WCVP record: linked to it, else by its name at
-  # its rank (a genus record is the genus, not a species of its name).
-  defp tree_taxon(nil), do: nil
-
-  defp tree_taxon(record) do
-    case WcvpLinks.linked_taxon_ids(record.plant_name_id) do
-      [id | _] ->
-        id
-
-      [] ->
-        # Of several, the one it is the accepted name of; none for a name
-        # that is only several plants' synonym.
-        case Taxa.holding(record.taxon_name, rank: WcvpLinks.rank(record), kingdom: @plantae) do
-          [taxon] -> taxon.id
-          [%{matched_name: %{status: :accepted}} = taxon | _] -> taxon.id
-          _ -> nil
-        end
-    end
-  end
+  defp drop_nil(map), do: Map.reject(map, fn {_key, value} -> is_nil(value) end)
 end

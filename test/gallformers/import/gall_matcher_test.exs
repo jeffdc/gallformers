@@ -507,6 +507,35 @@ defmodule Gallformers.Import.GallMatcherTest do
       assert s.candidate_ids == [ctx.spindle.id]
     end
 
+    test "an Inducer called new finds its genus's entries, though another genus has that synonym",
+         ctx do
+      # A name the converted seeds don't have.
+      genus = taxon_fixture(name: "Fixtandricus", rank: :genus, kingdom: "Animalia")
+      ours = gall_fixture(name: "Fixtandricus q-lobata-spindle-gall")
+      inducer!(genus, ours, ctx.source)
+      host!(ctx.lobata, ours, ctx.source)
+
+      other = taxon_fixture(name: "Xandricus", rank: :genus, kingdom: "Animalia")
+      {:ok, _} = Gallformers.Taxa.add_synonym(test_actor(), other, "Fixtandricus")
+      theirs = gall_fixture(name: "Xandricus q-lobata-spindle-gall")
+      inducer!(other, theirs, ctx.source)
+      host!(ctx.lobata, theirs, ctx.source)
+
+      inducer =
+        "t1"
+        |> statement(:new, "Fixtandricus novus")
+        |> put_in([:detail, "name_as_written"], "Fixtandricus novus")
+
+      g =
+        gall("g2", %{"inducer" => "t1", "host" => "t2"}, %{
+          "name_as_written" => "the spindle gall, its wasp described here",
+          "formerly_undescribed" => true
+        })
+
+      %{"g2" => s} = match([g], [inducer, resolved("t2", ctx.lobata, "species", true)])
+      assert s.candidate_ids == [ours.id]
+    end
+
     test "two of the batch's Galls proposing one entry are both offered, not proposed", ctx do
       galls = [
         undescribed(ctx, "a spindle gall"),

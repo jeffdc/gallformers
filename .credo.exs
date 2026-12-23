@@ -68,11 +68,7 @@
                ],
                scope: "lib/gallformers_web/",
                owners: [GallformersWeb.Choices],
-               pending: [
-                 {GallformersWeb.Admin.ReviewLive.Answer, "b230"},
-                 {GallformersWeb.Admin.TaxonomyLive.New, "b230"},
-                 {GallformersWeb.Admin.TaxonomyLive.RangeEditor, "b230"}
-               ]
+               pending: []
              },
              %{
                name: "iNat taxon search",
@@ -82,17 +78,14 @@
                ],
                scope: "lib/gallformers_web/",
                owners: [GallformersWeb.Choices],
-               pending: [
-                 {GallformersWeb.Admin.ReviewLive.Answer, "b230"},
-                 {GallformersWeb.Admin.InatTaxonPanel, "b230"}
-               ]
+               pending: []
              },
              %{
                name: "Host choices",
                calls: [{Gallformers.Taxa, [:host_choices]}],
                scope: "lib/gallformers_web/",
                owners: [GallformersWeb.Choices],
-               pending: [{GallformersWeb.Admin.ReviewLive.Answer, "b230"}]
+               pending: []
              },
              %{
                name: "Review decisions",

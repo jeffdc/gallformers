@@ -21,6 +21,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.Index do
   alias Gallformers.Taxa.Taxon
   alias GallformersWeb.Admin.TaxonomyLive.BasisPicker
   alias GallformersWeb.Admin.TaxonomyLive.Errors
+  alias GallformersWeb.Choices
 
   @search_limit 200
   @parent_results 20
@@ -155,17 +156,11 @@ defmodule GallformersWeb.Admin.TaxonomyLive.Index do
     do: {:noreply, assign(socket, :show_move_modal, false)}
 
   def handle_event("search_move_target", %{"value" => query}, socket) do
-    results =
-      if String.length(String.trim(query)) >= 2 do
-        ranks = target_ranks(socket)
-
-        query
-        |> Taxa.search(ranks: ranks)
-        |> Enum.reject(&MapSet.member?(socket.assigns.selected, &1.id))
-        |> Enum.take(@parent_results)
-      else
-        []
-      end
+    %{rows: rows, selected: selected} = socket.assigns
+    # The new parent must rank above every one of them.
+    ranks = for row <- rows, MapSet.member?(selected, row.id), do: row.rank
+    opts = [except: MapSet.to_list(selected), limit: @parent_results]
+    results = Choices.parents(query, ranks, opts)
 
     {:noreply, assign(socket, move_query: query, move_results: results)}
   end
@@ -245,16 +240,6 @@ defmodule GallformersWeb.Admin.TaxonomyLive.Index do
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, "Not moved: #{Errors.text(reason)}")}
     end
-  end
-
-  # A new parent must rank above every selected taxon.
-  defp target_ranks(socket) do
-    ranks =
-      for row <- socket.assigns.rows,
-          MapSet.member?(socket.assigns.selected, row.id),
-          do: row.rank
-
-    Enum.filter(Rank.all(), fn rank -> Enum.all?(ranks, &Rank.below?(&1, rank)) end)
   end
 
   defp taxa_word(1), do: "taxon"

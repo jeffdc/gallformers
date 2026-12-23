@@ -40,8 +40,9 @@ defmodule Gallformers.Import.NewNameDecisionsTest do
     )
   end
 
-  # A taxonomy batch naming `taxa` ({ref, name, rank}) and stating `acts`.
-  defp deliver(taxa, acts) do
+  # A taxonomy batch naming `taxa` ({ref, name, rank}), each `new` when given,
+  # and stating `acts`.
+  defp deliver(taxa, acts, new \\ nil) do
     taxonomy =
       taxonomy_batch()
       |> unique_batch_id()
@@ -49,7 +50,11 @@ defmodule Gallformers.Import.NewNameDecisionsTest do
         "taxa",
         for(
           {ref, name, rank} <- taxa,
-          do: %{"ref" => ref, "name_as_written" => name, "rank" => rank}
+          do:
+            Map.merge(
+              %{"ref" => ref, "name_as_written" => name, "rank" => rank},
+              if(new, do: %{"new" => new}, else: %{})
+            )
         )
       )
       |> Map.put("acts", acts)
@@ -323,6 +328,62 @@ defmodule Gallformers.Import.NewNameDecisionsTest do
       assert Taxa.get_taxon!(id).parent_id == ctx.genus.id
       assert %{decision: %{"taxon_id" => ^id}} = item(files)
       assert_replays_again(entries, test_actor())
+    end
+
+    test "each answer about a name called new, with a guess at what it is, approves and replays" do
+      for {epithet, answer} <- [{"zzmirabilis", :held}, {"zzpulchra", :new}, {"zzformosa", :skip}] do
+        held = taxon_fixture(name: "Zzfixtcynips #{epithet}", kingdom: "Animalia")
+        name = "Zzfixtbicus #{epithet}"
+
+        {decision, left} =
+          case answer do
+            :held ->
+              {%{"taxon_id" => held.id, "add_synonym" => true},
+               {:resolved, "Zzfixtcynips #{epithet}"}}
+
+            :new ->
+              {%{"new" => true}, {:new, name}}
+
+            :skip ->
+              {%{"skip" => true}, {:unresolved, :none}}
+          end
+
+        {entries, _} =
+          logged_and_undone(fn ->
+            package =
+              deliver(
+                [{"t7", name, "species"}],
+                [act("a1", "name", %{"taxon" => "t7"})],
+                %{"status" => "sp. nov."}
+              )
+
+            assert %{kind: :unresolved_name, proposal: %{"best" => best}} = item(package)
+            assert best == held.id
+            assert {:error, _} = Import.approve_package(test_actor(), package)
+
+            decide!(item(package), decision)
+            {:ok, package} = Import.approve_package(test_actor(), package)
+            assert outcome(package, name) == left
+          end)
+
+        assert {:ok, _} = Replay.run(entries, actor: test_actor())
+        [key] = for %{kind: :batch_applied, key: %{"package" => key}} <- entries, do: key
+        assert outcome(Import.get_package_by_key(key), name) == left
+        assert_replays_again(entries, test_actor())
+      end
+    end
+
+    # What approving left of the name: its statement, and the taxon it names.
+    defp outcome(package, name) do
+      s = statement(package)
+
+      held =
+        case Taxa.resolve_name(name) do
+          {:ok, taxon} -> Taxa.accepted_name(taxon)
+          none -> none
+        end
+
+      {s.resolution, held}
     end
 
     test "a denied package's taxon is gone, replayed once or again", ctx do

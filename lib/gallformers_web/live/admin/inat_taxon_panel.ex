@@ -3,7 +3,7 @@ defmodule GallformersWeb.Admin.InatTaxonPanel do
   Bringing a taxon in from iNaturalist (matter `cb28`): the
   `inat_taxon_panel` (`GallformersWeb.ReviewComponents.inat_taxon_panel/1`)
   with its state. It finds the taxon on iNaturalist
-  (`Gallformers.Import.search_inat_taxa/1`, read in the background), shows it beside our tree
+  (`GallformersWeb.Choices.inat_taxa/2`, read in the background), shows it beside our tree
   (`Gallformers.Import.plan_inat_taxon/2`), lets the curator choose what to
   bring in, and brings it in (`Gallformers.Import.record_inat_taxon/3`).
 
@@ -28,9 +28,8 @@ defmodule GallformersWeb.Admin.InatTaxonPanel do
   alias Gallformers.Sources
   alias Gallformers.Taxa.Rank
   alias GallformersWeb.Admin.ReviewLive.Answer
+  alias GallformersWeb.Choices
   alias GallformersWeb.ReviewComponents
-
-  @unreachable "iNaturalist couldn't be reached."
 
   @impl true
   def mount(socket) do
@@ -161,7 +160,7 @@ defmodule GallformersWeb.Admin.InatTaxonPanel do
   end
 
   defp found(query) do
-    case Import.search_inat_taxa(query) do
+    case Choices.inat_taxa(query) do
       {:ok, []} -> {:ok, [], wcvp_names(query)}
       {:ok, results} -> {:ok, results, []}
       {:error, reason} -> {:error, reason}
@@ -179,10 +178,10 @@ defmodule GallformersWeb.Admin.InatTaxonPanel do
     do: {:noreply, assign(socket, results: results, suggest: suggest)}
 
   def handle_async(:search, {:ok, {:error, _reason}}, socket),
-    do: {:noreply, assign(socket, results: [], error: @unreachable)}
+    do: {:noreply, assign(socket, results: [], error: unreachable())}
 
   def handle_async(:search, {:exit, _reason}, socket),
-    do: {:noreply, assign(socket, results: [], error: @unreachable)}
+    do: {:noreply, assign(socket, results: [], error: unreachable())}
 
   def handle_async(:taxon, {:ok, {:ok, plan}}, socket) do
     {:noreply,
@@ -195,7 +194,9 @@ defmodule GallformersWeb.Admin.InatTaxonPanel do
   end
 
   def handle_async(:taxon, _failed, socket),
-    do: {:noreply, assign(socket, step: :find, error: @unreachable)}
+    do: {:noreply, assign(socket, step: :find, error: unreachable())}
+
+  defp unreachable, do: Choices.unreachable([:inat])
 
   # The names WCVP gives for a name iNaturalist hasn't: the accepted names
   # of its records (a synonym's), for one-click searches.

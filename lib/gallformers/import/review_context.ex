@@ -246,11 +246,11 @@ defmodule Gallformers.Import.ReviewContext do
   defp held(%{"taxon_id" => id}, _written, _suggestions) when is_integer(id), do: taxon_ref(id)
 
   defp held(_record, written, suggestions) do
-    case Taxa.resolve_name(written, kingdom: @plantae) do
-      {:ok, taxon} ->
-        taxon_ref(taxon.id)
+    case Taxa.holder(written, kingdom: @plantae) do
+      %{id: id} ->
+        taxon_ref(id)
 
-      _ ->
+      nil ->
         Enum.find_value(suggestions, fn s ->
           s["source"] == "tree" and s["match"] == "spelling_variant" and taxon_ref(s["taxon_id"])
         end)

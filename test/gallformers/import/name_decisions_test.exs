@@ -428,11 +428,57 @@ defmodule Gallformers.Import.NameDecisionsTest do
       assert synonyms(genus) == ["Wcvpgeneros"]
     end
 
-    test "a record with no accepted name, or a synonym of one, cannot be added" do
+    test "a name WCVP leaves unplaced is added, for its synonym too, without a range" do
+      item = host_item(deliver("Wcvpunplacedus vagus var. alter"))
+      assert valid?(item, %{"wcvp_id" => "902"})
+
+      {:ok, item} = Import.decide_queue_item(test_actor(), item, %{"wcvp_id" => "903"})
+
+      plant = Taxa.get_taxon!(item.decision["taxon_id"])
+      assert item.decision == %{"wcvp_id" => "903", "taxon_id" => plant.id}
+      assert Taxa.accepted_name(plant) == "Wcvpunplacedus vagus"
+      assert synonyms(plant) == ["Wcvpunplacedus vagus var. alter"]
+      assert Wcvp.linked_taxon_ids("902") == [plant.id]
+      assert Ranges.get_places_for_taxon_with_precision(plant.id) == []
+    end
+
+    test "a name WCVP gives no plant for cannot be added" do
       item = host_item(deliver("Wcvpunplacedus vagus var. alter"))
 
-      refute valid?(item, %{"wcvp_id" => "902"})
-      refute valid?(item, %{"wcvp_id" => "903"})
+      refute valid?(item, %{"wcvp_id" => "911"})
+    end
+
+    test "of two plants of the record's name, one must be picked" do
+      for _ <- 1..2, do: plant_fixture(name: "Zzyzx wcvponly")
+      item = host_item(deliver("Zzyzx wcvponli"))
+
+      refute valid?(item, %{"wcvp_id" => "500"})
+    end
+
+    test "a name held only as another plant's synonym is added as WCVP's plant", ctx do
+      {:ok, _} = Import.record_synonym_added(test_actor(), ctx.lobata.id, "Zzyzx wcvponly")
+      item = host_item(deliver("Zzyzx wcvponli"))
+
+      assert [%{"taxon_id" => held}, %{"action" => "add_from_wcvp"}] =
+               item.proposal["suggestions"]
+
+      assert held == ctx.lobata.id
+      {:ok, item} = Import.decide_queue_item(test_actor(), item, %{"wcvp_id" => "500"})
+      assert Wcvp.linked_taxon_ids("500") == [item.decision["taxon_id"]]
+      refute item.decision["taxon_id"] == ctx.lobata.id
+    end
+
+    test "replays an unplaced plant's decision" do
+      {entries, _} =
+        logged_and_undone(fn ->
+          item = host_item(deliver("Wcvpunplacedus vagus var. alter"))
+          {:ok, _} = Import.decide_queue_item(test_actor(), item, %{"wcvp_id" => "903"})
+        end)
+
+      assert {:ok, _} = Replay.run(entries, actor: test_actor())
+      assert [plant_id] = Wcvp.linked_taxon_ids("902")
+      assert synonyms(Taxa.get_taxon!(plant_id)) == ["Wcvpunplacedus vagus var. alter"]
+      assert_replays_again(entries, test_actor())
     end
 
     test "needs a WCVP record, for a Host" do
@@ -512,7 +558,9 @@ defmodule Gallformers.Import.NameDecisionsTest do
       item = host_item(deliver("Q. zzignota"))
       name = %{item | kind: :unresolved_name}
       new = %{"new" => true, "parent_id" => ctx.quercus.id}
-      assert Queue.validate_decision(Ecto.Changeset.change(name), name, new, create: false).valid?
+
+      assert %{valid?: true} =
+               Queue.validate_decision(Ecto.Changeset.change(name), name, new, create: false)
     end
 
     test "is refused at species rank or below without its Host range", ctx do

@@ -147,6 +147,7 @@ defmodule Gallformers.Import do
       Validator,
       Validator.Problem,
       Vocab,
+      WcvpPlants,
       Worker
     ]
 
@@ -524,8 +525,9 @@ defmodule Gallformers.Import do
   defp resolvable(_package), do: {:error, :not_resolvable}
 
   # Resolves the package's batches that are not applied or denied, and its
-  # Source, inside the caller's transaction. Returns the package.
-  defp resolve(package, files) do
+  # Source, inside the caller's transaction. Returns the package. `opts` are
+  # the resolver's (`Resolver.context/2`).
+  defp resolve(package, files, opts \\ []) do
     all = list_batches(package)
     batches = Enum.reject(all, &(&1.status in [:applied, :denied]))
     # A denied taxonomy batch names no taxa for the gall batch.
@@ -535,12 +537,10 @@ defmodule Gallformers.Import do
     texts = document_texts(files["document.json"])
     review = decode(files["review.json"])
 
+    contents = for b <- all, b.status != :denied, do: b.content
+
     # The names the Source prints that no batch declares, asked on the gall batch.
-    missed =
-      MissedNames.queue_items(
-        decode(files["document.json"]),
-        for(b <- all, b.status != :denied, do: b.content)
-      )
+    missed = MissedNames.queue_items(decode(files["document.json"]), contents)
 
     %{source_id: source_id, queue: source_items} =
       all |> Enum.map(& &1.content) |> SourceStep.source_block() |> SourceStep.resolve()
@@ -565,11 +565,13 @@ defmodule Gallformers.Import do
 
     common = %{
       taxonomy: taxonomy,
+      contents: contents,
       texts: texts,
       review: review,
       names: names,
       readings: readings,
-      missed: missed
+      missed: missed,
+      opts: opts
     }
 
     resolutions =
@@ -654,7 +656,11 @@ defmodule Gallformers.Import do
       )
       |> Map.merge(Queue.statement_decisions(ctx.decided))
 
-    context = Resolver.context(content, taxonomy: ctx.taxonomy, document_texts: ctx.texts)
+    context =
+      Resolver.context(
+        content,
+        [taxonomy: ctx.taxonomy, batches: ctx.contents, document_texts: ctx.texts] ++ ctx.opts
+      )
 
     taxa =
       content
@@ -2438,7 +2444,8 @@ defmodule Gallformers.Import do
 
   # Applies one batch inside the preview's transaction and collects what it wrote.
   defp preview_batch(actor, package, batch, files, defaults) do
-    ctx = apply_context(actor, package, batch, files, defaults)
+    items = list_queue_items(package)
+    ctx = actor |> apply_context(package, batch, files, defaults) |> Preview.waiting(items)
     plan = Preview.plan(ctx)
 
     case runner(batch).run(ctx) do
@@ -3159,10 +3166,10 @@ defmodule Gallformers.Import do
 
   # Resolves the package again, then applies `batch` if nothing holds it:
   # {:ok, batch}, {:held, batch} or {:error, reason}.
-  defp resolve_and_apply(actor, package, batch, files) do
+  defp resolve_and_apply(actor, package, batch, files, opts \\ []) do
     {:ok, _package} =
       Audit.transaction(actor, "import.resolve_package", fn ->
-        package.id |> lock_package() |> resolve(files)
+        package.id |> lock_package() |> resolve(files, opts)
       end)
 
     package = get_package!(package.id)
@@ -3369,6 +3376,8 @@ defmodule Gallformers.Import do
   # Replay (`Gallformers.Import.Replay`): applies the batch with producer
   # `batch_id` of `package` as it was approved, resolving the package again
   # first. A package whose batches are all applied becomes `:approved`.
+  # Its questions were answered then, so a guess at a name nobody was asked
+  # about (as before there were any) doesn't hold it.
   @spec apply_batch_for_replay(Actor.t(), Package.t(), String.t()) ::
           {:ok, Batch.t()} | {:error, term()}
   def apply_batch_for_replay(%Actor{} = actor, %Package{} = package, producer_batch_id) do
@@ -3376,7 +3385,8 @@ defmodule Gallformers.Import do
            Enum.find(list_batches(package), &(&1.producer_batch_id == producer_batch_id)) ||
              {:error, {:no_batch, producer_batch_id}},
          {:ok, files} <- read_package_files(package),
-         {:ok, batch} <- resolve_and_apply(actor, package, batch, files) |> held_as_error() do
+         {:ok, batch} <-
+           resolve_and_apply(actor, package, batch, files, guess: false) |> held_as_error() do
       if pending_batches(package) == [] do
         Audit.transaction(actor, "import.approve_package", fn ->
           package.id

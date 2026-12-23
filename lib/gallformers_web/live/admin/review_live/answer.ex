@@ -27,17 +27,17 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   import Phoenix.LiveView, only: [start_async: 3]
   import GallformersWeb.ReviewComponents
 
-  alias Gallformers.Catalog
   alias Gallformers.Import
   alias Gallformers.Import.ReviewContext
-  alias Gallformers.Places
-  alias Gallformers.Taxa
-  alias Gallformers.Taxa.Rank
   alias GallformersWeb.Admin.Review.Choice
   alias GallformersWeb.Admin.Review.Questions
   alias GallformersWeb.Admin.ReviewLive.Document
+  alias GallformersWeb.Choices
 
   @results 10
+
+  # The heading over our own taxa, beside WCVP's and iNaturalist's.
+  @ours "In Gallformers"
 
   # What "Keep as text" sends from a Gall's category select.
   @text "__text__"
@@ -68,7 +68,15 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
 
   @doc "A follow-up input with nothing in it."
   def empty_pick,
-    do: %{query: "", results: [], selected: nil, value: nil, values: [], kind: nil}
+    do: %{
+      query: "",
+      results: [],
+      unreachable: [],
+      selected: nil,
+      value: nil,
+      values: [],
+      kind: nil
+    }
 
   defp wcvp_lookup, do: Application.get_env(:gallformers, :wcvp_lookup, Gallformers.Wcvp.Lookup)
 
@@ -127,7 +135,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
 
   def handle_event("search_" <> what, %{"value" => query}, socket)
       when what in ~w(taxon gall plant place parent) do
-    socket = update(socket, :pick, &%{&1 | query: query})
+    socket = update(socket, :pick, &%{&1 | query: query, unreachable: []})
 
     if String.length(String.trim(query)) < 2 do
       {:noreply, update(socket, :pick, &%{&1 | results: []})}
@@ -150,11 +158,15 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
 
   def handle_event("select_pick", %{"id" => id}, socket) do
     selected = Enum.find(socket.assigns.pick.results, &(to_string(&1.id) == id))
-    {:noreply, update(socket, :pick, &%{&1 | selected: selected, query: "", results: []})}
+
+    {:noreply,
+     update(socket, :pick, &%{&1 | selected: selected, query: "", results: [], unreachable: []})}
   end
 
   def handle_event("clear_pick", _params, socket),
-    do: {:noreply, update(socket, :pick, &%{&1 | selected: nil, query: "", results: []})}
+    do:
+      {:noreply,
+       update(socket, :pick, &%{&1 | selected: nil, query: "", results: [], unreachable: []})}
 
   def handle_event("pick_value", params, socket) do
     value = blank_nil(params["value"])
@@ -215,17 +227,16 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   end
 
   @doc ~S|A plant search's WCVP results, a search's iNaturalist results, and a Host's WCVP panel.|
-  def handle_async(name, {:ok, {query, results}}, socket)
+  def handle_async(name, {:ok, {query, found}}, socket)
       when name in [:wcvp_search, :inat_search] do
-    if query == String.trim(socket.assigns.pick.query) do
-      {:noreply, update(socket, :pick, &%{&1 | results: put_group(&1.results, results)})}
-    else
-      {:noreply, socket}
-    end
+    # Results for a name typed over, or already picked, come too late.
+    if query == String.trim(socket.assigns.pick.query),
+      do: {:noreply, update(socket, :pick, &join_found(&1, name, found))},
+      else: {:noreply, socket}
   end
 
-  def handle_async(name, {:exit, _reason}, socket) when name in [:wcvp_search, :inat_search],
-    do: {:noreply, socket}
+  def handle_async(name, {:exit, reason}, socket) when name in [:wcvp_search, :inat_search],
+    do: {:noreply, update(socket, :pick, &join_found(&1, name, {:error, reason}))}
 
   def handle_async(:host_panel, {:ok, host}, socket), do: {:noreply, assign(socket, host: host)}
 
@@ -262,6 +273,12 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   @doc ~S|The plant a Host's "Add a new plant" link starts with (`Loader`).|
   # The plant a Host's "Create a new plant" link starts with (`Loader`).
   def new_plant(entry), do: Map.get(entry, :new_plant)
+
+  defp join_found(pick, _name, {:ok, found}),
+    do: %{pick | results: Choices.merge(pick.results, found)}
+
+  defp join_found(pick, name, {:error, _reason}),
+    do: %{pick | unreachable: [place(name) | pick.unreachable]}
 
   # A search that lists first the candidates the question doesn't offer,
   # or (a Host dispute's plant meant, or the plant a Gall's genus Host goes
@@ -301,7 +318,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
 
   defp section_result(section),
     do: %{
-      id: "taxon:#{section.id}",
+      id: section.id,
       name: section.name,
       meta: section_meta(section.common_name),
       group: "Sections"
@@ -336,187 +353,84 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
 
   defp search(socket, "taxon", query) do
     # Grouped when iNaturalist's taxa come after ours.
-    group = if inat?(socket.assigns), do: "In Gallformers"
-
-    results =
-      query
-      |> Taxa.search()
-      |> Enum.take(@results)
-      |> Enum.map(&%{id: &1.id, name: &1.name, meta: taxon_meta(&1), group: group})
-
-    {:noreply, socket |> update(:pick, &%{&1 | results: results}) |> inat_search(query)}
+    group = if inat?(socket.assigns), do: @ours
+    only = chosen_only(chosen(socket.assigns))
+    results = Choices.taxa(query, only ++ [group: group, genera: genera(socket.assigns)])
+    {:noreply, socket |> put_results(results) |> inat_search(query)}
   end
 
   # A new taxon's parent: the taxa ranked above it.
   defp search(socket, "parent", query) do
-    ranks =
+    results =
       case chosen(socket.assigns) do
-        %Choice{picker: {:parent, rank}} -> Enum.filter(Rank.all(), &Rank.below?(rank, &1))
+        %Choice{picker: {:parent, rank}} -> Choices.parents(query, rank)
         _ -> []
       end
 
-    results =
-      query
-      |> Taxa.search(ranks: ranks)
-      |> Enum.take(@results)
-      |> Enum.map(&%{id: &1.id, name: &1.name, meta: taxon_meta(&1), group: nil})
-
-    {:noreply, update(socket, :pick, &%{&1 | results: results})}
+    {:noreply, put_results(socket, results)}
   end
 
-  defp search(socket, "gall", query) do
-    results =
-      query
-      |> Catalog.search_galls()
-      |> Enum.take(@results)
-      |> Enum.map(&%{id: &1.id, name: &1.name, meta: aliases(&1.aliases), group: nil})
+  defp search(socket, "gall", query),
+    do: {:noreply, put_results(socket, Choices.galls(query))}
 
-    {:noreply, update(socket, :pick, &%{&1 | results: results})}
-  end
+  defp search(socket, "place", query),
+    do: {:noreply, put_results(socket, Choices.places(query, :occurrence, @results))}
 
-  defp search(socket, "place", query) do
-    results =
-      query
-      |> Places.search_places(@results)
-      |> Enum.map(&%{id: &1.code, name: &1.name, meta: &1.code, group: nil})
-
-    {:noreply, update(socket, :pick, &%{&1 | results: results})}
-  end
-
-  # Plants in the tree (for a Host, its genera and sections too), and (for
-  # a Host) plants in WCVP to add and taxa on iNaturalist to bring in.
+  # Plants in the tree, and (for a Host) plants in WCVP to add and taxa on
+  # iNaturalist to bring in.
   defp search(socket, "plant", query) do
-    tree = plant_hits(chosen(socket.assigns), query) ++ section_hits(socket.assigns, query)
-    socket = update(socket, :pick, &%{&1 | results: tree})
+    choice = chosen(socket.assigns)
+    opts = [group: @ours, genera: genera(socket.assigns)]
 
-    socket =
-      if wcvp_choice?(socket.assigns) and String.length(query) >= 3 do
-        start_async(socket, :wcvp_search, fn ->
-          results =
-            query
-            |> wcvp_lookup().search(limit: @results)
-            |> Enum.map(
-              &%{
-                id: "wcvp:#{&1.plant_name_id}",
-                name: &1.taxon_name,
-                meta: &1.taxon_authors,
-                group: "WCVP"
-              }
-            )
-
-          {query, results}
-        end)
-      else
-        socket
-      end
-
-    {:noreply, inat_search(socket, query)}
+    {:noreply,
+     socket
+     |> put_results(plants(choice, query, opts))
+     |> wcvp_search(choice, query)
+     |> inat_search(query)}
   end
 
-  # A Host's other plant: species and below, then the genera, subgenera and
-  # sections a Host may be too (`Gallformers.Taxa.host_choices/2`).
-  defp plant_hits(%Choice{picker: :plant}, query) do
-    for hit <- Taxa.host_choices(query, @results) do
-      meta =
-        if hit.group == :plants,
-          do: aliases(hit.aliases),
-          else: to_string(hit.rank)
+  defp chosen_only(%Choice{only: only}), do: only
+  defp chosen_only(_choice), do: []
 
-      %{id: "taxon:#{hit.id}", name: hit.name, meta: meta, group: "In Gallformers"}
-    end
+  # A Host may be a genus or a section too; the plant meant by a disputed
+  # Host, a section.
+  defp plants(%Choice{picker: :plant}, query, opts), do: Choices.hosts(query, @results, opts)
+
+  defp plants(%Choice{picker: {:reading, _name}}, query, opts) do
+    sections =
+      Keyword.merge(opts, ranks: [:section], kingdom: "Plantae", group: "Sections")
+
+    Choices.plants(query, opts) ++ Choices.taxa(query, sections)
   end
 
-  defp plant_hits(_choice, query) do
-    query
-    |> Taxa.search_plants(@results)
-    |> Enum.map(
-      &%{
-        id: "taxon:#{&1.id}",
-        name: &1.name,
-        meta: aliases(&1.aliases),
-        group: "In Gallformers"
-      }
-    )
+  defp plants(_choice, query, opts), do: Choices.plants(query, opts)
+
+  defp put_results(socket, results), do: update(socket, :pick, &%{&1 | results: results})
+
+  # Only a Host's plant search may add a plant from WCVP.
+  defp wcvp_search(socket, %Choice{picker: :plant}, query) do
+    opts = [unless_held: true, genera: genera(socket.assigns)]
+    start_async(socket, :wcvp_search, fn -> {query, Choices.wcvp_plants(query, opts)} end)
   end
 
-  # Sections too, where a Host may be one: a Host dispute's plant meant.
-  # (A Host's other plant lists them with its genera, `plant_hits/2`.)
-  defp section_hits(assigns, query) do
-    if sections?(chosen(assigns)) do
-      query
-      |> Taxa.search(ranks: [:section], kingdom: "Plantae")
-      |> Enum.take(@results)
-      |> Enum.map(
-        &%{id: "taxon:#{&1.id}", name: &1.name, meta: taxon_meta(&1), group: "Sections"}
-      )
-    else
-      []
-    end
-  end
+  defp wcvp_search(socket, _choice, _query), do: socket
 
-  defp sections?(%Choice{picker: {:reading, _name}}), do: true
-
-  defp sections?(_choice), do: false
-
-  # iNaturalist's taxa for a search that reaches it, read in the background.
+  # iNaturalist's taxa for a search that reaches it.
   defp inat_search(socket, query) do
-    if inat?(socket.assigns) and String.length(query) >= 3,
-      do: start_async(socket, :inat_search, fn -> {query, inat_results(query)} end),
-      else: socket
-  end
+    opts = [genera: genera(socket.assigns)]
 
-  # iNaturalist out of reach: no results from it.
-  defp inat_results(query) do
-    case Import.search_inat_taxa(query) do
-      {:ok, taxa} -> Enum.map(taxa, &inat_result/1)
-      {:error, _reason} -> []
-    end
+    if inat?(socket.assigns),
+      do: start_async(socket, :inat_search, fn -> {query, Choices.inat_taxa(query, opts)} end),
+      else: socket
   end
 
   defp inat?(assigns), do: assigns[:inat] == true and match?(%Choice{inat: true}, chosen(assigns))
 
-  defp inat_result(taxon) do
-    matched = if taxon.matched not in [nil, taxon.name], do: taxon.matched
+  # The genera the question's batch writes in full, for one typed as "Q.".
+  defp genera(assigns), do: Map.get(assigns.entry, :genera, [])
 
-    meta =
-      [taxon.rank, taxon.common, matched && "matched “#{matched}”"]
-      |> Enum.filter(& &1)
-      |> Enum.join(" · ")
-
-    %{
-      id: "inat:#{taxon.id}",
-      inat_id: taxon.id,
-      matched: taxon.matched,
-      name: taxon.name,
-      meta: meta,
-      group: "On iNaturalist",
-      look: true
-    }
-  end
-
-  # The groups of a search's results in order: ours, WCVP's, iNaturalist's.
-  @groups ["In Gallformers", "Sections", "WCVP", "On iNaturalist"]
-
-  defp put_group(results, []), do: results
-
-  defp put_group(results, [%{group: group} | _] = new) do
-    (Enum.reject(results, &(&1.group == group)) ++ new)
-    |> Enum.with_index()
-    |> Enum.sort_by(fn {r, i} -> {Enum.find_index(@groups, &(&1 == r.group)) || 0, i} end)
-    |> Enum.map(&elem(&1, 0))
-  end
-
-  # Only a Host's plant search may add a plant from WCVP.
-  defp wcvp_choice?(assigns), do: match?(%Choice{picker: :plant}, chosen(assigns))
-
-  defp taxon_meta(hit) do
-    [hit.rank && to_string(hit.rank), aliases(hit.aliases)]
-    |> Enum.filter(&(is_binary(&1) and &1 != ""))
-    |> Enum.join(" · ")
-  end
-
-  defp aliases([]), do: nil
-  defp aliases(list), do: "also " <> Enum.join(Enum.take(list, 3), ", ")
+  defp place(:wcvp_search), do: :wcvp
+  defp place(:inat_search), do: :inat
 
   # -- deciding --------------------------------------------------------------------
 
@@ -592,9 +506,9 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
 
   defp picked(:taxon, %{selected: %{id: id}}), do: {:taxon, id}
   defp picked(:gall, %{selected: %{id: id}}), do: {:gall, id}
-  defp picked(:place, %{selected: %{id: code}}), do: {:place, code}
-  defp picked(:plant, %{selected: %{id: "taxon:" <> id}}), do: {:taxon, String.to_integer(id)}
-  defp picked(:plant, %{selected: %{id: "wcvp:" <> id}}), do: {:wcvp, id}
+  defp picked(:place, %{selected: %{code: code}}), do: {:place, code}
+  defp picked(:plant, %{selected: %{wcvp_id: id}}), do: {:wcvp, id}
+  defp picked(:plant, %{selected: %{id: id}}), do: {:taxon, id}
 
   defp picked({:trait_value, _trait}, %{value: value}) when is_binary(value),
     do: {:trait_value, value}
@@ -607,10 +521,9 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
     {:trait, trait, v}
   end
 
-  defp picked(:statement, %{kind: "host", selected: %{id: "taxon:" <> id}}),
-    do: {:host, String.to_integer(id)}
+  defp picked(:statement, %{kind: "host", selected: %{id: id}}), do: {:host, id}
 
-  defp picked(:statement, %{kind: "place", selected: %{id: code}}), do: {:place, code}
+  defp picked(:statement, %{kind: "place", selected: %{code: code}}), do: {:place, code}
   defp picked(:tree, %{kind: "own"}), do: :split
 
   defp picked(:tree, %{kind: "move", selected: %{id: id}}) when is_integer(id),
@@ -625,8 +538,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   defp picked({:parent, _rank}, %{selected: %{id: id}}) when is_integer(id), do: {:taxon, id}
   defp picked({:parent, _rank}, _pick), do: :unplaced
 
-  defp picked({:reading, _name}, %{selected: %{id: "taxon:" <> id}}),
-    do: {:taxon, String.to_integer(id)}
+  defp picked({:reading, _name}, %{selected: %{id: id}}), do: {:taxon, id}
 
   defp picked(_picker, _pick), do: nil
 
@@ -1021,13 +933,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   end
 
   def picker(%{picker: {:trait_value, trait}} = assigns) do
-    query = String.downcase(String.trim(assigns.pick.query || ""))
-
     values =
-      assigns.definitions
-      |> Map.get(trait, %{})
-      |> Enum.sort()
-      |> Enum.filter(fn {value, _d} -> String.contains?(String.downcase(value), query) end)
+      Choices.trait_values(assigns.definitions, trait, query: assigns.pick.query || "")
 
     assigns = assign(assigns, trait: trait, values: values)
 
@@ -1057,8 +964,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   def picker(%{picker: {:trait_values, trait}} = assigns) do
     defs = Map.get(assigns.definitions, trait, %{})
     readers = Enum.filter(assigns.choice.values, &Map.has_key?(defs, &1))
-    rest = defs |> Map.keys() |> Enum.sort() |> Enum.reject(&(&1 in readers))
-    values = for v <- readers ++ rest, do: {v, defs[v]}
+    values = Choices.trait_values(assigns.definitions, trait, first: readers)
     assigns = assign(assigns, values: values, readers: readers)
 
     ~H"""
@@ -1092,9 +998,12 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
           <label for={"#{@id}-value"} class="gf-label mt-2">Trait value</label>
           <select id={"#{@id}-value"} name="value" class="gf-select">
             <option value="">Choose a value</option>
-            <optgroup :for={{trait, values} <- Enum.sort(@definitions)} label={humanize(trait)}>
+            <optgroup
+              :for={trait <- @definitions |> Map.keys() |> Enum.sort()}
+              label={humanize(trait)}
+            >
               <option
-                :for={{value, _definition} <- Enum.sort(values)}
+                :for={{value, _definition} <- Choices.trait_values(@definitions, trait)}
                 value={"#{trait}|#{value}"}
                 selected={@pick.value == "#{trait}|#{value}"}
               >
@@ -1178,6 +1087,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
         <span :if={result.meta} class="text-caption text-muted ml-1">{result.meta}</span>
         <span :if={result[:look]} class="text-caption text-link ml-1">Look at it</span>
       </:result>
+      <:note :if={@pick.unreachable != []}>{Choices.unreachable(@pick.unreachable)}</:note>
     </.typeahead>
     """
   end

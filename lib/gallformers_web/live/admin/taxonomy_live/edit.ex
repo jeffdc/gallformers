@@ -45,6 +45,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.Edit do
   alias GallformersWeb.Admin.TaxonomyLive.Errors
   alias GallformersWeb.Admin.TaxonomyLive.RangeEditor
   alias GallformersWeb.Admin.TaxonomyLive.TaxonChanges
+  alias GallformersWeb.Choices
   alias GallformersWeb.TaxonomyURL
 
   @member_results 10
@@ -324,11 +325,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.Edit do
   end
 
   def handle_event("search_member", %{"value" => query}, socket) do
-    results =
-      if String.length(String.trim(query)) >= 2,
-        do: Taxa.search_plants(query, @member_results),
-        else: []
-
+    results = Choices.plants(query, limit: @member_results)
     {:noreply, assign(socket, member_query: query, member_results: results)}
   end
 

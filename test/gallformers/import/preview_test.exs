@@ -284,6 +284,53 @@ defmodule Gallformers.Import.PreviewTest do
       assert gall_row(package).status == :blocked
     end
 
+    test "a name the Source calls new waits while a guess at what it is stands" do
+      taxon_fixture(name: "Fixtcynips fixtmirabilis", kingdom: "Animalia")
+
+      gall =
+        gall_batch()
+        |> put_in(["taxa", Access.at(0), "name_as_written"], "Fixtbicus fixtmirabilis")
+        |> put_in(["taxa", Access.at(0), "new"], %{"status" => "sp. nov."})
+        |> put_in(["galls", Access.at(0), "new"], true)
+
+      package = package(gall: gall) |> with_review() |> deliver!()
+
+      assert [%{statement_ref: "t1"} = item] =
+               Import.list_queue_items(package, kind: :unresolved_name)
+
+      preview = preview!(package)
+      refute preview.ready?
+
+      # Its Gall waits with it, and so does all that is said of the Gall.
+      assert [gall] = preview.galls
+      assert %{new: false, status: :waiting, question: %{id: id}} = gall
+      assert id == item.id
+
+      assert entries(preview) != []
+
+      for entry <- entries(preview) do
+        assert {entry.ref, entry.status, entry.question.id} == {entry.ref, :waiting, item.id}
+      end
+    end
+
+    test "a new Host is no animal with its epithet, in the taxonomy batch either" do
+      taxon_fixture(name: "Fixtcynips fixtalba", kingdom: "Animalia")
+      new = %{"name_as_written" => "Fixtplanta fixtalba", "new" => %{"status" => "sp. nov."}}
+
+      gall = update_in(gall_batch(), ["taxa", Access.at(1)], &Map.merge(&1, new))
+
+      taxonomy =
+        taxonomy_batch()
+        |> unique_batch_id()
+        |> Map.put("taxa", [Map.merge(new, %{"ref" => "t1", "rank" => "species"})])
+        |> Map.update!("acts", fn [act | _] ->
+          [Map.merge(act, %{"id" => "a1", "kind" => "name", "taxon" => "t1"})]
+        end)
+
+      package = package(gall: gall, taxonomy: taxonomy) |> with_review() |> deliver!()
+      assert Import.list_queue_items(package, kind: :unresolved_name) == []
+    end
+
     test "a decided question changes the preview", ctx do
       package = package(gall: unique_batch_id(batch())) |> with_review() |> deliver!()
       [host_item] = Import.list_queue_items(package, kind: :unresolved_host)

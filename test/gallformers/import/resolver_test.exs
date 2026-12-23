@@ -37,12 +37,7 @@ defmodule Gallformers.Import.ResolverTest do
   end
 
   defp resolve(batch, opts \\ []) do
-    context =
-      Resolver.context(batch,
-        taxonomy: opts[:taxonomy],
-        document_texts: Keyword.get(opts, :document_texts, [])
-      )
-
+    context = Resolver.context(batch, opts)
     batch |> Resolver.resolve_taxa(context) |> Map.new(&{&1.ref, &1})
   end
 
@@ -597,6 +592,264 @@ defmodule Gallformers.Import.ResolverTest do
     test "a name with nothing like it in the tree stays new" do
       tb = description([new_species("t1", "OLDFIXTUS FLAVICOLLISSIMA")])
       assert %{"t1" => %{resolution: :new}} = resolve(tb, taxonomy: tb)
+    end
+  end
+
+  describe "a name whose genus the tree gives no family: its epithet across the kingdom" do
+    setup do: fixt_family()
+
+    defp guesses(s), do: get_in(s.detail, ["guesses", "candidate_ids"]) || []
+    defp best(s), do: get_in(s.detail, ["guesses", "best"])
+
+    test "one taxon is a guess to check, never proposed", %{new_genus: genus} do
+      held = taxon_fixture(name: "Newfixtus mirafixtus", parent: genus)
+
+      statements =
+        Resolver.resolve_taxa(
+          gall_batch([taxon("t1", "Lostgenus mirafixtus")]),
+          Resolver.context(gall_batch([]))
+        )
+
+      # Resolved as if there were no guess: whatever reads a match reads none.
+      assert [%{resolution: :unresolved, method: nil, taxon_id: nil, candidate_ids: []} = s] =
+               statements
+
+      assert guesses(s) == [held.id]
+      assert s.detail["reason"] =~ "Newfixtus mirafixtus"
+
+      assert [%{kind: :unresolved_name, proposal: %{"best" => best} = proposal}] =
+               Resolver.queue_items(statements)
+
+      assert best == held.id
+      assert proposal["candidate_ids"] == [held.id]
+      refute Map.has_key?(proposal, "proposed")
+    end
+
+    test "in another ending, through a synonym, and for a name the Source calls new",
+         %{new_genus: genus} do
+      held = taxon_fixture(name: "Newfixtus otherwise", parent: genus)
+      {:ok, _} = Taxa.add_synonym(test_actor(), held, "Oldfixtus mirafixta")
+
+      tb = description([new_species("t1", "LOSTGENUS MIRAFIXTUS")])
+      statements = Resolver.resolve_taxa(tb, Resolver.context(tb, taxonomy: tb))
+
+      assert [%{resolution: :new, candidate_ids: []} = s] = statements
+      assert [%{kind: :unresolved_name}] = Resolver.queue_items(statements)
+      assert guesses(s) == [held.id]
+      assert s.detail["new_status"] == "new species"
+      assert s.detail["reason"] =~ "Oldfixtus mirafixta (a synonym of Newfixtus otherwise)"
+    end
+
+    test "not while a family is held for the genus, or for a Host", %{new_genus: genus} do
+      far = taxon_fixture(name: "Farfixtus", rank: :genus)
+      taxon_fixture(name: "Farfixtus mirafixtus", parent: far)
+
+      %{"t1" => %{resolution: :unresolved} = s} =
+        resolve(gall_batch([taxon("t1", "Oldfixtus mirafixtus")]))
+
+      assert guesses(s) == []
+
+      taxon_fixture(name: "Newfixtus hostfixtus", parent: genus)
+      batch = gall_batch([taxon("t1", "Lostgenus hostfixtus")], %{"facts" => [host_fact("t1")]})
+      %{"t1" => s} = resolve(batch)
+      assert guesses(s) == []
+    end
+
+    test "not for a name in the genus of a Host, whichever batch says so and however" do
+      taxon_fixture(name: "Fixtwasp hostfixtus", kingdom: "Animalia")
+      tb = description([new_species("t1", "Lostgenus hostfixtus")])
+
+      guessed = fn hosts ->
+        gall = gall_batch(hosts, %{"facts" => [host_fact("t5")]})
+        %{"t1" => s} = resolve(tb, taxonomy: tb, batches: [tb, gall])
+        assert s.resolution == :new
+        guesses(s) != []
+      end
+
+      misprint = %{"name_reading" => "Lostgenus hostfixtus"}
+
+      refute guessed.([taxon("t5", "Lostgenus hostfixtus")])
+      refute guessed.([taxon("t5", "L. hostfixtus")])
+      refute guessed.([taxon("t5", "Lcstgenus hostfixtus", "species", misprint)])
+      refute guessed.([taxon("t5", "Lostgenus hostfixtus var. minor", "variety")])
+      refute guessed.([taxon("t5", "L. hostfixtus var. minor", "variety")])
+      # Several genera have the initial.
+      refute guessed.([taxon("t5", "L. hostfixtus"), taxon("t6", "Lonefixtus", "genus")])
+
+      assert guessed.([taxon("t5", "Quercus alba"), taxon("t6", "Lostgenus hostfixtus")])
+    end
+
+    test "not for a new plant, which no answer could add" do
+      held = plant_fixture(name: "Fixtplanta mirafixtus")
+      plant_fixture(name: "Fixtplantaceae", rank: :family)
+      family = taxon("t2", "Fixtplantaceae", "family")
+
+      for {t, found} <- [
+            {new_species("t1", "Lostgenus mirafixtus"), []},
+            {taxon("t1", "Lostgenus mirafixtus"), [held.id]}
+          ] do
+        tb = description([t, family], %{"t1" => "t2"})
+        %{"t1" => s} = resolve(tb, taxonomy: tb)
+        assert guesses(s) == found
+      end
+    end
+
+    test "a subgenus in parentheses is passed over" do
+      held = taxon_fixture(name: "Fixtwasp mirafixtus")
+      %{"t1" => s} = resolve(gall_batch([taxon("t1", "Lostgenus (Subfixtus) mirafixtus")]))
+      assert guesses(s) == [held.id]
+    end
+
+    test "nothing is asked of a name settled since" do
+      taxon_fixture(name: "Fixtwasp mirafixtus")
+      %{"t1" => s} = resolve(gall_batch([taxon("t1", "Lostgenus mirafixtus")]))
+      assert [_] = Resolver.queue_items([s])
+      assert Resolver.queue_items([%{s | resolution: :resolved, method: "sensu"}]) == []
+    end
+
+    test "never for a name that settles on no species, or one of more than two words",
+         %{new_genus: genus} do
+      taxon_fixture(name: "Newfixtus sp.", parent: genus)
+      taxon_fixture(name: "Newfixtus mirafixtus", parent: genus)
+
+      statements =
+        resolve(
+          gall_batch([
+            taxon("t1", "Lostgenus sp."),
+            taxon("t2", "Lostgenus other var. mirafixtus", "variety"),
+            taxon("t3", "L. mirafixtus")
+          ])
+        )
+
+      for {_ref, s} <- statements, do: assert(guesses(s) == [])
+    end
+
+    test "plants are left out while the kingdom isn't known" do
+      plant_fixture(name: "Fixtplanta mirafixtus")
+
+      %{"t1" => %{resolution: :unresolved} = s} =
+        resolve(gall_batch([taxon("t1", "Lostgenus mirafixtus")]))
+
+      assert guesses(s) == []
+    end
+
+    test "the kingdom is that of the nearest taxon held above it in the Source" do
+      plant = plant_fixture(name: "Fixtplanta mirafixtus")
+      taxon_fixture(name: "Fixtfungus mirafixtus", kingdom: "Fungi")
+      plant_fixture(name: "Fixtplantaceae", rank: :family)
+
+      tb =
+        description(
+          [
+            taxon("t1", "Lostgenus mirafixtus"),
+            taxon("t2", "Lostgenus", "genus"),
+            taxon("t3", "Fixtplantaceae", "family")
+          ],
+          %{"t1" => "t2", "t2" => "t3"}
+        )
+
+      %{"t1" => s} = resolve(tb, taxonomy: tb)
+      assert guesses(s) == [plant.id]
+    end
+
+    test "a genus held with no family gives its own kingdom" do
+      taxon_fixture(name: "Lonefixtus", rank: :genus, kingdom: "Fungi")
+      fungus = taxon_fixture(name: "Fixtfungus mirafixtus", kingdom: "Fungi")
+      taxon_fixture(name: "Fixtwasp mirafixtus", kingdom: "Animalia")
+
+      %{"t1" => s} = resolve(gall_batch([taxon("t1", "Lonefixtus mirafixtus")]))
+      assert guesses(s) == [fungus.id]
+    end
+
+    test "those in the families of the Source's other genera come first", %{new_genus: genus} do
+      far = taxon_fixture(name: "Farfixtus mirafixtus")
+      near = taxon_fixture(name: "Newfixtus mirafixta", parent: genus)
+
+      %{"t1" => s} =
+        resolve(
+          gall_batch([taxon("t1", "Lostgenus mirafixtus"), taxon("t2", "Oldfixtus", "genus")])
+        )
+
+      assert guesses(s) == [near.id, far.id]
+      assert best(s) == near.id
+    end
+
+    test "then those with the Source's authorship; with none ahead, no guess" do
+      other = taxon_fixture(name: "Farfixtus mirafixtus")
+      weld = taxon_fixture(name: "Fixtwasp mirafixtus")
+      {:ok, _} = Taxa.set_authorship(test_actor(), other, "Kinsey, 1922")
+      {:ok, _} = Taxa.set_authorship(test_actor(), weld, "(Weld, 1922)")
+
+      %{"t1" => s} = resolve(gall_batch([taxon("t1", "Lostgenus mirafixtus")]))
+      assert guesses(s) == [other.id, weld.id]
+      refute best(s)
+
+      tb = description([taxon("t1", "Lostgenus mirafixtus")])
+      tb = put_in(tb, ["acts", Access.at(0), "authorship"], %{"as_written" => "Weld"})
+      %{"t1" => s} = resolve(tb, taxonomy: tb)
+      assert guesses(s) == [weld.id, other.id]
+      assert best(s) == weld.id
+
+      # As the producer reads a misprint.
+      misprint = %{
+        "name_as_written" => "Lostgenus mlrafixtus",
+        "name_reading" => "Lostgenus mirafixtus"
+      }
+
+      %{"t1" => s} =
+        tb
+        |> update_in(["taxa", Access.at(0)], &Map.merge(&1, misprint))
+        |> then(&resolve(&1, taxonomy: &1))
+
+      assert best(s) == weld.id
+
+      tb = put_in(tb, ["acts", Access.at(0), "authorship"], %{"as_written" => "Weld, 1952"})
+      %{"t1" => s} = resolve(tb, taxonomy: tb)
+      refute best(s)
+    end
+
+    test "then the epithet as written, hyphens and all" do
+      ending = taxon_fixture(name: "Farfixtus mira-fixta")
+      exact = taxon_fixture(name: "Fixtwasp mira-fixtus")
+
+      %{"t1" => s} = resolve(gall_batch([taxon("t1", "Lostgenus mira-fixtus")]))
+      assert guesses(s) == [exact.id, ending.id]
+      assert best(s) == exact.id
+    end
+
+    test "a guess for a species doesn't settle its genus, which is still asked about",
+         %{new_genus: genus} do
+      taxon_fixture(name: "Newfixtus mirafixtus", parent: genus)
+
+      tb =
+        taxonomy(
+          [taxon("t1", "Lostgenus", "genus"), new_species("t2", "Lostgenus mirafixtus")],
+          [act("a1", "placement", %{"taxon" => "t2", "parent" => "t1"})]
+        )
+
+      statements = Resolver.resolve_taxa(tb, Resolver.context(tb, taxonomy: tb))
+
+      assert ["t1", "t2"] =
+               statements |> Resolver.queue_items() |> Enum.map(& &1.statement_ref) |> Enum.sort()
+    end
+
+    test "a supplied ID doesn't make a guess a match" do
+      held = taxon_fixture(name: "Fixtwasp mirafixtus")
+      t = taxon("t1", "Lostgenus mirafixtus", "species", %{"gallformers_taxon_id" => held.id})
+
+      %{"t1" => s} = resolve(gall_batch([t]))
+      assert s.resolution == :unresolved
+      assert s.flags == ["supplied_id_disagrees"]
+      assert guesses(s) == [held.id]
+    end
+
+    test "is left out on request", %{new_genus: genus} do
+      taxon_fixture(name: "Newfixtus mirafixtus", parent: genus)
+      tb = description([new_species("t1", "Lostgenus mirafixtus")])
+      statements = Resolver.resolve_taxa(tb, Resolver.context(tb, taxonomy: tb, guess: false))
+
+      assert [%{resolution: :new}] = statements
+      assert Resolver.queue_items(statements) == []
     end
   end
 

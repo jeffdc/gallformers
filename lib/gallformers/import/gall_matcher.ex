@@ -618,10 +618,8 @@ defmodule Gallformers.Import.GallMatcher do
   defp genus_scope(%{resolution: :new, detail: %{"name_as_written" => name} = detail}) do
     genus = (detail["name_reading"] || name) |> String.split() |> List.first()
 
-    case genus && Taxa.resolve_name(genus, rank: :genus) do
-      {:ok, taxon} -> scope(taxon.id)
-      _ -> nil
-    end
+    taxon = genus && Taxa.holder(genus, rank: :genus)
+    taxon && scope(taxon.id)
   end
 
   defp genus_scope(_inducer), do: :unresolved

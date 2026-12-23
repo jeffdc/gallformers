@@ -33,6 +33,7 @@ defmodule GallformersWeb.ReviewComponents do
 
   alias Gallformers.Import.InatTaxa
   alias Gallformers.Import.Passages
+  alias GallformersWeb.Choices
   alias Phoenix.LiveView.JS
 
   # The rows' columns, as flex items so the column heads line up with the
@@ -2497,7 +2498,11 @@ defmodule GallformersWeb.ReviewComponents do
   attr :id, :string, required: true
   attr :step, :atom, default: :find, values: [:find, :loading, :look]
   attr :query, :string, default: ""
-  attr :results, :any, default: [], doc: "the search's results; nil while searching"
+
+  attr :results, :any,
+    default: [],
+    doc: "the search's results (`GallformersWeb.Choices.inat_taxa/2`); nil while searching"
+
   attr :suggest, :list, default: [], doc: "names WCVP gives for a name iNaturalist hasn't"
   attr :error, :string, default: nil
   attr :plan, :map, default: nil
@@ -2549,6 +2554,7 @@ defmodule GallformersWeb.ReviewComponents do
             query={@query}
             results={@results}
             suggest={@suggest}
+            answered?={is_nil(@error)}
             answering={@answering}
             target={@target}
           />
@@ -2561,6 +2567,11 @@ defmodule GallformersWeb.ReviewComponents do
   attr :query, :string, required: true
   attr :results, :any, required: true
   attr :suggest, :list, required: true
+
+  attr :answered?, :boolean,
+    required: true,
+    doc: "iNaturalist answered: no results are none it has"
+
   attr :answering, :boolean, required: true
   attr :target, :any, required: true
 
@@ -2584,7 +2595,10 @@ defmodule GallformersWeb.ReviewComponents do
       <p class="text-caption text-muted">A name, or an iNaturalist link or number.</p>
     </.form>
     <p :if={@results == nil} class="text-body text-ink-2">Searching iNaturalist…</p>
-    <div :if={@results == [] and String.trim(@query) != ""} class="flex flex-col gap-2">
+    <div
+      :if={@results == [] and @answered? and Choices.inat_query?(@query)}
+      class="flex flex-col gap-2"
+    >
       <p class="text-body text-ink-2">
         iNaturalist has nothing by “{@query}”. {if @answering,
           do: "Try another name the Source might mean.",
@@ -2606,7 +2620,7 @@ defmodule GallformersWeb.ReviewComponents do
     <ul :if={@results not in [nil, []]} class="flex flex-col">
       <li
         :for={r <- @results}
-        data-inat={r.id}
+        data-inat={r.inat_id}
         class="flex items-center justify-between gap-3 border-b border-line py-2"
       >
         <span class="flex min-w-0 flex-col">
@@ -2617,14 +2631,14 @@ defmodule GallformersWeb.ReviewComponents do
           <span class="text-meta text-muted">
             {[r.common, inat_observations(r.observations)] |> Enum.filter(& &1) |> Enum.join(" · ")}
           </span>
-          <span :if={inat_matched?(r)} class="text-meta text-ink-2">
-            Matched “{r.matched}”, a name iNaturalist files under it
+          <span :if={r.matched} class="text-meta text-ink-2">
+            {r.matched |> Choices.matched_by() |> cap()}
           </span>
         </span>
         <.button
           size="sm"
           phx-click="pick"
-          phx-value-id={r.id}
+          phx-value-id={r.inat_id}
           phx-value-matched={r.matched || ""}
           phx-target={@target}
         >
@@ -2926,11 +2940,6 @@ defmodule GallformersWeb.ReviewComponents do
   end
 
   defp inat_italic?(rank), do: to_string(rank) in @inat_italic
-
-  defp inat_matched?(%{matched: matched, name: name}) when is_binary(matched),
-    do: matched != name
-
-  defp inat_matched?(_result), do: false
 
   defp inat_fold([one]), do: one.name
   defp inat_fold([first, last]), do: "#{first.name} › #{last.name}"

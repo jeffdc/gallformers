@@ -36,6 +36,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.New do
   import GallformersWeb.Admin.FormComponents, only: [duplicate_host_warning: 1]
 
   alias Gallformers.Import
+  alias Gallformers.Import.WcvpPlants
   alias Gallformers.Ranges.Wcvp
   alias Gallformers.Taxa
   alias Gallformers.Taxa.Rank
@@ -43,6 +44,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.New do
   alias GallformersWeb.Admin.TaxonomyLive.BasisPicker
   alias GallformersWeb.Admin.TaxonomyLive.Errors
   alias GallformersWeb.Admin.TaxonomyLive.RangeEditor
+  alias GallformersWeb.Choices
   alias Phoenix.HTML.Form, as: HtmlForm
 
   @intermediate_ranks [:subfamily, :tribe, :subtribe]
@@ -64,6 +66,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.New do
        wcvp_search_results: [],
        wcvp_selected: nil,
        wcvp_searching: false,
+       wcvp_unreachable: false,
        wcvp_loading: false,
        wcvp_prefilled: nil,
        wcvp_warnings: []
@@ -122,21 +125,18 @@ defmodule GallformersWeb.Admin.TaxonomyLive.New do
   def handle_event("search_wcvp", %{"value" => query}, socket) do
     socket = assign(socket, :wcvp_search_query, query)
 
-    if String.length(query) >= 3 do
+    if String.length(String.trim(query)) >= 3 do
       {:noreply,
        socket
-       |> assign(:wcvp_searching, true)
-       |> start_async(:wcvp_search, fn ->
-         query
-         |> wcvp_lookup().search(limit: 10)
-         |> Enum.map(&Map.put(&1, :id, &1.plant_name_id))
-       end)}
+       |> assign(wcvp_searching: true, wcvp_unreachable: false)
+       |> start_async(:wcvp_search, fn -> {query, Choices.wcvp_plants(query)} end)}
     else
-      {:noreply, assign(socket, :wcvp_search_results, [])}
+      {:noreply,
+       assign(socket, wcvp_searching: false, wcvp_search_results: [], wcvp_unreachable: false)}
     end
   end
 
-  def handle_event("select_wcvp", %{"id" => plant_name_id}, socket) do
+  def handle_event("select_wcvp", %{"id" => "wcvp:" <> plant_name_id}, socket) do
     {:noreply,
      socket
      |> assign(wcvp_loading: true, wcvp_search_results: [])
@@ -147,8 +147,10 @@ defmodule GallformersWeb.Admin.TaxonomyLive.New do
     {:noreply,
      assign(socket,
        wcvp_selected: nil,
+       wcvp_searching: false,
        wcvp_search_query: "",
        wcvp_search_results: [],
+       wcvp_unreachable: false,
        wcvp_prefilled: nil,
        wcvp_warnings: []
      )}
@@ -164,7 +166,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.New do
       nil ->
         {:noreply, put_flash(socket, :error, "Pick a WCVP record first")}
 
-      %{entries: []} ->
+      %{entries: [], unplaced?: false} ->
         {:noreply, put_flash(socket, :error, "Host must have at least one range entry")}
 
       prefilled ->
@@ -199,15 +201,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.New do
   def handle_event("validate", _params, socket), do: {:noreply, socket}
 
   def handle_event("search_parent", %{"value" => query}, socket) do
-    results =
-      if String.length(String.trim(query)) >= 2 do
-        query
-        |> Taxa.search(ranks: parent_ranks(rank(socket)))
-        |> Enum.take(@parent_results)
-      else
-        []
-      end
-
+    results = Choices.parents(query, rank(socket), limit: @parent_results)
     {:noreply, assign(socket, parent_query: query, parent_results: results)}
   end
 
@@ -354,11 +348,15 @@ defmodule GallformersWeb.Admin.TaxonomyLive.New do
   # -- async WCVP lookups ------------------------------------------------------
 
   @impl true
-  def handle_async(:wcvp_search, {:ok, results}, socket),
-    do: {:noreply, assign(socket, wcvp_searching: false, wcvp_search_results: results)}
+  def handle_async(:wcvp_search, {:ok, {query, found}}, socket) do
+    # Results for a name typed over come too late.
+    if query == socket.assigns.wcvp_search_query,
+      do: {:noreply, wcvp_found(socket, found)},
+      else: {:noreply, socket}
+  end
 
-  def handle_async(:wcvp_search, {:exit, _reason}, socket),
-    do: {:noreply, assign(socket, wcvp_searching: false, wcvp_search_results: [])}
+  def handle_async(:wcvp_search, {:exit, reason}, socket),
+    do: {:noreply, wcvp_found(socket, {:error, reason})}
 
   def handle_async(:wcvp_select, {:ok, nil}, socket) do
     {:noreply,
@@ -372,19 +370,28 @@ defmodule GallformersWeb.Admin.TaxonomyLive.New do
     native = Enum.count(entries, &(elem(&1, 2) == "native"))
     introduced = length(entries) - native
 
+    unplaced? = WcvpPlants.unplaced?(record)
     introduced_suffix = if introduced > 0, do: " (+ #{introduced} introduced)", else: ""
 
     {:noreply,
      socket
      |> assign(:wcvp_loading, false)
-     |> assign(:wcvp_selected, record)
+     |> assign(:wcvp_selected, %{id: record.plant_name_id, name: record.taxon_name})
      |> assign(:wcvp_prefilled, %{
        record: record,
        entries: entries,
        native_count: native,
        introduced_count: introduced,
        include_introduced: false,
-       summary: "WCVP matched #{native} native places#{introduced_suffix}."
+       unplaced?: unplaced?,
+       summary:
+         if(unplaced? and native == 0,
+           do:
+             "WCVP leaves it unplaced and gives no native range#{introduced_suffix}, " <>
+               "so it is added without a Host range" <>
+               if(introduced > 0, do: " unless you include the introduced one.", else: "."),
+           else: "WCVP matched #{native} native places#{introduced_suffix}."
+         )
      })
      |> assign(
        :wcvp_warnings,
@@ -401,6 +408,12 @@ defmodule GallformersWeb.Admin.TaxonomyLive.New do
   end
 
   # -- helpers -----------------------------------------------------------------
+
+  defp wcvp_found(socket, {:ok, results}),
+    do: assign(socket, wcvp_searching: false, wcvp_search_results: results)
+
+  defp wcvp_found(socket, {:error, _reason}),
+    do: assign(socket, wcvp_searching: false, wcvp_search_results: [], wcvp_unreachable: true)
 
   # The form's derived state: duplicate warnings, the parent's children a
   # new rank could take, and the range editor for a plant.
@@ -557,9 +570,6 @@ defmodule GallformersWeb.Admin.TaxonomyLive.New do
   defp wcvp_entries(%{entries: entries}),
     do: Enum.filter(entries, &(elem(&1, 2) == "native"))
 
-  defp parent_ranks(nil), do: Rank.all()
-  defp parent_ranks(rank), do: Enum.filter(Rank.all(), &Rank.below?(rank, &1))
-
   defp rank_options, do: Enum.map(Rank.all(), &{rank_label(&1), Atom.to_string(&1)})
 
   defp rank_label(rank), do: rank |> Atom.to_string() |> String.capitalize()
@@ -613,13 +623,13 @@ defmodule GallformersWeb.Admin.TaxonomyLive.New do
                   query={@wcvp_search_query}
                   results={@wcvp_search_results}
                   selected={@wcvp_selected}
-                  display_fn={fn item -> item.taxon_name end}
+                  display_fn={& &1.name}
                 >
                   <:result :let={item}>
-                    <span class="italic">{item.taxon_name}</span>
-                    <span class="ml-1 text-meta text-muted">{item.taxon_authors}</span>
-                    <span class="ml-2 text-caption text-muted">({item.family})</span>
+                    <span class="italic">{item.name}</span>
+                    <span class="ml-1 text-caption text-muted">{item.meta}</span>
                   </:result>
+                  <:note :if={@wcvp_unreachable}>{Choices.unreachable([:wcvp])}</:note>
                 </.typeahead>
                 <div
                   :if={@wcvp_searching}

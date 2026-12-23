@@ -698,7 +698,9 @@ defmodule GallformersWeb.Admin.Review.Questions do
   defp section_id(%QueueItem{kind: :unresolved_name, statement_ref: "g" <> _}, _ctx),
     do: :new_galls
 
-  defp section_id(%QueueItem{kind: :unresolved_name}, _ctx), do: :not_held
+  # One the Source calls new, with a guess at what it is here.
+  defp section_id(%QueueItem{kind: :unresolved_name}, ctx),
+    do: if(new_status(ctx), do: :called_new, else: :not_held)
 
   defp section_id(%QueueItem{kind: :ambiguous_match, statement_ref: "g" <> _} = item, ctx) do
     cond do
@@ -740,7 +742,9 @@ defmodule GallformersWeb.Admin.Review.Questions do
       targets
       |> Enum.with_index()
       |> Enum.map(fn {t, i} ->
-        lead = if i > 0 and t.why, do: cap(t.why) <> ". ", else: ""
+        # The first is the suggestion: it says only what a curator must know.
+        said = if i == 0, do: t[:warning], else: t.why
+        lead = if said, do: cap(said) <> ". ", else: ""
 
         %Choice{
           label: t.choice,
@@ -1570,7 +1574,8 @@ defmodule GallformersWeb.Admin.Review.Questions do
             hint:
               "Search the tree for the genus: #{poss(ctx.who)} Host statements go on it, " <>
                 "not a species.",
-            picker: :taxon
+            picker: :taxon,
+            only: [ranks: [:genus], kingdom: "Plantae"]
           }
         ]
     end
@@ -1609,7 +1614,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
       else: from_suggestions
   end
 
-  # A WCVP record no one can add (an unplaced name) is not a choice.
+  # A WCVP record no one can add (WCVP gives no plant for it) is not a choice.
   defp offered?(s), do: is_integer(s["taxon_id"]) or s["action"] == "add_from_wcvp"
 
   defp host_target(%{"match" => "common_name", "taxon_id" => id} = s, _written, ctx)
@@ -1632,8 +1637,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
   end
 
   defp host_target(%{"taxon_id" => id} = s, written, ctx) when is_integer(id) do
-    {name, authors} = accepted_record(s)
-    label = full_name(Map.get(ctx.names.taxa, id) || name, authors)
+    label = held_label(s, ctx)
 
     %{
       key: {:taxon, id},
@@ -1643,6 +1647,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
       decision: %{"taxon_id" => id, "add_synonym" => true},
       pending: false,
       why: host_why(s, ctx),
+      warning: s["synonym_of"] && host_why(s, ctx),
       taxon_id: id,
       identity: plant_identity(id)
     }
@@ -1660,18 +1665,46 @@ defmodule GallformersWeb.Admin.Review.Questions do
       does: "Adds this plant to Gallformers from WCVP",
       decision: %{"wcvp_id" => wcvp_id},
       pending: false,
-      why: not_held(host_why(s, ctx)),
+      why: added_why(s, ctx),
+      warning: unplaced_why(s),
       taxon_id: nil,
       identity: nil
     }
   end
 
+  defp held_label(%{"synonym_of" => name, "taxon_id" => id}, ctx),
+    do: Map.get(ctx.names.taxa, id) || name
+
+  defp held_label(%{"taxon_id" => id} = s, ctx) do
+    {name, authors} = accepted_record(s)
+    full_name(Map.get(ctx.names.taxa, id) || name, authors)
+  end
+
   # A plant Gallformers holds: a link to it.
   defp plant_identity(id), do: %{identity(nil) | path: taxon_path(id), held: true}
 
-  # A plant Gallformers doesn't hold yet: accepting it adds it.
-  defp not_held(nil), do: "Not in Gallformers yet: accepting adds it from WCVP"
-  defp not_held(why), do: why <> ". Not in Gallformers yet: accepting adds it from WCVP"
+  # A plant Gallformers doesn't hold yet: accepting it adds it. One WCVP
+  # leaves unplaced says so, and whether it comes without a Host range.
+  defp added_why(s, ctx) do
+    [
+      name_why(s, ctx),
+      unplaced_why(s),
+      added(s)
+    ]
+    |> Enum.filter(& &1)
+    |> Enum.join(". ")
+  end
+
+  defp added(%{"synonym_of" => name}),
+    do: "Gallformers has this name only as a synonym of #{name}: accepting adds WCVP's plant"
+
+  defp added(_s), do: "Not in Gallformers yet: accepting adds it from WCVP"
+
+  defp unplaced_why(%{"unplaced" => true, "no_range" => true}),
+    do: "WCVP leaves it unplaced and gives no native range, so it is added without a Host range"
+
+  defp unplaced_why(%{"unplaced" => true}), do: "WCVP leaves it unplaced"
+  defp unplaced_why(_s), do: nil
 
   defp accepted_record(%{"accepted" => %{"name" => name} = accepted}),
     do: {name, accepted["authors"]}
@@ -1704,26 +1737,43 @@ defmodule GallformersWeb.Admin.Review.Questions do
     end
   end
 
-  defp host_why(%{"match" => "synonym", "source" => "wcvp"} = s, _ctx),
+  # The tree's plant that holds WCVP's name for another as its synonym.
+  defp host_why(%{"taxon_id" => id, "synonym_of" => _} = s, ctx) when is_integer(id) do
+    {name, authors} = accepted_record(s)
+
+    near =
+      if s["match"] == "edit_distance",
+        do:
+          "WCVP's #{full_name(s["name"], s["authors"])} is only a near spelling of " <>
+            "#{poss(ctx.who)} name; "
+
+    "#{near}Gallformers has #{full_name(name, authors)} as a synonym of it, which WCVP has as " <>
+      "another plant, so check it"
+  end
+
+  defp host_why(s, ctx), do: name_why(s, ctx)
+
+  # How a suggestion's name was found.
+  defp name_why(%{"match" => "synonym", "source" => "wcvp"} = s, _ctx),
     do: "WCVP lists #{full_name(s["name"], s["authors"])} as a synonym of it"
 
-  defp host_why(%{"match" => "exact"}, _ctx), do: "the name as WCVP holds it"
+  defp name_why(%{"match" => "exact"}, _ctx), do: "the name as WCVP holds it"
 
-  defp host_why(%{"match" => "spelling_variant", "source" => "wcvp"}, _ctx),
+  defp name_why(%{"match" => "spelling_variant", "source" => "wcvp"}, _ctx),
     do: "another spelling or ending of a name WCVP holds"
 
-  defp host_why(%{"match" => "spelling_variant"}, _ctx),
+  defp name_why(%{"match" => "spelling_variant"}, _ctx),
     do: "another spelling or ending of a name Gallformers holds"
 
-  defp host_why(%{"match" => "species_of_infraspecies"}, _ctx),
+  defp name_why(%{"match" => "species_of_infraspecies"}, _ctx),
     do: "the species of this variety or subspecies"
 
-  defp host_why(%{"match" => "infraspecies_as_species"}, _ctx),
+  defp name_why(%{"match" => "infraspecies_as_species"}, _ctx),
     do: "the variety's own name as a species, so check it"
 
   # A near spelling names the WCVP record that was near, and whether it is
   # a synonym of the plant offered.
-  defp host_why(%{"match" => "edit_distance", "name" => name} = s, ctx) when is_binary(name) do
+  defp name_why(%{"match" => "edit_distance", "name" => name} = s, ctx) when is_binary(name) do
     near = "WCVP's #{full_name(name, s["authors"])}, a near spelling of #{poss(ctx.who)} name"
 
     if is_map(s["accepted"]),
@@ -1731,10 +1781,10 @@ defmodule GallformersWeb.Admin.Review.Questions do
       else: near <> ": a likely misspelling, so check it"
   end
 
-  defp host_why(%{"match" => "edit_distance"}, _ctx),
+  defp name_why(%{"match" => "edit_distance"}, _ctx),
     do: "a near spelling in WCVP: a likely misspelling, so check it"
 
-  defp host_why(_suggestion, _ctx), do: nil
+  defp name_why(_suggestion, _ctx), do: nil
 
   # -- names held valid ------------------------------------------------------------
 
@@ -1793,9 +1843,17 @@ defmodule GallformersWeb.Admin.Review.Questions do
   # -- taxa, Galls and Sources -----------------------------------------------------
 
   defp taxon_proposal(item, ctx, why) do
-    case item.proposal["proposed"] do
-      id when is_integer(id) -> proposal(name(ctx, :taxa, id), why, NameDecisions.taxon(item, id))
-      _ -> nil
+    case {item.proposal["proposed"], item.proposal["best"]} do
+      {id, _best} when is_integer(id) ->
+        proposal(name(ctx, :taxa, id), why, NameDecisions.taxon(item, id))
+
+      # Only a guess (`Gallformers.Import.NameSuggestions.guesses/2`).
+      {_proposed, id} when is_integer(id) ->
+        why = "the same species name, in another genus"
+        proposal(name(ctx, :taxa, id), why, NameDecisions.taxon(item, id), firm: false)
+
+      _ ->
+        nil
     end
   end
 

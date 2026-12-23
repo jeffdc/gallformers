@@ -28,7 +28,7 @@ Curators edit on the pages themselves with Edit on (`?edit`); every change colle
 - **`input`**: the form control (text, `select`, `textarea`, `checkbox` …) with its label and errors. A file input takes `.gf-file`.
 - **`toggle`**: a switch for a setting that takes effect at once.
 - **`search_field`**: a search input with a clear button and an optional key hint, for narrowing a list or page.
-- **`typeahead`**: find one record by name and pick it (a Host, a taxon, a Source), with grouped results and keyboard support.
+- **`typeahead`**: find one record by name and pick it (a Host, a taxon, a Source), with grouped results and keyboard support, and a `note` line after them (a place that couldn't be searched). A page gets its results from `GallformersWeb.Choices`.
 - **`file_drop`**: where to drop or choose files, as a box or a row, inside an upload hook's element (`ImageUpload`, `ContentImageUpload`). One file in a form takes the file input instead.
 - **`radio_card`**: one option of a question as a card: a radio or checkbox, what it does, its follow-up input once chosen; plain, recommended or chosen, in a `role="radiogroup"`.
 - **`filter_select`**: one filter in the ID page's filter row, a select with counts per option or a multi-value filter with Any/All, keeping the ID page's filter behavior exactly.

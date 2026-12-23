@@ -9,6 +9,7 @@ defmodule GallformersWeb.Admin.Review.NamesQuestionsTest do
   """
   use ExUnit.Case, async: true
 
+  alias Gallformers.Import.Proposals
   alias Gallformers.Import.QueueItem
   alias GallformersWeb.Admin.Review.Questions
 
@@ -106,6 +107,26 @@ defmodule GallformersWeb.Admin.Review.NamesQuestionsTest do
     }
 
   @new %{method: "epithet_in_family", flags: [], detail: %{"new_status" => "new species"}}
+
+  test "an epithet found elsewhere in the kingdom is a guess, never firm" do
+    new = %{@new | method: nil}
+    guessed = &%{called_new(&1) | kind: :unresolved_name}
+    item = guessed.(%{"candidate_ids" => [11, 10], "best" => 10})
+    q = present(item, %{statement: new})
+
+    assert q.topic == :called_new
+    assert q.proposal.decision == %{"taxon_id" => 10, "add_synonym" => true}
+    refute q.proposal.firm
+    assert q.proposal.why == "the same species name, in another genus"
+    assert %{proposed: true, decision: %{"taxon_id" => 10}} = hd(q.choices)
+
+    assert Proposals.proposed(item) == {:none, :weak}
+
+    q = present(guessed.(%{"candidate_ids" => [11, 10]}), %{statement: new})
+    assert q.proposal == nil
+
+    assert present(item, %{statement: %{new | detail: %{}}}).topic == :not_held
+  end
 
   describe "the sections" do
     test "Names has three: Host plants, Which taxon is it, Where the Source and the tree differ" do

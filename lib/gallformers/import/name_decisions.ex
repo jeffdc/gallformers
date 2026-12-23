@@ -10,10 +10,12 @@ defmodule Gallformers.Import.NameDecisions do
       the next Source that spells it so resolves on its own (or, when it
       treats the name as valid, asks about the synonymy instead).
     * `%{"wcvp_id" => id}` (a Host, `host?/1`) — the plant of WCVP record
-      `id`: its accepted record (the record itself when accepted). The plant
+      `id`: the record it stands for (`Gallformers.Import.WcvpPlants`: itself
+      when accepted or left Unplaced, else its accepted record). The plant
       the tree links to that record, or holds by its name at the record's
-      rank, when there is one; else it is added as the taxonomy admin adds
-      one (`Gallformers.Import.record_plant_added_from_wcvp/3`: at the
+      rank, when there is one (of several, one must be picked instead);
+      else it is added as the taxonomy admin adds one
+      (`Gallformers.Import.record_plant_added_from_wcvp/3`: at the
       record's rank, a genus under its WCVP family, a species or below under
       its WCVP genus and family, its native range, its WCVP link). A record
       at a rank Gallformers has none for (WCVP's Subvariety) is refused. The
@@ -81,6 +83,7 @@ defmodule Gallformers.Import.NameDecisions do
   alias Gallformers.Import.QueueItem
   alias Gallformers.Import.Spelling
   alias Gallformers.Import.TaxonomyAdmin
+  alias Gallformers.Import.WcvpPlants
   alias Gallformers.Ranges.Wcvp, as: WcvpLinks
   alias Gallformers.Repo
   alias Gallformers.Taxa
@@ -154,18 +157,9 @@ defmodule Gallformers.Import.NameDecisions do
   end
 
   def check(item, %{"wcvp_id" => id} = choice, _opts) when map_size(choice) == 1 do
-    case host?(item) && accepted_record(id) do
-      false ->
-        {:error, "wcvp_id goes only on a Host"}
-
-      nil ->
-        {:error, "wcvp_id must be a WCVP record with an accepted name"}
-
-      record ->
-        if TaxonomyAdmin.wcvp_rank(record),
-          do: :ok,
-          else: {:error, "WCVP's rank #{record.taxon_rank} has no rank in Gallformers"}
-    end
+    if host?(item),
+      do: id |> WcvpPlants.fetch() |> check_record(),
+      else: {:error, "wcvp_id goes only on a Host"}
   end
 
   def check(item, %{"wcvp_id" => id, "taxon_id" => taxon_id} = choice, _opts)
@@ -179,6 +173,22 @@ defmodule Gallformers.Import.NameDecisions do
     if Map.has_key?(choice, "add_synonym") or Map.has_key?(choice, "wcvp_id"),
       do: {:error, "add_synonym goes with taxon_id; wcvp_id alone"},
       else: :other
+  end
+
+  defp check_record(nil),
+    do: {:error, "wcvp_id must be a WCVP record accepted, left unplaced, or a synonym of one"}
+
+  defp check_record(record) do
+    cond do
+      not WcvpPlants.addable?(record) ->
+        {:error, "WCVP's rank #{record.taxon_rank} has no rank in Gallformers"}
+
+      match?([_, _ | _], WcvpPlants.held(record)) ->
+        {:error, "Gallformers holds several plants named #{record.taxon_name}: pick one"}
+
+      true ->
+        :ok
+    end
   end
 
   defp common_name?(%QueueItem{subject: subject}),
@@ -397,15 +407,15 @@ defmodule Gallformers.Import.NameDecisions do
   defp wcvp_plant(_actor, _wcvp_id, plant_id) when is_integer(plant_id), do: {:ok, plant_id}
 
   defp wcvp_plant(actor, wcvp_id, nil) do
-    case accepted_record(wcvp_id) do
+    case WcvpPlants.fetch(wcvp_id) do
       nil -> {:error, {:no_accepted_wcvp_record, wcvp_id}}
-      record -> held_plant(record) |> plant_or_add(actor, record)
+      record -> record |> WcvpPlants.held() |> plant_or_add(actor, record)
     end
   end
 
-  defp plant_or_add(id, _actor, _record) when is_integer(id), do: {:ok, id}
+  defp plant_or_add([id | _], _actor, _record), do: {:ok, id}
 
-  defp plant_or_add(nil, actor, record) do
+  defp plant_or_add([], actor, record) do
     {entries, _native, _introduced} = WcvpLinks.range_entries(record)
     native = Enum.filter(entries, &(elem(&1, 2) == "native"))
 
@@ -413,72 +423,18 @@ defmodule Gallformers.Import.NameDecisions do
          do: {:ok, plant.id}
   end
 
-  # The tree's plant for an accepted WCVP record: linked to it, else by name.
-  defp held_plant(record) do
-    case WcvpLinks.linked_taxon_ids(record.plant_name_id) do
-      [id | _] -> id
-      [] -> named_plant(record)
-    end
-  end
-
-  # The plant holding the record's name as its accepted name, at the
-  # record's rank: a genus record is the genus, not a species of its name.
-  defp named_plant(record) do
-    opts = [rank: TaxonomyAdmin.wcvp_rank(record), kingdom: @plantae]
-
-    case Taxa.holding(record.taxon_name, opts) do
-      [%{matched_name: %{status: :accepted}} = taxon | _] -> taxon.id
-      _ -> nil
-    end
-  end
-
   @doc """
-  The tree's plants for WCVP record `wcvp_id`'s accepted record: those
-  linked to it, and the one holding its name at its rank. None when WCVP
-  has no accepted record for it (or cannot be read).
+  The tree's plants for the record WCVP record `wcvp_id` stands for: those
+  linked to it, and those holding its name at its rank. None when it stands
+  for none (or cannot be read).
   """
   @spec plant_ids(String.t()) :: [integer()]
   def plant_ids(wcvp_id) do
-    case accepted_record(wcvp_id) do
+    case WcvpPlants.fetch(wcvp_id) do
       nil -> []
-      record -> Enum.uniq(WcvpLinks.linked_taxon_ids(record.plant_name_id) ++ named_ids(record))
+      record -> WcvpPlants.linked_or_named(record)
     end
   end
-
-  defp named_ids(record), do: record |> named_plant() |> List.wrap()
-
-  # WCVP records are read as maps (Import's boundary does not reach
-  # Gallformers.Wcvp's structs).
-  # The record itself when accepted (an artificial hybrid is accepted in
-  # itself), else the accepted record it names, read whole for its range.
-  # None for a record WCVP leaves unplaced, or a synonym of one.
-  defp accepted_record(wcvp_id) when is_binary(wcvp_id) do
-    wcvp = lookup()
-
-    case wcvp.get(wcvp_id) do
-      nil ->
-        nil
-
-      record ->
-        if accepted?(record) do
-          record
-        else
-          with %{plant_name_id: id} <- wcvp.get_accepted_name(wcvp_id),
-               %{} = accepted <- wcvp.get(id),
-               true <- accepted?(accepted),
-               do: accepted,
-               else: (_ -> nil)
-        end
-    end
-  end
-
-  defp accepted_record(_id), do: nil
-
-  defp accepted?(%{taxon_status: "Accepted"}), do: true
-  defp accepted?(%{plant_name_id: id, accepted_plant_name_id: id}), do: true
-  defp accepted?(_record), do: false
-
-  defp lookup, do: Application.get_env(:gallformers, :wcvp_lookup, Gallformers.Wcvp.Lookup)
 
   # -- a new taxon -------------------------------------------------------------
 
@@ -530,7 +486,7 @@ defmodule Gallformers.Import.NameDecisions do
   # nil for one it doesn't hold.
   defp stated_line(%QueueItem{batch_id: batch_id, statement_ref: ref}, content) do
     parents = placements(content)
-    refs = refs_above(ref, parents, [])
+    refs = refs_above(ref, parents)
 
     held =
       if refs == [],
@@ -547,6 +503,10 @@ defmodule Gallformers.Import.NameDecisions do
 
     for ref <- refs, do: held[ref] && Taxa.get_taxon(held[ref])
   end
+
+  @doc "The refs above `ref` in `parents` (`placements/1`), nearest first."
+  @spec refs_above(String.t(), %{String.t() => String.t()}) :: [String.t()]
+  def refs_above(ref, parents), do: refs_above(ref, parents, [])
 
   defp refs_above(ref, parents, above) do
     case parents[ref] do
