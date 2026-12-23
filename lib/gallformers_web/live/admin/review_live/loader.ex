@@ -1129,7 +1129,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   # (matter f14c): the Source's name for it (`name_reading`, else
   # `name_as_written`), an abbreviated genus written out with the one genus
   # of that initial the batch writes in full (as
-  # `Gallformers.Import.HostDecisions` writes it out with the plant's); its
+  # `Gallformers.Import.NameDecisions` writes it out with the plant's); its
   # rank by its name; under its genus when the tree holds it. A Host named
   # only by a common name starts with no name.
   defp new_plant(%QueueItem{status: :open, subject: subject}, genera) do

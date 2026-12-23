@@ -11,9 +11,9 @@ defmodule Gallformers.Import.Queue do
   | Item | Decision |
   |---|---|
   | a taxon (`t1`): ambiguous, unresolved, unresolved Host, held-valid synonym | `%{"taxon_id" => id}` or `%{"skip" => true}` |
-  | a name (`t1`, not a Host): ambiguous, unresolved | also `%{"new" => true}`, optionally with `"parent_id" => id`: the taxon it is created under, ranked above it (`Gallformers.Import.NewTaxonDecisions`) |
+  | a name (`t1`, not a Host): ambiguous, unresolved | also `%{"new" => true}`, optionally with `"parent_id" => id`: the taxon it is created under, ranked above it (`Gallformers.Import.NameDecisions`) |
   | a held-valid synonym (`Gallformers.Import.SynonymDecisions`) | also `%{"split" => true}` (a species of its own again) or `%{"synonym_of" => id}` (another species' synonym): tree edits for every Source |
-  | a Host name (`Gallformers.Import.HostDecisions`) | also `%{"taxon_id" => id, "add_synonym" => true}` or `%{"wcvp_id" => id}` |
+  | any name, a Host or not (`Gallformers.Import.NameDecisions`) | also `%{"taxon_id" => id, "add_synonym" => true}`; a Host also `%{"wcvp_id" => id}` |
   | a Gall (`g1`): ambiguous, undescribed candidates, unresolved | `%{"gall_id" => id}`, `%{"new" => true}` or `%{"skip" => true}`; each may add `"drop" => [fact refs]` and `"host_reading" => %{"name", "taxon_id"}`, and new `"generation" => value` (`Gallformers.Import.GallDecisions`) |
   | the package's Source (`"source"`) | `%{"source_id" => id}` or `%{"new" => true}` |
   | the Source a notice retracts (`"retracts"`) | `%{"source_id" => id}` or `%{"skip" => true}` |
@@ -47,7 +47,7 @@ defmodule Gallformers.Import.Queue do
 
   A decided taxon or Gall becomes `:resolved` to the chosen entry (method
   `"decision"`), one decided new becomes `:new` (a taxon with the one the
-  decision created, `Gallformers.Import.NewTaxonDecisions`; a Gall created
+  decision created, `Gallformers.Import.NameDecisions`; a Gall created
   when the batch is applied; the parent or generation it was decided with
   kept on its detail as `"chosen_parent_id"` or `"chosen_generation"`),
   and a skipped
@@ -87,9 +87,8 @@ defmodule Gallformers.Import.Queue do
   alias Gallformers.Catalog
   alias Gallformers.Import.Disputes
   alias Gallformers.Import.GallDecisions
-  alias Gallformers.Import.HostDecisions
   alias Gallformers.Import.MissedNames
-  alias Gallformers.Import.NewTaxonDecisions
+  alias Gallformers.Import.NameDecisions
   alias Gallformers.Import.QueueItem
   alias Gallformers.Import.SetAside
   alias Gallformers.Import.SplitQuestions
@@ -169,15 +168,9 @@ defmodule Gallformers.Import.Queue do
              do: Disputes.check_extras(item, extras, choice)
 
       true ->
-        or_choice(check_name(item, choice, opts), item, choice)
+        name = NameDecisions.name?(item) && NameDecisions.check(item, choice, opts)
+        or_choice(name, item, choice)
     end
-  end
-
-  # A name decided new, else a Host decision.
-  defp check_name(item, choice, opts) do
-    with other when other in [false, :other] <-
-           NewTaxonDecisions.name?(item) && NewTaxonDecisions.check(item, choice, opts),
-         do: HostDecisions.host?(item) && HostDecisions.check(item, choice)
   end
 
   # A module's check, or (not its item, or none of its shapes) the item's choices.
@@ -426,19 +419,20 @@ defmodule Gallformers.Import.Queue do
   @spec apply_decision(map(), statement_decision() | nil) :: map()
   def apply_decision(statement, nil), do: statement
 
+  # A Host read in the Source's sense (`Gallformers.Import.GallDecisions.read/2`)
+  # was decided for the whole package, over what was decided of its name.
+  def apply_decision(%{method: "sensu"} = s, decision) when is_map(decision), do: s
+
   def apply_decision(s, {:dropped, reason}) do
-    s
-    |> Map.merge(%{
-      resolution: :unresolved,
-      method: "decision",
-      flags: Enum.uniq(s.flags ++ ["skipped"]),
-      detail: Map.put(s.detail || %{}, "reason", "dropped: #{reason}")
+    skipped(%{
+      s
+      | resolution: :unresolved,
+        method: "decision",
+        detail: Map.put(s.detail || %{}, "reason", "dropped: #{reason}")
     })
-    |> clear(:taxon_id)
-    |> clear(:gall_id)
   end
 
-  # A taxon the decision created (`Gallformers.Import.NewTaxonDecisions`):
+  # A taxon the decision created (`Gallformers.Import.NameDecisions`):
   # `:new`, whatever the name resolves to now that the tree holds it, so the
   # Source's own statements about it are accepted when the package is
   # applied (`Gallformers.Import.ApplyTaxonomy`).
@@ -451,9 +445,12 @@ defmodule Gallformers.Import.Queue do
         detail: with_chosen(s, decision)
     }
 
-  def apply_decision(%{resolution: resolution} = s, %{"taxon_id" => id})
-      when resolution in [:unresolved, :ambiguous],
-      do: %{s | resolution: :resolved, taxon_id: id, method: "decision"}
+  # The name may resolve by now to what another package's decision taught the
+  # tree: what was decided for this package stands.
+  def apply_decision(%{resolution: :resolved, taxon_id: id} = s, %{"taxon_id" => id}), do: s
+
+  def apply_decision(s, %{"taxon_id" => id}),
+    do: %{s | resolution: :resolved, taxon_id: id, method: "decision"}
 
   def apply_decision(%{resolution: resolution} = s, %{"gall_id" => id})
       when resolution in [:unresolved, :ambiguous],
@@ -466,9 +463,16 @@ defmodule Gallformers.Import.Queue do
 
   def apply_decision(%{resolution: resolution} = s, %{"skip" => true})
       when resolution in [:unresolved, :ambiguous],
-      do: %{s | flags: Enum.uniq(s.flags ++ ["skipped"])}
+      do: skipped(s)
+
+  def apply_decision(s, %{"skip" => true}),
+    do: skipped(%{s | resolution: :unresolved, method: "decision"})
 
   def apply_decision(statement, _decision), do: statement
+
+  defp skipped(s) do
+    %{s | flags: Enum.uniq(s.flags ++ ["skipped"])} |> clear(:taxon_id) |> clear(:gall_id)
+  end
 
   defp with_chosen(s, decision) do
     chosen =

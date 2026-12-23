@@ -1,4 +1,4 @@
-defmodule Gallformers.Import.NewTaxonDecisionsTest do
+defmodule Gallformers.Import.NewNameDecisionsTest do
   @moduledoc """
   A name decided new creates its taxon when it is decided: usable at once,
   taken back by Undo and by denying the package, and the Source's own
@@ -452,9 +452,9 @@ defmodule Gallformers.Import.NewTaxonDecisionsTest do
 
     test "a replay stopped before an undo is finished by the next", ctx do
       entries = decided_twice(ctx, %{"skip" => true}, & &1)
-      {first, [%{kind: :queue_decision_undone} | _]} = Enum.split(entries, 2)
+      {first, [%{kind: :queue_decision_undone} | _]} = Enum.split(entries, 3)
 
-      assert {:ok, 2} = Replay.run(first, actor: test_actor())
+      assert {:ok, 3} = Replay.run(first, actor: test_actor())
       assert {:ok, _taxon} = Taxa.resolve_name("Zzfixtus ignotus")
 
       assert {:ok, _} = Replay.run(entries, actor: test_actor())
@@ -533,7 +533,7 @@ defmodule Gallformers.Import.NewTaxonDecisionsTest do
           decide!(item(package), %{"new" => true})
         end)
 
-      assert {:ok, 2} = Replay.run(Enum.take(entries, 2), actor: test_actor())
+      assert {:ok, 3} = Replay.run(Enum.take(entries, 3), actor: test_actor())
       assert {:ok, %{parent_id: nil}} = Taxa.resolve_name("Zznovus ignotus")
       assert {:ok, _} = Replay.run(entries, actor: test_actor())
       assert {:ok, %{id: genus}} = Taxa.resolve_name("Zznovus")
@@ -553,8 +553,8 @@ defmodule Gallformers.Import.NewTaxonDecisionsTest do
         inserted_at: ~U[2026-01-01 00:00:00Z]
       })
 
-      {first, _} = Enum.split(entries, 2)
-      assert {:ok, 2} = Replay.run(first, actor: test_actor())
+      {first, _} = Enum.split(entries, 3)
+      assert {:ok, 3} = Replay.run(first, actor: test_actor())
       since = length(Import.list_replay_entries())
       assert {:ok, _} = Replay.run(entries, actor: test_actor())
 
@@ -602,7 +602,7 @@ defmodule Gallformers.Import.NewTaxonDecisionsTest do
         end)
 
       {key, other_key} = keys
-      assert {:ok, 2} = Replay.run(Enum.take(entries, 2), actor: test_actor())
+      assert {:ok, 4} = Replay.run(Enum.take(entries, 4), actor: test_actor())
       by_hand = item(Import.get_package_by_key(key))
       {:ok, _} = Import.undo_decision(test_actor(), by_hand)
 
@@ -611,9 +611,10 @@ defmodule Gallformers.Import.NewTaxonDecisionsTest do
       assert %QueueItem{status: :decided} = item(Import.get_package_by_key(key))
     end
 
-    # A log written when a name decided new got its taxon only at approval.
+    # A log written when a name decided new got its taxon only at approval,
+    # and a package's arrival wasn't logged.
     defp before_taxa(entries) do
-      for e <- entries, e.kind not in [:taxonomy_edit, :deletion] do
+      for e <- entries, e.kind not in [:package_delivered, :taxonomy_edit, :deletion] do
         payload = Map.delete(e.payload, "carried_out")
 
         payload =
@@ -710,6 +711,53 @@ defmodule Gallformers.Import.NewTaxonDecisionsTest do
       [skip | rest] = before_taxa(second)
       assert {:ok, 5} = Replay.run([skip | before_taxa(first)] ++ rest, actor: test_actor())
       assert {:ok, _the_only_one} = Taxa.resolve_name("Zzfixtus ignotus")
+    end
+
+    test "a taxon deleted before the package naming it came is deleted first", ctx do
+      wrong = taxon_fixture(name: "Zzfixtus ignotus", parent: ctx.genus)
+
+      {entries, _} =
+        logged_and_undone(fn ->
+          {:ok, _} = Import.record_deletion(test_actor(), {:taxon, wrong.id})
+          decide!(item(one_name()), %{"new" => true, "parent_id" => ctx.genus.id})
+        end)
+
+      assert [:deletion, :package_delivered | _] = Enum.map(entries, & &1.kind)
+      assert {:ok, _} = Replay.run(entries, actor: test_actor())
+      assert {:ok, %{id: id}} = Taxa.resolve_name("Zzfixtus ignotus")
+      assert id != wrong.id
+    end
+
+    test "a package still waiting, nothing decided, waits again", _ctx do
+      {entries, key} = logged_and_undone(fn -> one_name().key end)
+      assert [%{kind: :package_delivered, key: %{"package" => ^key}}] = entries
+      assert {:ok, 1} = Replay.run(entries, actor: test_actor())
+      assert %{status: :awaiting_review} = Import.get_package_by_key(key)
+      assert_replays_again(entries, test_actor())
+    end
+
+    test "a package's arrival is logged once, however often it is resolved", _ctx do
+      {entries, _} =
+        logged_and_undone(fn ->
+          {:ok, _} = Import.resolve_package(test_actor(), one_name())
+        end)
+
+      assert [%{kind: :package_delivered}] = entries
+    end
+
+    test "a name whose spelling was added by hand elsewhere since it was asked replays", ctx do
+      held = taxon_fixture(name: "Zzfixtus parens", parent: ctx.genus)
+
+      {entries, _} =
+        logged_and_undone(fn ->
+          package = one_name()
+          {:ok, _} = Import.record_synonym_added(test_actor(), held.id, "Zzfixtus ignotus")
+          decide!(item(package), %{"new" => true, "parent_id" => ctx.genus.id})
+          {:ok, _} = Import.approve_package(test_actor(), package)
+        end)
+
+      assert {:ok, _} = Replay.run(entries, actor: test_actor())
+      assert_replays_again(entries, test_actor())
     end
   end
 end

@@ -13,7 +13,7 @@
   "test/gallformers/catalog/gall_page_test.exs + test/gallformers/catalog/identify_test.exs": 2,
   "test/gallformers/catalog/pending_terms_test.exs + test/gallformers/catalog/term_usage_test.exs": 2,
   "test/gallformers/import/fact_edits_test.exs + test/gallformers/import/proposals_test.exs": 2,
-  "test/gallformers/import/host_decisions_test.exs + test/gallformers/import/undo_test.exs": 2,
+  "test/gallformers/import/name_decisions_test.exs + test/gallformers/import/undo_test.exs": 2,
   "test/gallformers/import/host_suggestions_test.exs + test/gallformers/import/review_context_test.exs": 2,
   "test/gallformers/import/intake_test.exs + test/gallformers/import/worker_test.exs": 2,
   "test/gallformers/import/split_questions_test.exs + test/gallformers/import/undo_questions_test.exs + test/gallformers/taxa/sync_test.exs": 3,

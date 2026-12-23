@@ -8,6 +8,12 @@ defmodule Gallformers.Import.Replay do
   `Gallformers.Import.list_replay_entries/0`) is replayed in order, each
   entry by its stable keys (`Gallformers.Import.StableRef`):
 
+    * `:package_delivered` (`%{"package"}`) — the package is made ready
+      where it arrived, so that it asks what it asked then: later, it would
+      find in the tree what other decisions added meanwhile; earlier, what
+      was deleted, merged or corrected before it came. One still waiting,
+      nothing decided, waits here too. A log from before arrivals were
+      recorded has each package made ready by the first entry that names it.
     * `:batch_applied` (`%{"package", "batch_id"}`) — the package is
       registered again from its files in the private bucket
       (`import/<key>/`), validated (with the readiness gate unless every
@@ -141,8 +147,8 @@ defmodule Gallformers.Import.Replay do
   alias Gallformers.Import.Deletion
   alias Gallformers.Import.FactEdits
   alias Gallformers.Import.GallRenames
-  alias Gallformers.Import.HostDecisions
   alias Gallformers.Import.Merge
+  alias Gallformers.Import.NameDecisions
   alias Gallformers.Import.Package
   alias Gallformers.Import.QueueItem
   alias Gallformers.Import.ReplayEntry
@@ -301,6 +307,10 @@ defmodule Gallformers.Import.Replay do
   end
 
   # -- entries -----------------------------------------------------------------
+
+  defp replay(actor, %{kind: :package_delivered, key: %{"package" => key}}) do
+    with {:ok, _package} <- ensure_package(actor, key), do: :ok
+  end
 
   defp replay(actor, %{kind: :batch_applied, key: %{"package" => key, "batch_id" => batch_id}}) do
     with {:ok, package} <- ensure_package(actor, key) do
@@ -863,13 +873,13 @@ defmodule Gallformers.Import.Replay do
 
   # A Host decision that added a synonym or a plant is done when the Host
   # resolves to its plant without it: the synonym or plant, replayed before
-  # it (`Gallformers.Import.HostDecisions`), resolved the name when the
+  # it (`Gallformers.Import.NameDecisions`), resolved the name when the
   # package was resolved, so no item asks for it. So is a synonym decision
   # that split a name off or moved it (`Gallformers.Import.SynonymDecisions`):
   # its tree edits, replayed before it, resolve the name to its taxon.
   #
   # A WCVP decision's plant is also any the tree links to the record, or
-  # holds by its name at its rank (`HostDecisions.plant_ids/1`): the plant a
+  # holds by its name at its rank (`NameDecisions.plant_ids/1`): the plant a
   # log of the old WCVP bug names is its genus.
   defp host_done?(package, key, decision) do
     taxon_ids = decided_taxa(decision)
@@ -892,7 +902,7 @@ defmodule Gallformers.Import.Replay do
         _ -> []
       end
 
-    wcvp = if is_binary(decision["wcvp_id"]), do: HostDecisions.plant_ids(decision["wcvp_id"])
+    wcvp = if is_binary(decision["wcvp_id"]), do: NameDecisions.plant_ids(decision["wcvp_id"])
     decoded ++ List.wrap(wcvp)
   end
 

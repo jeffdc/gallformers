@@ -83,8 +83,7 @@ defmodule Gallformers.Import.Undo do
   alias Gallformers.Import.Disputes
   alias Gallformers.Import.GallDecisions
   alias Gallformers.Import.GallRenames
-  alias Gallformers.Import.HostDecisions
-  alias Gallformers.Import.NewTaxonDecisions
+  alias Gallformers.Import.NameDecisions
   alias Gallformers.Import.Package
   alias Gallformers.Import.QueueItem
   alias Gallformers.Import.StableRef
@@ -168,14 +167,14 @@ defmodule Gallformers.Import.Undo do
   end
 
   @doc """
-  Whether `decision` may have changed the tree (a Host's synonym or plant, a new taxon,
+  Whether `decision` may have changed the tree (a name's synonym, plant or new taxon,
   a Host read in the Source's sense, a synonym question's split or move):
   its decision keeps what it changed (`"carried_out"`).
   """
   @spec tree_changing?(map()) :: boolean()
   def tree_changing?(decision) when is_map(decision) do
-    HostDecisions.adds?(decision) or SynonymDecisions.changes_tree?(decision) or
-      Map.has_key?(decision, "host_reading") or NewTaxonDecisions.created?(decision)
+    NameDecisions.changes_tree?(decision) or SynonymDecisions.changes_tree?(decision) or
+      Map.has_key?(decision, "host_reading")
   end
 
   def tree_changing?(_decision), do: false
@@ -194,8 +193,8 @@ defmodule Gallformers.Import.Undo do
   end
 
   def tree_item?(%QueueItem{decision: decision} = item) do
-    (HostDecisions.host?(item) or GallDecisions.gall?(item) or Disputes.host?(item) or
-       SynonymDecisions.synonym?(item) or NewTaxonDecisions.name?(item)) and
+    (NameDecisions.name?(item) or GallDecisions.gall?(item) or Disputes.host?(item) or
+       SynonymDecisions.synonym?(item)) and
       tree_changing?(decision)
   end
 

@@ -20,6 +20,7 @@ defmodule GallformersWeb.Admin.Review.Choice do
       `Questions.picked_decision/2` builds the map from the pick; `as` is
       the decision key a picked Trait value goes under, for a `:plant`
       `"common_name"`: the Host is a common name, so no synonym is added,
+      for a `:taxon` `"synonym"`: the Source's spelling is added as one,
       or for a `{:reading, name}` `"host_taxon_id"`: the Host is above
       species rank, so the plant picked is chosen for the dispute's
       statements only, its name not read as it.

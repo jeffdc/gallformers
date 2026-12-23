@@ -38,7 +38,7 @@ defmodule Gallformers.Import do
        (`accept_proposals/2`, `Gallformers.Import.Proposals`), having
        rejected those they disagree with (`reject_proposal/2`). Host
        decisions may add a synonym or a plant from WCVP
-       (`Gallformers.Import.HostDecisions`); `candidate_comparison/1` sets a
+       (`Gallformers.Import.NameDecisions`); `candidate_comparison/1` sets a
        name's candidates side by side. The same queue holds rename
        proposals, which come from taxonomy changes rather than packages
        (`Gallformers.Import.GallRenames`, `list_gall_renames/1`). A Trait
@@ -131,6 +131,7 @@ defmodule Gallformers.Import do
       GallComparison,
       GallformersFragment,
       InatTaxa,
+      NameDecisions,
       Package,
       Passages,
       QueueItem,
@@ -171,11 +172,10 @@ defmodule Gallformers.Import do
   alias Gallformers.Import.GallFacts
   alias Gallformers.Import.GallMatcher
   alias Gallformers.Import.GallRenames
-  alias Gallformers.Import.HostDecisions
   alias Gallformers.Import.InatTaxa
   alias Gallformers.Import.Merge
   alias Gallformers.Import.MissedNames
-  alias Gallformers.Import.NewTaxonDecisions
+  alias Gallformers.Import.NameDecisions
   alias Gallformers.Import.Package
   alias Gallformers.Import.Preview
   alias Gallformers.Import.Proposals
@@ -506,6 +506,10 @@ defmodule Gallformers.Import do
       Audit.transaction(actor, "import.resolve_package", fn ->
         package = lock_package(package.id)
         if package.status not in @resolvable, do: Repo.rollback(:not_resolvable)
+
+        # Its arrival: what it asks depends on what the tree holds by now.
+        if package.status != :awaiting_review,
+          do: ReplayLog.append!(:package_delivered, %{"package" => package.key})
 
         package
         |> resolve(files)
@@ -1097,7 +1101,7 @@ defmodule Gallformers.Import do
   records it.
 
   A Host decision that adds a synonym or a plant adds it first
-  (`Gallformers.Import.HostDecisions`). A Gall decision may leave out
+  (`Gallformers.Import.NameDecisions`). A Gall decision may leave out
   statements the Source gets wrong and read a Host name in the Source's
   sense, recording that sense on the plant first
   (`Gallformers.Import.GallDecisions`). A synonym question may be decided by
@@ -1534,8 +1538,7 @@ defmodule Gallformers.Import do
 
   defp carry_out(actor, item, decision, opts) do
     cond do
-      new_name?(item, decision) -> NewTaxonDecisions.carry_out(actor, item, decision, opts)
-      HostDecisions.host?(item) -> HostDecisions.carry_out(actor, item, decision)
+      NameDecisions.name?(item) -> NameDecisions.carry_out(actor, item, decision, opts)
       GallDecisions.gall?(item) -> GallDecisions.carry_out(actor, item, decision)
       Disputes.host?(item) -> GallDecisions.carry_out(actor, item, decision)
       SynonymDecisions.synonym?(item) -> SynonymDecisions.carry_out(actor, item, decision)
@@ -1543,9 +1546,6 @@ defmodule Gallformers.Import do
       true -> {:ok, decision}
     end
   end
-
-  defp new_name?(item, decision),
-    do: decision["new"] == true and NewTaxonDecisions.name?(item)
 
   # The decision carried out, with the `"carried_out"` entries it gives
   # beyond what it logged (none, but for a split's answer).

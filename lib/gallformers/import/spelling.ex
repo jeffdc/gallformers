@@ -14,11 +14,19 @@ defmodule Gallformers.Import.Spelling do
   alias Gallformers.Taxa.NameNormalizer
   alias Gallformers.Taxa.Taxon
 
+  @provisional ~r/(?:\A|[\s.])(?:spp?|species|undescribed|cf|aff|nr)(?:[\s.\d]|\z)|\?/i
   @abbreviation ~r/\A([A-Z])\.\s*(.+)\z/
 
   @doc "`name` with single spaces between its words and none around it."
   @spec tidy(String.t()) :: String.t()
   def tidy(name), do: name |> String.split() |> Enum.join(" ")
+
+  @doc """
+  Whether `name` settles on no species: one left unnamed ("Cynips sp.",
+  "sp. A", "n. sp."), only compared ("cf.", "aff.", "nr.") or doubted ("?").
+  """
+  @spec provisional?(String.t()) :: boolean()
+  def provisional?(name), do: Regex.match?(@provisional, name)
 
   @doc """
   Of `genera`, those the abbreviated genus of `name` may stand for, with the

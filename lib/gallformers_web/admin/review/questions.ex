@@ -139,8 +139,10 @@ defmodule GallformersWeb.Admin.Review.Questions do
   and recommends leaving it out, or stating it.
   """
 
+  alias Gallformers.Import.NameDecisions
   alias Gallformers.Import.QueueItem
   alias Gallformers.Import.ReviewContext
+  alias Gallformers.Import.Spelling
   alias Gallformers.Taxa.Rank
   alias GallformersWeb.Admin.Review.Choice
   alias GallformersWeb.Admin.Review.Question
@@ -520,6 +522,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
   picked: a plant (`{:taxon, id}`: the Source's spelling becomes its
   synonym, unless the choice is `as: "common_name"`, a Host the Source
   names only by a common name; `{:wcvp, id}`: added from WCVP), a taxon
+  (its spelling a synonym too where the choice is `as: "synonym"`)
   (for a new taxon its parent, or `:unplaced`), a Gall, a Trait
   value or several (`{:trait_values, values}`), a place, or for a statement set aside what to state: a Trait value
   (`{:trait, trait, value}`), a Host (`{:host, taxon_id}`) or a place
@@ -550,6 +553,9 @@ defmodule GallformersWeb.Admin.Review.Questions do
           "items" => items
         }
       }
+
+  def picked_decision(%Choice{picker: :taxon, as: "synonym"}, {:taxon, id}),
+    do: %{"taxon_id" => id, "add_synonym" => true}
 
   def picked_decision(%Choice{picker: :taxon}, {:taxon, id}), do: %{"taxon_id" => id}
   def picked_decision(%Choice{picker: :gall}, {:gall, id}), do: %{"gall_id" => id}
@@ -794,7 +800,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
         taxon_choices(item, ctx, &"Use #{&1}", fn _ -> use_hint end) ++
           [
             create_taxon("It really is new: create #{title(written)}", rank, item, ctx),
-            another_taxon(),
+            another_taxon(item, ctx),
             leave_name(item, ctx)
           ]
     }
@@ -820,7 +826,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
           "#{cap(poss(ctx.who))} statements about it go on this taxon."
         end) ++
           [
-            another_taxon(),
+            another_taxon(item, ctx),
             create_taxon("It's new: create #{title(written)}", rank_noun(item), item, ctx),
             leave_name(item, ctx)
           ]
@@ -851,7 +857,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
       choices:
         taxon_choices(item, ctx, &"It's #{&1}", fn _ -> hint end) ++
           [
-            another_taxon(),
+            another_taxon(item, ctx),
             create_taxon("It really is new: create #{title(written)}", rank, item, ctx),
             leave_name(item, ctx)
           ]
@@ -879,7 +885,8 @@ defmodule GallformersWeb.Admin.Review.Questions do
       candidates: candidates(item, ctx, :taxa),
       choices:
         follow ++
-          [another_taxon(), change_tree(item, target, ctx)] ++ note ++ [leave_name(item, ctx)]
+          [another_taxon(item, ctx), change_tree(item, target, ctx)] ++
+          note ++ [leave_name(item, ctx)]
     }
     |> Map.merge(taxonomy_batch)
   end
@@ -1592,7 +1599,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
             label: name,
             choice: "Use #{name}",
             does: "#{cap(poss(ctx.who))} Host statements go on this plant",
-            decision: %{"taxon_id" => id},
+            decision: NameDecisions.taxon(item, id),
             pending: false,
             why: nil,
             taxon_id: id,
@@ -1787,7 +1794,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
 
   defp taxon_proposal(item, ctx, why) do
     case item.proposal["proposed"] do
-      id when is_integer(id) -> proposal(name(ctx, :taxa, id), why, %{"taxon_id" => id})
+      id when is_integer(id) -> proposal(name(ctx, :taxa, id), why, NameDecisions.taxon(item, id))
       _ -> nil
     end
   end
@@ -1860,17 +1867,30 @@ defmodule GallformersWeb.Admin.Review.Questions do
   end
 
   defp taxon_choices(item, ctx, label, hint) do
+    for id <- Enum.take(proposed_first(item), @shown), name = name(ctx, :taxa, id) do
+      holding = holding(ctx, id, written_name(item))
+      adds? = holding != nil and holding.kind != :yes
+
+      %Choice{
+        label: label.(name),
+        hint: hint.(name) <> if(adds?, do: adds_synonym(item, ctx), else: ""),
+        decision: NameDecisions.taxon(item, id),
+        identity: identity(ctx, id),
+        holding: holding
+      }
+    end
+  end
+
+  # What answering with a taxon adds to it. Of an abbreviated name nothing is
+  # promised: its genus can't always be written out. A provisional one
+  # ("Cynips sp. A") is never added.
+  defp adds_synonym(item, ctx) do
     written = written_name(item)
 
-    for id <- Enum.take(proposed_first(item), @shown),
-        name = name(ctx, :taxa, id),
-        do: %Choice{
-          label: label.(name),
-          hint: hint.(name),
-          decision: %{"taxon_id" => id},
-          identity: identity(ctx, id),
-          holding: holding(ctx, id, written)
-        }
+    if NameDecisions.taxon(item, 0)["add_synonym"] == true and
+         Spelling.abbreviated(written, []) == nil and not Spelling.provisional?(written),
+       do: " #{cap(poss(ctx.who))} “#{title(written)}” is added to it as a synonym.",
+       else: ""
   end
 
   # The candidates offered as answers (at most three) and the others.
@@ -2002,11 +2022,14 @@ defmodule GallformersWeb.Admin.Review.Questions do
     end
   end
 
-  defp another_taxon,
+  # The taxon picked takes the Source's spelling as its synonym, where a
+  # taxon chosen for `item` does (`Gallformers.Import.NameDecisions.taxon/2`).
+  defp another_taxon(item, ctx),
     do: %Choice{
       label: "Another taxon…",
-      hint: "Search Gallformers and iNaturalist by name.",
+      hint: "Search Gallformers and iNaturalist by name." <> adds_synonym(item, ctx),
       picker: :taxon,
+      as: if(NameDecisions.taxon(item, 0)["add_synonym"], do: "synonym"),
       inat: true
     }
 

@@ -247,7 +247,9 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionTest do
 
       view |> element("#item-#{item.id}-decide") |> render_click()
       assert render(view) =~ "Decision recorded."
-      assert Import.get_queue_item!(item.id).decision == %{"taxon_id" => alpha.id}
+
+      assert Import.get_queue_item!(item.id).decision ==
+               %{"taxon_id" => alpha.id, "add_synonym" => true}
     end
 
     test "a Host name: another plant, found by name, takes the Source's spelling", %{conn: conn} do

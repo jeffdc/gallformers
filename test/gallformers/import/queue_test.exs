@@ -180,6 +180,35 @@ defmodule Gallformers.Import.QueueTest do
     end
   end
 
+  describe "a decided name the tree has learnt since" do
+    @resolved %{
+      ref: "t1",
+      kind: :taxon,
+      resolution: :resolved,
+      taxon_id: 1,
+      method: "synonym",
+      flags: [],
+      detail: %{}
+    }
+
+    test "keeps the package's own answer" do
+      assert %{resolution: :resolved, taxon_id: 2, method: "decision"} =
+               Queue.apply_decision(@resolved, %{"taxon_id" => 2, "add_synonym" => true})
+
+      assert %{resolution: :unresolved, taxon_id: nil, flags: ["skipped"]} =
+               Queue.apply_decision(@resolved, %{"skip" => true})
+
+      assert Queue.apply_decision(@resolved, %{"taxon_id" => 1}) == @resolved
+    end
+
+    test "gives way to a Host reading, which is for the whole package" do
+      read = %{@resolved | method: "sensu"}
+      assert Queue.apply_decision(read, %{"taxon_id" => 2}) == read
+      assert Queue.apply_decision(read, %{"skip" => true}) == read
+      assert %{flags: ["skipped"]} = Queue.apply_decision(read, {:dropped, "disputed"})
+    end
+  end
+
   describe "one decision per name per package" do
     # A taxonomy batch and a gall batch that both declare "Andricus ignotus",
     # a name the tree does not hold, under different refs.

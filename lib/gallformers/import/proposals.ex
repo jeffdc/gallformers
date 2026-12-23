@@ -5,8 +5,8 @@ defmodule Gallformers.Import.Proposals do
 
   | Item | Accepting decides |
   |---|---|
-  | a name (`t1`): ambiguous, unresolved, held-valid synonym | `%{"taxon_id" => proposed}` |
-  | an unresolved Host (`t2`) | `%{"taxon_id" => proposed, "add_synonym" => true}`: the plant, with the Source's spelling as its synonym (`Gallformers.Import.HostDecisions`) |
+  | a name, a Host or not (`t1`) | `%{"taxon_id" => proposed, "add_synonym" => true}`: the taxon, with the Source's spelling as its synonym (`Gallformers.Import.NameDecisions`); without it for a common name |
+  | a held-valid synonym (`t1`) | `%{"taxon_id" => proposed}` |
   | a Gall (`g1`) | `%{"gall_id" => proposed}`; never an undescribed match or one with `"conflicts"` (only a `"best"` match, weak), and never new (weak: Gallformers may hold it under another name, `c8c3`) |
   | a statement set aside | `%{"keep" => true}` |
   | a Trait term (`Gallformers.Import.TraitTerms`) | `%{"category" => c}`, when the producer and the checkers agree on `c` for every Gall it covers |
@@ -25,6 +25,7 @@ defmodule Gallformers.Import.Proposals do
   proposal. Nor does an item whose proposal a curator rejected
   (`proposal_rejected_at`).
   """
+  alias Gallformers.Import.NameDecisions
   alias Gallformers.Import.QueueItem
 
   @typedoc "Why an item has no proposal to accept."
@@ -71,9 +72,7 @@ defmodule Gallformers.Import.Proposals do
 
   defp answer(%QueueItem{statement_ref: "t" <> _, proposal: %{"proposed" => id}} = item)
        when is_integer(id) do
-    if item.kind == :unresolved_host,
-      do: {:ok, %{"taxon_id" => id, "add_synonym" => true}},
-      else: {:ok, %{"taxon_id" => id}}
+    {:ok, NameDecisions.taxon(item, id)}
   end
 
   # An undescribed match, or one conflicting with what the Source says, is

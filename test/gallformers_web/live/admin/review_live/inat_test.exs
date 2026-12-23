@@ -227,7 +227,9 @@ defmodule GallformersWeb.Admin.ReviewLive.InatTest do
 
       {:ok, syrphidae} = Taxa.resolve_name("Syrphidae", rank: :family)
       assert Taxa.inat_id(syrphidae) == 49_995
-      assert Import.get_queue_item!(torymus.id).decision == %{"taxon_id" => syrphidae.id}
+
+      assert Import.get_queue_item!(torymus.id).decision ==
+               %{"taxon_id" => syrphidae.id, "add_synonym" => true}
     end
   end
 end

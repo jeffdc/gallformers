@@ -436,7 +436,9 @@ defmodule GallformersWeb.Admin.ReviewLive.NamesStepTest do
 
       view |> element("#bulk-accept-which_taxon") |> render_click()
 
-      assert Import.get_queue_item!(firm.id).decision == %{"taxon_id" => wasp.id}
+      assert Import.get_queue_item!(firm.id).decision ==
+               %{"taxon_id" => wasp.id, "add_synonym" => true}
+
       assert Import.get_queue_item!(torymus.id).status == :open
     end
   end

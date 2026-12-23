@@ -26,6 +26,37 @@ defmodule Gallformers.Import.SpellingTest do
     end
   end
 
+  test "provisional?/1 tells a name that settles on no species" do
+    for name <- [
+          "Cynips sp.",
+          "Cynips sp",
+          "Cynips spp.",
+          "Cynips sp. A",
+          "Cynips species",
+          "Cynips undescribed species",
+          "Cynips sp. nr. alba",
+          "Cynips n. sp.",
+          "Cynips n.sp.",
+          "Cynips sp.1",
+          "Cynips cf. alba",
+          "Cynips aff. alba",
+          "Cynips nr alba",
+          "Cynips alba?"
+        ],
+        do: assert(Spelling.provisional?(name), name)
+
+    for name <- [
+          "Cynips",
+          "Cynips spinosa",
+          "Cynips spp-alba",
+          "Quercus alba ssp. nigra",
+          "Quercus alba subsp. nigra",
+          "Cynips affinis",
+          "C. alba"
+        ],
+        do: refute(Spelling.provisional?(name), name)
+  end
+
   test "genera/1 gives the genera a batch writes in full, each once, capitalised" do
     declared = [
       %{"name_as_written" => "QUERCUS alba"},

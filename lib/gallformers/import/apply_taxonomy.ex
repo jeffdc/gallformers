@@ -8,7 +8,7 @@ defmodule Gallformers.Import.ApplyTaxonomy do
        its `placement` act names when that parent resolves (or is itself
        new), otherwise unplaced (flagged `"unplaced"` for a curator). One a
        curator decided new is in the tree already
-       (`Gallformers.Import.NewTaxonDecisions`).
+       (`Gallformers.Import.NameDecisions`).
     2. **Every act is recorded** as a Fact (`Gallformers.Taxa.assert_*`)
        with the Source's attribution: quotes as evidence, `status_as_written`,
        the name act's `authorship_as_written`, and the taxa it names
@@ -67,7 +67,7 @@ defmodule Gallformers.Import.ApplyTaxonomy do
   alias Gallformers.Import.ApplyGall
   alias Gallformers.Import.Attributions
   alias Gallformers.Import.Diff
-  alias Gallformers.Import.NewTaxonDecisions
+  alias Gallformers.Import.NameDecisions
   alias Gallformers.Import.TaxonomyQueue
   alias Gallformers.Taxa
 
@@ -79,7 +79,7 @@ defmodule Gallformers.Import.ApplyTaxonomy do
     acts = List.wrap(content["acts"])
 
     with {:ok, taxa, created, updates} <-
-           taxa(ctx, declared, NewTaxonDecisions.placements(content)) do
+           taxa(ctx, declared, NameDecisions.placements(content)) do
       diff = %{
         actor: ctx.actor,
         source: ctx.source,

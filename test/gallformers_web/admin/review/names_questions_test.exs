@@ -188,6 +188,16 @@ defmodule GallformersWeb.Admin.Review.NamesQuestionsTest do
                text: "Doesn't hold “Andricus dasydactyli”: matched on the species name only"
              }
 
+      # And that answering with it adds the name.
+      assert choice(q, "Use Heteroecus dasydactyli").hint =~
+               "“Andricus dasydactyli” is added to it as a synonym."
+
+      # A name that settles on no species isn't.
+      unnamed = put_in(called_new().subject["name_as_written"], "Andricus sp. A")
+
+      refute choice(present(unnamed, %{statement: @new}), "Use Heteroecus dasydactyli").hint =~
+               "synonym"
+
       q =
         present(
           called_new(%{"candidate_ids" => [11], "proposed" => 11}),
@@ -224,6 +234,8 @@ defmodule GallformersWeb.Admin.Review.NamesQuestionsTest do
                kind: :yes,
                text: "✓ Already holds “Andricus wisliceni” as a synonym"
              }
+
+      refute choice(q, "Use Neuroterus quercicola").hint =~ "is added"
     end
 
     test "at most three candidates are answers; the others are listed in the search" do
