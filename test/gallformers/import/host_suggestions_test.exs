@@ -31,7 +31,8 @@ defmodule Gallformers.Import.HostSuggestionsTest.FakeWcvp do
     {"19", "Quercus fixtprinodes", "Voigt", "Synonym", "20"},
     {"20", "Castanopsis fixtindica", "(Roxb. ex Lindl.) A.DC.", "Accepted", "20"},
     {"21", "Quercus fixtpruinosa", "Blume", "Synonym", "22"},
-    {"22", "Lithocarpus fixtsundaicus", "(Blume) Rehder", "Accepted", "22"}
+    {"22", "Lithocarpus fixtsundaicus", "(Blume) Rehder", "Accepted", "22"},
+    {"23", "Rubus fixtobscurus", "Test", "Illegitimate", ""}
   ]
 
   def names do
@@ -284,25 +285,75 @@ defmodule Gallformers.Import.HostSuggestionsTest do
            } = first
   end
 
-  test "a name WCVP leaves unplaced is shown, but not offered to add" do
+  test "a name WCVP leaves unplaced is offered to add, never proposed" do
     %{"t1" => s} = resolve(host_batch(["Rubus fixtpensilvanicus"]))
 
-    assert [%{"wcvp_id" => "12", "wcvp_status" => "Unplaced"} = suggestion] =
+    assert [
+             %{
+               "wcvp_id" => "12",
+               "wcvp_status" => "Unplaced",
+               "action" => "add_from_wcvp",
+               "unplaced" => true,
+               "no_range" => true,
+               "taxon_id" => nil
+             }
+           ] = s.detail["suggestions"]
+
+    refute Map.has_key?(s.detail, "proposed")
+  end
+
+  test "a synonym of a name WCVP leaves unplaced offers to add that name" do
+    %{"t1" => s} = resolve(host_batch(["Rubus fixtvillosus var. fixtfrondosus"]))
+
+    assert [
+             %{
+               "wcvp_id" => "13",
+               "action" => "add_from_wcvp",
+               "unplaced" => true,
+               "accepted" => %{"name" => "Rubus fixtpensilvanicus", "wcvp_id" => "12"}
+             }
+           ] = s.detail["suggestions"]
+  end
+
+  test "a name WCVP gives no plant for is shown, but not offered to add" do
+    %{"t1" => s} = resolve(host_batch(["Rubus fixtobscurus"]))
+
+    assert [%{"wcvp_id" => "23", "wcvp_status" => "Illegitimate"} = suggestion] =
              s.detail["suggestions"]
 
     refute Map.has_key?(suggestion, "action")
   end
 
-  test "a synonym of a name WCVP leaves unplaced is shown, but not offered to add" do
-    %{"t1" => s} = resolve(host_batch(["Rubus fixtvillosus var. fixtfrondosus"]))
+  test "two plants of WCVP's name are both suggested, neither proposed" do
+    plants = for _ <- 1..2, do: plant_fixture(name: "Quercus fixtvelutina").id
+    %{"t1" => s} = resolve(host_batch(["Quercus fixttinctoria"]))
+
+    assert Enum.map(s.detail["suggestions"], & &1["taxon_id"]) == plants
+    assert s.candidate_ids == plants
+    refute Map.has_key?(s.detail, "proposed")
+  end
+
+  test "WCVP's plant held only as another's synonym: ours first, then WCVP's, neither proposed" do
+    lobata = plant_fixture(name: "Quercus fixtlobata")
+    {:ok, _} = Taxa.add_synonym(test_actor(), lobata, "Quercus fixtvelutina")
+    %{"t1" => s} = resolve(host_batch(["Quercus fixttinctoria"]))
 
     assert [
-             %{"wcvp_id" => "13", "accepted" => %{"name" => "Rubus fixtpensilvanicus"}} =
-               suggestion
-           ] =
-             s.detail["suggestions"]
+             %{
+               "taxon_id" => id,
+               "action" => "add_synonym",
+               "synonym_of" => "Quercus fixtlobata"
+             },
+             %{
+               "taxon_id" => nil,
+               "action" => "add_from_wcvp",
+               "synonym_of" => "Quercus fixtlobata",
+               "accepted" => %{"wcvp_id" => "1"}
+             }
+           ] = s.detail["suggestions"]
 
-    refute Map.has_key?(suggestion, "action")
+    assert id == lobata.id
+    refute Map.has_key?(s.detail, "proposed")
   end
 
   test "a name WCVP leaves unplaced, held by the tree, is offered as the tree's plant" do

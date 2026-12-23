@@ -229,7 +229,69 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
       refute add.pending
     end
 
-    test "a plant WCVP leaves unplaced is not offered to add" do
+    test "a plant WCVP leaves unplaced is offered, saying so" do
+      unplaced = %{
+        "source" => "wcvp",
+        "match" => "synonym",
+        "name" => "Rubus villosus var. frondosus",
+        "authors" => "Bigelow ex Torr.",
+        "wcvp_id" => "x2",
+        "wcvp_status" => "Synonym",
+        "taxon_id" => nil,
+        "action" => "add_from_wcvp",
+        "unplaced" => true,
+        "no_range" => true,
+        "accepted" => %{"name" => "Rubus pensilvanicus", "authors" => "Poir.", "wcvp_id" => "x3"}
+      }
+
+      q = present(host(%{"candidate_ids" => [], "suggestions" => [unplaced]}))
+
+      assert q.proposal.firm == false
+
+      assert q.proposal.why ==
+               "WCVP lists Rubus villosus var. frondosus Bigelow ex Torr. as a synonym of it. " <>
+                 "WCVP leaves it unplaced and gives no native range, so it is added without a " <>
+                 "Host range. Not in Gallformers yet: accepting adds it from WCVP"
+
+      add = choice(q, "Add Rubus pensilvanicus Poir. from WCVP")
+      assert add.decision == %{"wcvp_id" => "x3"}
+      assert add.hint =~ "WCVP leaves it unplaced and gives no native range"
+    end
+
+    test "a name ours holds as a synonym and WCVP as another plant offers both, ours first" do
+      ours = %{
+        "source" => "wcvp",
+        "match" => "synonym",
+        "name" => "Quercus tinctoria",
+        "authors" => "Bartram",
+        "wcvp_id" => "2",
+        "wcvp_status" => "Synonym",
+        "taxon_id" => 175,
+        "action" => "add_synonym",
+        "synonym" => "Q. tinctoria",
+        "synonym_of" => "Quercus lobata",
+        "accepted" => %{"name" => "Quercus velutina", "authors" => "Lam.", "wcvp_id" => "1"}
+      }
+
+      theirs =
+        ours
+        |> Map.delete("synonym")
+        |> Map.merge(%{"taxon_id" => nil, "action" => "add_from_wcvp"})
+
+      q = present(host(%{"candidate_ids" => [175], "suggestions" => [ours, theirs]}))
+
+      assert ["Use Quercus lobata", "Add Quercus velutina Lam. from WCVP" | _] = labels(q)
+      assert q.proposal.label == "Quercus lobata"
+      refute q.proposal.firm
+
+      assert q.proposal.why ==
+               "Gallformers has Quercus velutina Lam. as a synonym of it, which WCVP has as " <>
+                 "another plant, so check it"
+
+      assert choice(q, "Use Quercus lobata").hint =~ "which WCVP has as another plant"
+    end
+
+    test "a name WCVP gives no plant for is not offered to add" do
       unplaced = %{
         "source" => "wcvp",
         "match" => "synonym",
