@@ -10,7 +10,7 @@ Drafted 2026-12-22. The steps run in order unless a step says otherwise; each is
 
 1. **Clear the dead code.** Done.
 2. **Make the paper easy to read** (Adam's first visual priority). Done.
-3. **One way to decide a name.** One decision shape, one carry-out and one spelling helper; a decided taxon is created at once as a tree edit, and Undo or denying the package removes it ([the editing decision](settled-decisions.md)). Applying a whole package in one transaction stays with One write path.
+3. **One way to decide a name.** Done. Applying a whole package in one transaction stays with One write path.
 4. **One name search**, in `Choices`, over Gallformers, WCVP and iNaturalist, with the epithet search widened to the whole kingdom when we hold no family for the genus.
 5. **A question that explains itself.** One answer list with "Add it by hand…" in place; what already matched, shown with what's missing; every candidate with why it matches and its evidence; why a dispute was flagged and kept, above the quotes; Adam's wording. Starts with a mockup for Jeff.
 6. **Retire the old pages.** The Facts edits and Undo of older answers move to the review first, then the step and Facts pages go, then `ItemRow` once the notes, taxonomy and renames pages use the question card.
