@@ -57,7 +57,7 @@ jobs:
         with:
           fetch-depth: 0
       - id: changes
-        uses: jeffdc/heartwood/guardrails/actions/changes@v0.2.6
+        uses: jeffdc/heartwood/guardrails/actions/changes@v0.2.7
 
   phoenix:
     name: Phoenix
