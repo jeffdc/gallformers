@@ -23,6 +23,11 @@ defmodule Gallformers.Import.NameSuggestions do
        its family from the tree's other names in it (`genus_families/2`);
        with no family, this step is skipped.
 
+  With no family held for the genus and nothing found, the epithet alone, in
+  any spelling, is looked for across the kingdom (`guesses/2`): "Besbicus
+  mirabilis" is *Cynips mirabilis*. An epithet is used all over a kingdom, so
+  those are only guesses: the name stays new, or unresolved.
+
   Also the family checks for rules C and H (`same_family?/2`).
   """
 
@@ -40,6 +45,13 @@ defmodule Gallformers.Import.NameSuggestions do
           taxa: [Taxon.t()],
           families: [String.t()]
         }
+
+  @typedoc "Taxa a name may be, the likeliest first; `best` is the one ahead of the others, if one is."
+  @type guess :: %{taxa: [Taxon.t()], best: Taxon.t() | nil}
+
+  @plantae "Plantae"
+  # What goes before a surname names no author.
+  @particles ~w(van von der den del dos)
 
   @fused ~r/\A(?:\S+\s+(?:q\.|quercus[-\s]?)|[A-Z]\.\s*Q\.)\s*([a-z][a-z-]+)\z/i
 
@@ -147,6 +159,113 @@ defmodule Gallformers.Import.NameSuggestions do
   defp taxa({:ok, taxon}), do: [taxon]
   defp taxa({:ambiguous, taxa}), do: taxa
   defp taxa(:none), do: []
+
+  # -- guesses across the kingdom ----------------------------------------------
+
+  @doc """
+  For each of `names` (declared taxa, none a Host) that is a binomial whose
+  genus the tree gives no family, by ref, the taxa of its kingdom with its
+  epithet in any spelling; none for a name without any.
+
+  The kingdom is the genus's own, else that of the nearest taxon held above
+  it in the Source's placements, else any but plants. Those in the families
+  of the genera `context` has come first, then those with the authorship the
+  Source gives, then the epithet as written.
+  """
+  @spec guesses([map()], map()) :: %{String.t() => guess()}
+  def guesses(names, context) do
+    found = for t <- names, taxa = across_kingdom(t, context), taxa != [], do: {t, taxa}
+    families = if found == [], do: %{}, else: genus_families(context.genera, nil)
+
+    for {t, taxa} <- found, into: %{} do
+      rank = &likelihood(&1, epithet(t), context.authorships[name_key(t)], families)
+      {t["ref"], guess(taxa, rank)}
+    end
+  end
+
+  @doc "The normalized name of declared taxon `t`: the resolver's context has what the Source says of it by this."
+  @spec name_key(map()) :: String.t()
+  def name_key(t), do: t |> name() |> NameNormalizer.normalize()
+
+  defp name(t), do: t["name_reading"] || t["name_as_written"] || ""
+  defp epithet(t), do: t |> name() |> clean() |> NameVariants.epithet()
+
+  defp across_kingdom(t, context) do
+    with {[_ | _] = genera, epithet} <- binomial(clean(name(t)), context),
+         true <- genus_families(genera, nil) == %{} do
+      kingdom = kingdom([name_key(t) | genera], genera, context.above)
+      opts = [rank: t["rank"], sensu: t["sensu"], kingdom: kingdom]
+      epithet = NameNormalizer.normalize(epithet)
+
+      [epithet | NameVariants.variants(epithet)]
+      |> Enum.flat_map(&taxa(Taxa.resolve_epithet(&1, opts)))
+      |> Enum.uniq_by(& &1.id)
+      |> Enum.reject(&(kingdom == nil and &1.kingdom == @plantae))
+    else
+      _ -> []
+    end
+  end
+
+  defp binomial(name, context) do
+    if not Regex.match?(@fused, name) and not Spelling.provisional?(name) do
+      case Spelling.abbreviated(name, context.genera) || words(name) do
+        {genera, rest} -> if(length(String.split(rest)) == 1, do: {genera, rest})
+        [genus, epithet] -> {[genus], epithet}
+        _ -> nil
+      end
+    end
+  end
+
+  # Normalized, so without a subgenus.
+  defp words(name), do: name |> NameNormalizer.normalize() |> String.split()
+
+  # The kingdom of the genus, or of the nearest taxon the tree holds above
+  # the name or its genus in the Source's placements.
+  defp kingdom(names, genera, above) do
+    above = Enum.flat_map(names, &Map.get(above, NameNormalizer.normalize(&1), []))
+
+    Enum.find_value(genera ++ above, fn name ->
+      with %Taxon{kingdom: kingdom} <- Taxa.holder(name), do: kingdom
+    end)
+  end
+
+  defp guess(taxa, rank) do
+    case Enum.sort_by(taxa, &{rank.(&1), &1.id}) do
+      [first, second | _] = taxa ->
+        %{taxa: taxa, best: if(rank.(first) < rank.(second), do: first)}
+
+      [only] ->
+        %{taxa: [only], best: only}
+    end
+  end
+
+  # Less is likelier.
+  defp likelihood(%{matched_name: matched} = taxon, epithet, authorship, families) do
+    {not in_families?(taxon, families), not same_author?(matched.authorship, authorship),
+     NameVariants.epithet(matched.name) != epithet}
+  end
+
+  # Whether two authorships name an author in common, and no other year:
+  # "(Kinsey) Weld, 1952" and "Weld".
+  defp same_author?(a, b) when is_binary(a) and is_binary(b) do
+    [{names_a, years_a}, {names_b, years_b}] = Enum.map([a, b], &author_words/1)
+
+    not MapSet.disjoint?(names_a, names_b) and
+      (years_a == [] or years_b == [] or Enum.any?(years_a, &(&1 in years_b)))
+  end
+
+  defp same_author?(_a, _b), do: false
+
+  defp author_words(authorship) do
+    {years, names} =
+      authorship
+      |> NameNormalizer.normalize_authorship()
+      |> String.split(~r/[()\s]+/, trim: true)
+      |> Enum.split_with(&(&1 =~ ~r/\A\d{4}\z/))
+
+    # Nor do initials, "in", "et" and "al".
+    {for(n <- names, String.length(n) > 2, n not in @particles, into: MapSet.new(), do: n), years}
+  end
 
   defp in_families?(%Taxon{id: id}, families) do
     id |> family_ids() |> Enum.any?(&Map.has_key?(families, &1))

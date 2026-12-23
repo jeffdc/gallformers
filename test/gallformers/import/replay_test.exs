@@ -584,6 +584,96 @@ defmodule Gallformers.Import.ReplayTest do
     assert snapshot().galls == before.galls
   end
 
+  describe "a name with its epithet elsewhere in the kingdom, in a log from before it was asked about" do
+    setup do
+      load_vocab!()
+      plant_fixture(name: "Quercus fixtlobata")
+      taxon_fixture(name: "Torymus", rank: :genus, kingdom: "Animalia")
+      taxon_fixture(name: "Fixtcynips fixtmirabilis", kingdom: "Animalia")
+
+      gall =
+        batch()
+        |> unique_batch_id()
+        |> put_in(["taxa", Access.at(0), "name_as_written"], "Fixtbicus fixtmirabilis")
+        |> put_in(["taxa", Access.at(1), "name_as_written"], "Quercus fixtlobata")
+        |> put_in(["galls", Access.at(0), "new"], true)
+
+      %{gall: gall}
+    end
+
+    defp written(package) do
+      key = package.key
+      [batch] = Import.list_batches(package)
+
+      {key, batch.producer_batch_id}
+    end
+
+    test "one the Source calls new, asked about by no one, is new again", %{gall: gall} do
+      gall = put_in(gall, ["taxa", Access.at(0), "new"], %{"status" => "sp. nov."})
+      package = package(gall: gall) |> with_review() |> deliver!()
+      {key, batch_id} = written(package)
+      # As it is asked today.
+      assert [%{statement_ref: "t1"}] = Import.list_queue_items(package, kind: :unresolved_name)
+
+      entries = [%{kind: :batch_applied, key: %{"package" => key, "batch_id" => batch_id}}]
+      assert {:ok, 1} = Replay.run(entries, actor: test_actor())
+      assert {:ok, %{rank: :species}} = Taxa.resolve_name("Fixtbicus fixtmirabilis")
+    end
+
+    test "its Gall takes the decision made of it then", %{gall: gall} do
+      gall =
+        gall
+        |> put_in(["taxa", Access.at(0), "new"], %{"status" => "sp. nov."})
+        |> put_in(["galls", Access.at(0), "new"], false)
+
+      package = package(gall: gall) |> with_review() |> deliver!()
+      {key, batch_id} = written(package)
+      # Both are asked about today; only the Gall was then.
+      assert ["g1", "t1"] =
+               package |> Import.list_queue_items() |> Enum.map(& &1.statement_ref) |> Enum.sort()
+
+      entries = [
+        %{kind: :package_delivered, key: %{"package" => key}},
+        %{
+          kind: :queue_decision,
+          key: %{
+            "package" => key,
+            "batch_id" => batch_id,
+            "kind" => "unresolved_name",
+            "statement_ref" => "g1"
+          },
+          payload: %{"decision" => %{"new" => true}}
+        },
+        %{kind: :batch_applied, key: %{"package" => key, "batch_id" => batch_id}}
+      ]
+
+      assert {:ok, 3} = Replay.run(entries, actor: test_actor())
+      assert {:ok, %{rank: :species}} = Taxa.resolve_name("Fixtbicus fixtmirabilis")
+    end
+
+    test "one decided as a name with nothing like it takes that decision", %{gall: gall} do
+      package = package(gall: gall) |> with_review() |> deliver!()
+      {key, batch_id} = written(package)
+
+      entries = [
+        %{
+          kind: :queue_decision,
+          key: %{
+            "package" => key,
+            "batch_id" => batch_id,
+            "kind" => "unresolved_name",
+            "statement_ref" => "t1"
+          },
+          payload: %{"decision" => %{"new" => true}}
+        },
+        %{kind: :batch_applied, key: %{"package" => key, "batch_id" => batch_id}}
+      ]
+
+      assert {:ok, 2} = Replay.run(entries, actor: test_actor())
+      assert {:ok, %{rank: :species}} = Taxa.resolve_name("Fixtbicus fixtmirabilis")
+    end
+  end
+
   test "a log entry that cannot be replayed stops the replay and says which" do
     load_vocab!()
 

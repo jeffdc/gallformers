@@ -44,9 +44,11 @@ defmodule Gallformers.Import.Resolver do
   tree holds it in another spelling, ending or genus
   (`Gallformers.Import.NameSuggestions`, rule G): it is `:ambiguous` with
   those taxa as candidates (one proposed), so a curator decides and an old
-  Source's name is not created again. An unresolved Host gets suggestions
-  from the tree and WCVP (`Gallformers.Import.HostSuggestions`, rule F) in
-  its `detail` and queue item; it stays unresolved.
+  Source's name is not created again. With nothing to go by but its epithet
+  elsewhere in the kingdom, the name stays new or unresolved and is asked
+  about with those as guesses (`detail["guesses"]`). An unresolved Host gets
+  suggestions from the tree and WCVP (`Gallformers.Import.HostSuggestions`,
+  rule F) in its `detail` and queue item; it stays unresolved.
 
   ## Common names
 
@@ -90,7 +92,9 @@ defmodule Gallformers.Import.Resolver do
   placements cannot apply, and its name stays as written.
   """
 
+  alias Gallformers.Import.GallDecisions
   alias Gallformers.Import.HostSuggestions
+  alias Gallformers.Import.NameDecisions
   alias Gallformers.Import.NameSuggestions
   alias Gallformers.Import.NameVariants
   alias Gallformers.Import.Spelling
@@ -100,14 +104,22 @@ defmodule Gallformers.Import.Resolver do
 
   @typedoc """
   What resolution needs besides the batch. `:wcvp` is the WCVP lookup
-  (`Gallformers.Wcvp.LookupBehaviour`) for Host suggestions.
+  (`Gallformers.Wcvp.LookupBehaviour`) for Host suggestions. `:above` and
+  `:authorships` are what the taxonomy batch says of its names, by
+  normalized name: the names it places each under, nearest first, and its
+  authorship. `:hosts` are the names of the Hosts of every batch of the
+  package. `:guess` is false to leave out the guesses across a kingdom.
   """
   @type context :: %{
           genera: [String.t()],
           new_names: %{String.t() => String.t()},
           held_valid: MapSet.t(String.t()),
           host_refs: MapSet.t(String.t()),
+          hosts: [String.t()],
           batch_type: String.t() | nil,
+          above: %{String.t() => [String.t()]},
+          authorships: %{String.t() => String.t()},
+          guess: boolean(),
           wcvp: module()
         }
 
@@ -141,7 +153,8 @@ defmodule Gallformers.Import.Resolver do
   The context for resolving `batch` (decoded): `:taxonomy` is the package's
   taxonomy batch (decoded, or nil), `:document_texts` the document's item
   texts (for the genera it names), `:wcvp` the WCVP lookup module (default:
-  the configured `:wcvp_lookup`).
+  the configured `:wcvp_lookup`), `:batches` the package's batches (decoded;
+  default: this one), `:guess` (default true).
   """
   @spec context(map(), keyword()) :: context()
   def context(batch, opts \\ []) do
@@ -154,7 +167,11 @@ defmodule Gallformers.Import.Resolver do
       new_names: new_names(taxonomy, batch),
       held_valid: held_valid(taxonomy),
       host_refs: host_refs(batch),
+      hosts: opts |> Keyword.get(:batches, [batch]) |> hosts(),
       batch_type: batch["batch_type"],
+      above: above(taxonomy),
+      authorships: authorships(taxonomy),
+      guess: Keyword.get(opts, :guess, true),
       wcvp:
         Keyword.get_lazy(opts, :wcvp, fn ->
           Application.get_env(:gallformers, :wcvp_lookup, Gallformers.Wcvp.Lookup)
@@ -186,13 +203,13 @@ defmodule Gallformers.Import.Resolver do
     for t <- taxa(taxonomy) ++ taxa(batch),
         %{"status" => status} <- [t["new"]],
         into: %{},
-        do: {normalize(t), status}
+        do: {NameSuggestions.name_key(t), status}
   end
 
   defp held_valid(nil), do: MapSet.new()
 
   defp held_valid(taxonomy) do
-    names = Map.new(taxa(taxonomy), &{&1["ref"], normalize(&1)})
+    names = Map.new(taxa(taxonomy), &{&1["ref"], NameSuggestions.name_key(&1)})
 
     for %{"kind" => kind, "stance" => "confirm"} = act <- List.wrap(taxonomy["acts"]),
         role <- Map.get(@valid_roles, kind, []),
@@ -200,6 +217,28 @@ defmodule Gallformers.Import.Resolver do
         name = names[ref],
         into: MapSet.new(),
         do: name
+  end
+
+  defp above(taxonomy) do
+    names = Map.new(taxa(taxonomy), &{&1["ref"], &1})
+    placements = NameDecisions.placements(taxonomy || %{})
+
+    for {ref, t} <- names,
+        [_ | _] = refs <- [NameDecisions.refs_above(ref, placements)],
+        into: %{},
+        do:
+          {NameSuggestions.name_key(t),
+           for(ref <- refs, t = names[ref], do: NameSuggestions.name_key(t))}
+  end
+
+  defp authorships(taxonomy) do
+    names = Map.new(taxa(taxonomy), &{&1["ref"], &1})
+
+    for %{"kind" => "name", "authorship" => %{"as_written" => authorship}} = act <-
+          List.wrap(taxonomy["acts"]),
+        t = names[act["taxon"]],
+        into: %{},
+        do: {NameSuggestions.name_key(t), authorship}
   end
 
   # Refs used as Hosts: identified_by.host and host_of subjects.
@@ -214,6 +253,30 @@ defmodule Gallformers.Import.Resolver do
     MapSet.new(from_galls ++ from_facts)
   end
 
+  # The names `batches` give their Hosts, written out where they can be.
+  defp hosts(batches) do
+    genera = batches |> Enum.flat_map(&taxa/1) |> Spelling.genera()
+
+    for batch <- batches,
+        refs = host_refs(batch),
+        t <- taxa(batch),
+        t["ref"] in refs,
+        name <- names(t),
+        uniq: true,
+        do: Spelling.written_out(name, genera)
+  end
+
+  # Whether the Source has `t` for a plant: it is one of `hosts`, or in the
+  # genus of one.
+  defp host_genus?(t, hosts) do
+    for(name <- names(t), host <- hosts, do: {name, host})
+    |> Enum.any?(fn {name, host} ->
+      NameVariants.genus(name) == NameVariants.genus(host) or GallDecisions.same_name?(name, host)
+    end)
+  end
+
+  defp names(t), do: for(key <- ["name_as_written", "name_reading"], name = t[key], do: name)
+
   # -- resolving ---------------------------------------------------------------
 
   @doc "Resolves every declared taxon of `batch` (decoded), in the batch's order."
@@ -223,6 +286,7 @@ defmodule Gallformers.Import.Resolver do
     |> taxa()
     |> Enum.map(&resolve_taxon(&1, context))
     |> flag_parent_only(List.wrap(batch["acts"]))
+    |> guess(taxa(batch), context)
   end
 
   defp resolve_taxon(t, context) do
@@ -259,6 +323,45 @@ defmodule Gallformers.Import.Resolver do
       |> outcome(statement, t, context, opts)
       |> supplied_id(t["gallformers_taxon_id"])
     end
+  end
+
+  # A name nothing was found for keeps its resolution, new or unresolved, and
+  # is asked about with the taxa of its epithet across the kingdom.
+  defp guess(statements, _taxa, %{guess: false}), do: statements
+
+  defp guess(statements, taxa, context) do
+    bare = for s <- statements, bare?(s), into: MapSet.new(), do: s.ref
+
+    guesses =
+      taxa
+      |> Enum.filter(&(&1["ref"] in bare and not host_genus?(&1, context.hosts)))
+      |> NameSuggestions.guesses(context)
+
+    for s <- statements, do: guessed(s, guesses[s.ref])
+  end
+
+  defp bare?(%{resolution: resolution, candidate_ids: [], flags: flags, detail: detail})
+       when resolution in [:new, :unresolved],
+       do: detail["common_name"] != true and "parent_only" not in flags
+
+  defp bare?(_statement), do: false
+
+  defp guessed(statement, nil), do: statement
+
+  # A new plant's question couldn't be answered "new": that takes a range,
+  # which the review can't ask for.
+  defp guessed(%{resolution: :new} = statement, %{taxa: [%{kingdom: "Plantae"} | _]}),
+    do: statement
+
+  defp guessed(%{detail: detail} = statement, %{taxa: taxa, best: best}) do
+    guesses = %{"candidate_ids" => Enum.map(taxa, & &1.id), "best" => best && best.id}
+
+    reason =
+      "#{lead(detail["new_status"])} the tree holds #{held(taxa)} (with this epithet, no " <>
+        "family being known for the genus as written): a guess, not a match"
+
+    detail = Map.merge(detail, %{"guesses" => drop_nil(guesses), "reason" => reason})
+    %{statement | detail: detail}
   end
 
   # A supplied `gallformers_taxon_id` ("given only when known for certain;
@@ -520,24 +623,12 @@ defmodule Gallformers.Import.Resolver do
 
   # Rule G: what the tree holds in another spelling or genus, as candidates.
   defp suggested(statement, found, status) do
-    held =
-      Enum.map_join(found.taxa, ", ", fn taxon ->
-        accepted = Taxa.accepted_name(taxon)
-        matched = taxon.matched_name.name
-        if matched == accepted, do: accepted, else: "#{matched} (a synonym of #{accepted})"
-      end)
-
     how =
       case found.method do
         "cynips_name" -> "with \"C. q. X\" read as Cynips X or Cynips quercus X"
         "spelling_variant" -> "in another spelling or ending"
         "epithet_in_family" -> "with this epithet in #{Enum.join(found.families, ", ")}"
       end
-
-    lead =
-      if status,
-        do: "the Source presents it as new (#{status}), but",
-        else: "no taxon has this name or synonym, but"
 
     proposed = if match?([_], found.taxa), do: hd(found.taxa), else: accepted_hit(found.taxa)
 
@@ -551,10 +642,22 @@ defmodule Gallformers.Import.Resolver do
             "tried" => Enum.join(found.tried, ", "),
             "new_status" => status,
             "proposed" => proposed && proposed.id,
-            "reason" => "#{lead} the tree holds #{held} (#{how}): a suggestion, not a match"
+            "reason" =>
+              "#{lead(status)} the tree holds #{held(found.taxa)} (#{how}): a suggestion, not a match"
           })
           |> drop_nil()
     }
+  end
+
+  defp lead(nil), do: "no taxon has this name or synonym, but"
+  defp lead(status), do: "the Source presents it as new (#{status}), but"
+
+  defp held(taxa) do
+    Enum.map_join(taxa, ", ", fn taxon ->
+      accepted = Taxa.accepted_name(taxon)
+      matched = taxon.matched_name.name
+      if matched == accepted, do: accepted, else: "#{matched} (a synonym of #{accepted})"
+    end)
   end
 
   # Of several taxa, the only one matched through its accepted name (rule J).
@@ -576,11 +679,9 @@ defmodule Gallformers.Import.Resolver do
   defp new_status(t, context) do
     case t["new"] do
       %{"status" => status} -> status
-      _ -> Map.get(context.new_names, normalize(t))
+      _ -> Map.get(context.new_names, NameSuggestions.name_key(t))
     end
   end
-
-  defp normalize(t), do: NameNormalizer.normalize(t["name_reading"] || t["name_as_written"] || "")
 
   # -- the admin queue ---------------------------------------------------------
 
@@ -591,16 +692,19 @@ defmodule Gallformers.Import.Resolver do
   unresolved name `:unresolved_name`, an ambiguous match `:ambiguous_match`
   (with its candidates), a held-valid synonym `:taxonomy_disagreement`.
   Resolved and new statements need nothing, nor a genus used only as a
-  parent (`"parent_only"`). The proposal is `"candidate_ids"`, with
+  parent (`"parent_only"`); but a name with guesses is an
+  `:unresolved_name` even when new. The proposal is `"candidate_ids"`, with
   `"proposed"` (the one-click answer) and, for a Host, `"suggestions"`
   (`Gallformers.Import.HostSuggestions`) when there are any; for a Host
   named by a common name, also its `"genus"` and the genus's `"sections"`
-  when found.
+  when found. Guesses are `"candidate_ids"` too, one with `"best"` in place
+  of `"proposed"`: only to check.
   """
   @spec queue_items([statement()]) :: [map()]
   def queue_items(statements) do
     for %{kind: :taxon, resolution: resolution, flags: flags} = s <- statements,
-        resolution in [:unresolved, :ambiguous],
+        guesses = s.detail["guesses"] || %{},
+        resolution in [:unresolved, :ambiguous] or (resolution == :new and guesses != %{}),
         "parent_only" not in flags do
       %{
         kind: queue_kind(s),
@@ -616,8 +720,9 @@ defmodule Gallformers.Import.Resolver do
           ]),
         proposal:
           %{
-            "candidate_ids" => s.candidate_ids,
+            "candidate_ids" => guesses["candidate_ids"] || s.candidate_ids,
             "proposed" => s.detail["proposed"],
+            "best" => guesses["best"],
             "suggestions" => s.detail["suggestions"],
             "genus" => s.detail["genus"],
             "sections" => s.detail["sections"]

@@ -486,7 +486,7 @@ defmodule Gallformers.Import.NameDecisions do
   # nil for one it doesn't hold.
   defp stated_line(%QueueItem{batch_id: batch_id, statement_ref: ref}, content) do
     parents = placements(content)
-    refs = refs_above(ref, parents, [])
+    refs = refs_above(ref, parents)
 
     held =
       if refs == [],
@@ -503,6 +503,10 @@ defmodule Gallformers.Import.NameDecisions do
 
     for ref <- refs, do: held[ref] && Taxa.get_taxon(held[ref])
   end
+
+  @doc "The refs above `ref` in `parents` (`placements/1`), nearest first."
+  @spec refs_above(String.t(), %{String.t() => String.t()}) :: [String.t()]
+  def refs_above(ref, parents), do: refs_above(ref, parents, [])
 
   defp refs_above(ref, parents, above) do
     case parents[ref] do

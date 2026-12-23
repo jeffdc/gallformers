@@ -7,7 +7,8 @@ defmodule Gallformers.Import.QueueItem do
 
     * `:ambiguous_match` — a name or Gall matched several entries
       (`proposal` lists them, with the reason)
-    * `:unresolved_name` — a name that matched nothing and is not new
+    * `:unresolved_name` — a name that matched nothing and is not new, or is
+      new but may be a taxon with its epithet
     * `:unresolved_host` — a Host name that matched no plant; the gall
       batch waits until an admin adds a synonym or the plant (`d585`)
     * `:undescribed_gall` — candidate undescribed Gall entries for a Gall

@@ -698,7 +698,9 @@ defmodule GallformersWeb.Admin.Review.Questions do
   defp section_id(%QueueItem{kind: :unresolved_name, statement_ref: "g" <> _}, _ctx),
     do: :new_galls
 
-  defp section_id(%QueueItem{kind: :unresolved_name}, _ctx), do: :not_held
+  # One the Source calls new, with a guess at what it is here.
+  defp section_id(%QueueItem{kind: :unresolved_name}, ctx),
+    do: if(new_status(ctx), do: :called_new, else: :not_held)
 
   defp section_id(%QueueItem{kind: :ambiguous_match, statement_ref: "g" <> _} = item, ctx) do
     cond do
@@ -1841,9 +1843,17 @@ defmodule GallformersWeb.Admin.Review.Questions do
   # -- taxa, Galls and Sources -----------------------------------------------------
 
   defp taxon_proposal(item, ctx, why) do
-    case item.proposal["proposed"] do
-      id when is_integer(id) -> proposal(name(ctx, :taxa, id), why, NameDecisions.taxon(item, id))
-      _ -> nil
+    case {item.proposal["proposed"], item.proposal["best"]} do
+      {id, _best} when is_integer(id) ->
+        proposal(name(ctx, :taxa, id), why, NameDecisions.taxon(item, id))
+
+      # Only a guess (`Gallformers.Import.NameSuggestions.guesses/2`).
+      {_proposed, id} when is_integer(id) ->
+        why = "the same species name, in another genus"
+        proposal(name(ctx, :taxa, id), why, NameDecisions.taxon(item, id), firm: false)
+
+      _ ->
+        nil
     end
   end
 
