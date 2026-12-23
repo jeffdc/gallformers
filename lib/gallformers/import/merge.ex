@@ -65,7 +65,6 @@ defmodule Gallformers.Import.Merge do
   alias Gallformers.Repo
   alias Gallformers.Sources
   alias Gallformers.Taxa
-  alias Gallformers.Taxa.Rank
   alias Gallformers.Taxa.Taxon
 
   @type spec :: {:gall | :plant, integer(), integer()}
@@ -147,15 +146,14 @@ defmodule Gallformers.Import.Merge do
   defp check({:plant, absorbed_id, survivor_id}) do
     case {Taxa.get_taxon(absorbed_id), Taxa.get_taxon(survivor_id)} do
       {%Taxon{} = a, %Taxon{} = s} ->
-        if plant?(a) and plant?(s), do: {:ok, :ok}, else: {:error, :not_a_plant}
+        if Taxa.host_plant?(a) and Taxa.host_plant?(s),
+          do: {:ok, :ok},
+          else: {:error, :not_a_plant}
 
       _ ->
         {:error, :not_found}
     end
   end
-
-  defp plant?(%Taxon{kingdom: "Plantae", rank: rank}), do: rank in Rank.species_and_below()
-  defp plant?(_taxon), do: false
 
   defp lock(:gall, id), do: Repo.one!(from(g in Gall, where: g.id == ^id, lock: "FOR UPDATE"))
   defp lock(:plant, id), do: Repo.one!(from(t in Taxon, where: t.id == ^id, lock: "FOR UPDATE"))

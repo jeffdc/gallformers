@@ -185,6 +185,18 @@ defmodule Gallformers.Taxa do
   def follows_facts?(%Taxon{kingdom: kingdom}), do: follows_facts?(kingdom)
   def follows_facts?(kingdom), do: kingdom != "Plantae"
 
+  @doc """
+  Whether `taxon` (a taxon, or the kingdom and rank of one to be) is a plant
+  at species rank or below: one with a Host range and page.
+  """
+  @spec host_plant?(%{
+          required(:kingdom) => String.t() | nil,
+          required(:rank) => Rank.t() | nil,
+          optional(atom()) => term()
+        }) :: boolean()
+  def host_plant?(%{kingdom: kingdom, rank: rank}),
+    do: kingdom == "Plantae" and rank in Rank.species_and_below()
+
   @doc "A taxon's accepted name."
   @spec accepted_name(taxon_ref()) :: String.t()
   def accepted_name(%Taxon{names: names}) when is_list(names) do

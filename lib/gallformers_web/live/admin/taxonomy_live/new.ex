@@ -443,7 +443,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.New do
   end
 
   defp plant?(socket),
-    do: kingdom(socket) == "Plantae" and rank(socket) in Rank.species_and_below()
+    do: Taxa.host_plant?(%{kingdom: kingdom(socket), rank: rank(socket)})
 
   defp validate_create(socket) do
     input = %{
@@ -452,7 +452,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.New do
       parent: socket.assigns.selected_parent,
       kingdom: kingdom(socket),
       children?: MapSet.size(socket.assigns.selected_children) > 0,
-      missing_range?: plant?(socket) and RangeEditor.empty?(socket)
+      range: if(plant?(socket), do: RangeEditor.entries_for_save(socket), else: [])
     }
 
     case Enum.find_value(create_checks(), & &1.(input)) do
@@ -485,10 +485,8 @@ defmodule GallformersWeb.Admin.TaxonomyLive.New do
   defp unranked(%{rank: nil}), do: "Pick the rank"
   defp unranked(_input), do: nil
 
-  defp orphan(%{parent: nil, rank: rank}),
-    do: if(Rank.below?(rank, :family), do: "A #{rank} needs a parent")
-
-  defp orphan(_input), do: nil
+  defp orphan(%{parent: parent, rank: rank}),
+    do: Import.new_taxon_parent_problem(rank, parent && parent.id)
 
   defp kingdomless(%{parent: nil, kingdom: nil}), do: "A taxon without a parent needs a kingdom"
   defp kingdomless(_input), do: nil
@@ -502,8 +500,8 @@ defmodule GallformersWeb.Admin.TaxonomyLive.New do
 
   defp childless_intermediate(_input), do: nil
 
-  defp rangeless_plant(%{missing_range?: true}), do: "Host must have at least one range entry"
-  defp rangeless_plant(_input), do: nil
+  defp rangeless_plant(%{range: range} = input),
+    do: Import.new_taxon_range_problem(input, range)
 
   defp exists_under_parent?(name, rank, parent) do
     parent_id = parent && parent.id

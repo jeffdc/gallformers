@@ -11,7 +11,7 @@ defmodule Gallformers.Import.Queue do
   | Item | Decision |
   |---|---|
   | a taxon (`t1`): ambiguous, unresolved, unresolved Host, held-valid synonym | `%{"taxon_id" => id}` or `%{"skip" => true}` |
-  | a name (`t1`, not a Host): ambiguous, unresolved | also `%{"new" => true}`, optionally with `"parent_id" => id`: the taxon it is created under, ranked above it (`Gallformers.Import.NameDecisions`) |
+  | a name (`t1`), a Host or not: ambiguous, unresolved | also `%{"new" => true}`, optionally with `"parent_id" => id`, the taxon it is created under, `"name"` and `"rank"`; a plant at species rank or below with its `"range"` (`Gallformers.Import.NameDecisions`) |
   | a held-valid synonym (`Gallformers.Import.SynonymDecisions`) | also `%{"split" => true}` (a species of its own again) or `%{"synonym_of" => id}` (another species' synonym): tree edits for every Source |
   | any name, a Host or not (`Gallformers.Import.NameDecisions`) | also `%{"taxon_id" => id, "add_synonym" => true}`; a Host also `%{"wcvp_id" => id}` |
   | a Gall (`g1`): ambiguous, undescribed candidates, unresolved | `%{"gall_id" => id}`, `%{"new" => true}` or `%{"skip" => true}`; each may add `"drop" => [fact refs]` and `"host_reading" => %{"name", "taxon_id"}`, and new `"generation" => value` (`Gallformers.Import.GallDecisions`) |
@@ -204,8 +204,7 @@ defmodule Gallformers.Import.Queue do
   defp choices(%QueueItem{kind: :taxonomy_disagreement, statement_ref: "t" <> _}),
     do: {:optional, [{"taxon_id", &taxon?/1}, {"skip", &(&1 == true)}]}
 
-  # A Host is never created by import (plants come from POWO), so only a
-  # name can be decided new (e.g. against a proposed spelling variant).
+  # A Host decided new is `NameDecisions.check/3`'s, before this.
   defp choices(%QueueItem{kind: :unresolved_host}),
     do: [{"taxon_id", &taxon?/1}, {"skip", &(&1 == true)}]
 

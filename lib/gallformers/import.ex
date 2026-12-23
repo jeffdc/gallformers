@@ -3624,6 +3624,14 @@ defmodule Gallformers.Import do
     to: TaxonomyAdmin,
     as: :create_taxon
 
+  @doc "Why a taxon can't be added by hand without a parent (`Gallformers.Import.TaxonomyAdmin.parent_problem/2`)."
+  @spec new_taxon_parent_problem(Taxa.Rank.t(), integer() | nil) :: String.t() | nil
+  defdelegate new_taxon_parent_problem(rank, parent_id), to: TaxonomyAdmin, as: :parent_problem
+
+  @doc "Why a taxon can't be added by hand with a Host range (`Gallformers.Import.TaxonomyAdmin.range_problem/2`)."
+  @spec new_taxon_range_problem(map(), [TaxonomyAdmin.range_entry()]) :: String.t() | nil
+  defdelegate new_taxon_range_problem(taxon, entries), to: TaxonomyAdmin, as: :range_problem
+
   @doc """
   Adds a plant from its WCVP record at the record's rank, a genus under its
   WCVP family, anything below under its WCVP genus and family, with its

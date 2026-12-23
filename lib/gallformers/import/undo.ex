@@ -19,9 +19,9 @@ defmodule Gallformers.Import.Undo do
       anyone, to a record row that transaction changed (the import's own
       tables left out: they are worked out again), to a row naming a taxon
       it created and still there (a synonym added to a plant it added, a
-      taxon placed under it), or a decision on a question it raised, blocks the undo with who
-      and when (`{:edited, edit}`), pointing to the taxonomy admin (or the
-      Gall's page) for the record.
+      taxon placed under it and there still), or a decision on a question it
+      raised, blocks the undo with who and when (`{:edited, edit}`), pointing to the
+      taxonomy admin (or the Gall's page) for the record.
 
   ## What undo puts back, by kind
 
@@ -286,7 +286,10 @@ defmodule Gallformers.Import.Undo do
       FROM carbonite_default.changes c
       WHERE c.transaction_id > $1 AND c.table_name <> ALL($2)
         AND (c.data->>'taxon_id' IN (SELECT id FROM created)
-          OR (c.table_name = 'taxa' AND c.data->>'parent_id' IN (SELECT id FROM created)))
+          OR (c.table_name = 'taxa' AND c.data->>'parent_id' IN (SELECT id FROM created)
+            AND EXISTS (
+              SELECT 1 FROM taxa t
+              WHERE t.id::text = c.data->>'id' AND t.parent_id::text IN (SELECT id FROM created))))
         AND NOT EXISTS (
           SELECT 1 FROM carbonite_default.changes d
           WHERE d.table_prefix = c.table_prefix AND d.table_name = c.table_name

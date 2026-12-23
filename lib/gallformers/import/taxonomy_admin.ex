@@ -62,8 +62,32 @@ defmodule Gallformers.Import.TaxonomyAdmin do
     end)
   end
 
-  defp create(actor, %{kingdom: "Plantae", rank: rank} = attrs) do
-    if rank in Rank.species_and_below(),
+  @doc """
+  Why a taxon of `rank` can't be added by hand without a parent, or nil when
+  it can: one below family needs one.
+  """
+  @spec parent_problem(Rank.t(), integer() | nil) :: String.t() | nil
+  def parent_problem(rank, nil),
+    do: if(Rank.below?(rank, :family), do: "A #{rank} needs a parent")
+
+  def parent_problem(_rank, _parent_id), do: nil
+
+  @doc """
+  Why `taxon` (its kingdom and rank) can't be added by hand with the Host
+  range `entries`, or nil when it can: a plant at species rank or below needs
+  one (`Gallformers.Taxa.host_plant?/1`), and nothing else has one.
+  """
+  @spec range_problem(map(), [range_entry()]) :: String.t() | nil
+  def range_problem(taxon, entries) do
+    case {Taxa.host_plant?(taxon), entries} do
+      {true, []} -> "Host must have at least one range entry"
+      {false, [_ | _]} -> "Only a plant at species rank or below has a Host range"
+      _ -> nil
+    end
+  end
+
+  defp create(actor, %{kingdom: "Plantae"} = attrs) do
+    if Taxa.host_plant?(attrs),
       do:
         Import.record_plant_added(
           actor,

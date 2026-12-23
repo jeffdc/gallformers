@@ -20,10 +20,15 @@ defmodule Gallformers.Import.NameDecisions do
       Source's spelling is added as its synonym when it differs. The
       decision is stored with the plant it resolved to, `"taxon_id"`.
     * `%{"new" => true}`, optionally with `"parent_id"`, a taxon ranked
-      above it (not an `:unresolved_host`, which comes from WCVP or the
-      taxonomy admin) — its taxon is created when it is decided, as a tree
-      edit (`Gallformers.Import.record_taxonomy_edit/2`), so it can be used
-      straight away. The decision is stored with it (`"taxon_id"`).
+      above it, and the `"name"` and `"rank"` to create it with when not the
+      Source's — its taxon is created when it is decided, as a tree edit
+      (`Gallformers.Import.record_taxonomy_edit/2`), so it can be used
+      straight away. A plant at species rank or below also needs its Host
+      range, `"range"` (`t:Gallformers.Import.TaxonomyAdmin.range_entry/0`s),
+      and is added as the taxonomy admin adds one
+      (`Gallformers.Import.record_taxon_created/4`). The decision is stored
+      with the taxon (`"taxon_id"`), without the range, which is the
+      plant's.
 
   ## The Source's spelling
 
@@ -53,7 +58,10 @@ defmodule Gallformers.Import.NameDecisions do
   the taxon back, as denying the package does.
 
   A name the tree holds already, as an accepted name of that rank in the
-  same kingdom, is refused: the taxon held is the answer. A taxon found by
+  same kingdom, is refused: the taxon held is the answer. A plant, below
+  family, needs a plant above it. A name given, and any plant's, is written in
+  full and settles on a species; the Source's spelling is then added as a
+  synonym where it differs. A taxon found by
   its name (the replay log's references) must be the only one.
 
   ## Replay
@@ -79,6 +87,7 @@ defmodule Gallformers.Import.NameDecisions do
   alias Gallformers.Taxa.Rank
 
   @plantae "Plantae"
+  @new_keys ~w(new parent_id name rank range taxon_id)
   @kinds [:ambiguous_match, :unresolved_name, :unresolved_host]
 
   @doc "Whether `item` asks which taxon a name is."
@@ -125,16 +134,9 @@ defmodule Gallformers.Import.NameDecisions do
   """
   @spec check(QueueItem.t(), map(), keyword()) :: :ok | {:error, String.t()} | :other
   def check(item, %{"new" => _} = choice, opts) do
-    cond do
-      item.kind == :unresolved_host ->
-        {:error, "a Host is not created from its name alone: pick its plant"}
-
-      choice["new"] != true or map_size(Map.drop(choice, ["new", "parent_id", "taxon_id"])) > 0 ->
-        {:error, "new must be true, with nothing but a parent_id"}
-
-      true ->
-        check_new(item, choice, opts)
-    end
+    if choice["new"] == true and Map.drop(choice, @new_keys) == %{},
+      do: check_new(item, choice, opts),
+      else: {:error, "new must be true, with only a parent_id, name, rank and range"}
   end
 
   def check(_item, %{"parent_id" => _}, _opts), do: {:error, "parent_id goes only with new"}
@@ -195,12 +197,46 @@ defmodule Gallformers.Import.NameDecisions do
   defp check_new(item, choice, opts) do
     new = new_taxon(item, choice)
 
-    with :ok <- check_rank(new),
-         :ok <- check_parent(new, choice),
-         do: if(opts[:create] == false, do: :ok, else: check_unheld(new))
+    with :ok <- check_name(item, new, choice),
+         :ok <- check_rank(new),
+         :ok <- check_parent(new, choice) do
+      if opts[:create] == false, do: :ok, else: check_created(new, choice)
+    end
   end
 
-  defp check_rank(%{name: ""}), do: {:error, "the Source gives no name"}
+  defp check_created(new, choice) do
+    with :ok <- check_in_full(new, choice),
+         :ok <- check_plant_parent(new),
+         :ok <- check_unheld(new),
+         do: new |> TaxonomyAdmin.range_problem(List.wrap(choice["range"])) |> none()
+  end
+
+  defp none(nil), do: :ok
+  defp none(problem), do: {:error, problem}
+
+  defp check_name(item, %{name: name}, choice) do
+    cond do
+      common_name?(item) and not is_map_key(choice, "name") ->
+        {:error, "the Source gives only a common name: give the plant's name"}
+
+      name == "" ->
+        {:error, "the Source gives no name"}
+
+      true ->
+        :ok
+    end
+  end
+
+  # A name given, or a plant's.
+  defp check_in_full(%{name: name, kingdom: kingdom}, choice) do
+    cond do
+      not is_map_key(choice, "name") and kingdom != @plantae -> :ok
+      Spelling.abbreviated(name, []) != nil -> {:error, "write the genus in full"}
+      Spelling.provisional?(name) -> {:error, "the name settles on no species"}
+      true -> :ok
+    end
+  end
+
   defp check_rank(%{rank: nil}), do: {:error, "the name has no rank to create it at"}
   defp check_rank(_new), do: :ok
 
@@ -215,6 +251,15 @@ defmodule Gallformers.Import.NameDecisions do
   end
 
   defp check_parent(_new, _choice), do: :ok
+
+  # Another taxon may wait unplaced for what the Source says of it.
+  defp check_plant_parent(%{kingdom: @plantae, parent_id: id, rank: rank}) do
+    if is_integer(id) and not plant?(id),
+      do: {:error, "the new plant's parent must be a plant"},
+      else: rank |> TaxonomyAdmin.parent_problem(id) |> none()
+  end
+
+  defp check_plant_parent(_new), do: :ok
 
   defp check_unheld(%{name: name, rank: rank} = new) do
     case Taxa.holding(name, rank: rank, kingdom: new.kingdom, sensu: new.sensu) do
@@ -241,9 +286,11 @@ defmodule Gallformers.Import.NameDecisions do
     if is_map_key(decision, "taxon_id") or opts[:create] == false do
       {:ok, decision}
     else
-      attrs = item |> new_taxon(decision) |> Map.put(:origin, :curated)
+      {range, decision} = Map.pop(decision, "range", [])
+      new = new_taxon(item, decision)
 
-      with {:ok, taxon} <- Import.record_taxonomy_edit(actor, {:create_taxon, attrs}),
+      with {:ok, taxon} <- create(actor, new, range),
+           :ok <- spelled(actor, item, taxon, new, decision),
            do: {:ok, Map.put(decision, "taxon_id", taxon.id)}
     end
   end
@@ -260,6 +307,23 @@ defmodule Gallformers.Import.NameDecisions do
   end
 
   def carry_out(_actor, _item, decision, _opts), do: {:ok, decision}
+
+  # Plant data is editorial, a plant's range with it.
+  defp create(actor, %{kingdom: @plantae} = new, range),
+    do: Import.record_taxon_created(actor, new, [], range)
+
+  defp create(actor, new, _range),
+    do: Import.record_taxonomy_edit(actor, {:create_taxon, Map.put(new, :origin, :curated)})
+
+  # Created under another name than the Source's, or a plant's, which has no
+  # sensu of its own: the Source's spelling is its synonym, unless its
+  # abbreviated genus is another.
+  defp spelled(actor, item, taxon, new, decision) do
+    if (new.kingdom == @plantae or is_map_key(decision, "name")) and
+         not match?({:error, _}, spelling(item, taxon.id)),
+       do: ensure_synonym(actor, item, taxon.id),
+       else: :ok
+  end
 
   # A common name ("the black oak") is not a scientific synonym.
   defp ensure_synonym(actor, item, taxon_id) do
@@ -423,18 +487,28 @@ defmodule Gallformers.Import.NameDecisions do
   defp new_taxon(%QueueItem{} = item, choice) do
     content = GallDecisions.content(item)
     declared = declared(item, content)
-    rank = Rank.parse(declared["rank"])
+    rank = Rank.parse(choice["rank"] || declared["rank"])
     line = stated_line(item, content)
     parent = parent(choice, rank, line)
 
+    kingdom =
+      if host?(item), do: @plantae, else: kingdom(declared, parent || Enum.find(line, & &1))
+
     %{
-      name: Spelling.tidy(declared["name_reading"] || declared["name_as_written"] || ""),
+      name: Spelling.tidy(choice["name"] || written(declared)),
       rank: rank,
-      sensu: declared["sensu"],
+      sensu: sensu(choice, kingdom, declared),
       parent_id: parent && parent.id,
-      kingdom: kingdom(declared, parent || Enum.find(line, & &1))
+      kingdom: kingdom
     }
   end
+
+  defp written(declared), do: declared["name_reading"] || declared["name_as_written"] || ""
+
+  # The Source's sense is of its own spelling, and a plant has none.
+  defp sensu(%{"name" => _}, _kingdom, _declared), do: nil
+  defp sensu(_choice, @plantae, _declared), do: nil
+  defp sensu(_choice, _kingdom, declared), do: declared["sensu"]
 
   # The name as its batch declares it, over what the item keeps of it.
   defp declared(%QueueItem{subject: subject, statement_ref: ref}, content) do

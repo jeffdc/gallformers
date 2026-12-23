@@ -447,6 +447,131 @@ defmodule Gallformers.Import.NameDecisionsTest do
     end
   end
 
+  describe "a new plant, made by hand" do
+    setup ctx do
+      new = %{
+        "new" => true,
+        "parent_id" => ctx.quercus.id,
+        "range" => [{place_id("US-CA"), "exact", "native"}]
+      }
+
+      Map.put(ctx, :new, new)
+    end
+
+    defp message(item, decision) do
+      assert {:error, changeset} = Import.decide_queue_item(test_actor(), item, decision)
+      {message, _} = changeset.errors[:decision]
+      message
+    end
+
+    test "is made with its Host range and answers the Host; Undo takes it back", ctx do
+      package = deliver("Quercus zzignota")
+      item = host_item(package)
+
+      assert {:ok, %QueueItem{decision: decision} = item} =
+               Import.decide_queue_item(test_actor(), item, ctx.new)
+
+      assert %{"new" => true, "parent_id" => _, "taxon_id" => id} = decision
+      refute is_map_key(decision, "range")
+      plant = Taxa.get_taxon!(id)
+      assert Taxa.accepted_name(plant) == "Quercus zzignota"
+
+      assert {plant.rank, plant.kingdom, plant.parent_id} ==
+               {:species, "Plantae", ctx.quercus.id}
+
+      assert [%{code: "US-CA", precision: "exact"}] =
+               Ranges.get_places_for_taxon_with_precision(id)
+
+      assert synonyms(plant) == []
+      assert %{taxon_id: ^id} = host_statement(package)
+      assert gall_row(package).status == :ready
+
+      assert {:ok, %QueueItem{status: :open}} = Import.undo_decision(test_actor(), item)
+      assert Taxa.get_taxon(id) == nil
+      assert gall_row(package).status == :blocked
+    end
+
+    test "takes the name and rank given, the Source's spelling its synonym", ctx do
+      item = host_item(deliver("Q. zzignotus"))
+      new = Map.merge(ctx.new, %{"name" => "Quercus zzignota var. nova", "rank" => "variety"})
+      {:ok, %{decision: %{"taxon_id" => id}}} = Import.decide_queue_item(test_actor(), item, new)
+
+      plant = Taxa.get_taxon!(id)
+      assert {Taxa.accepted_name(plant), plant.rank} == {"Quercus zzignota var. nova", :variety}
+      assert synonyms(plant) == ["Quercus zzignotus"]
+    end
+
+    test "under another genus than the Source abbreviates, takes no synonym", ctx do
+      item = host_item(deliver("Z. zzignotus"))
+      new = Map.put(ctx.new, "name", "Quercus zzignota")
+      {:ok, %{decision: %{"taxon_id" => id}}} = Import.decide_queue_item(test_actor(), item, new)
+      assert synonyms(Taxa.get_taxon!(id)) == []
+    end
+
+    test "from a log older than creating at once, is taken as it was decided", ctx do
+      item = host_item(deliver("Q. zzignota"))
+      name = %{item | kind: :unresolved_name}
+      new = %{"new" => true, "parent_id" => ctx.quercus.id}
+      assert Queue.validate_decision(Ecto.Changeset.change(name), name, new, create: false).valid?
+    end
+
+    test "is refused at species rank or below without its Host range", ctx do
+      item = host_item(deliver("Quercus zzignota"))
+      assert message(item, Map.delete(ctx.new, "range")) =~ "range entry"
+      assert message(item, %{ctx.new | "range" => []}) =~ "range entry"
+    end
+
+    test "is refused for a plant held, though the Source uses the name in its own sense", ctx do
+      gall =
+        batch()
+        |> unique_batch_id()
+        |> put_in(["taxa", Access.at(1), "name_as_written"], "Quercus lobata")
+        |> put_in(["taxa", Access.at(1), "sensu"], "Smith")
+
+      item = host_item(package(gall: gall) |> with_review() |> deliver!())
+      assert message(item, ctx.new) =~ "already holds"
+    end
+
+    test "above species rank takes no range", ctx do
+      item = host_item(deliver("Zzquercus", "genus"))
+      family = plant_fixture(name: "Zzfagaceae", rank: :family)
+      new = %{"new" => true, "parent_id" => family.id}
+      assert message(item, Map.put(new, "range", ctx.new["range"])) =~ "species rank"
+
+      assert {:ok, %{decision: %{"taxon_id" => id}}} =
+               Import.decide_queue_item(test_actor(), item, new)
+
+      assert %{rank: :genus, kingdom: "Plantae"} = Taxa.get_taxon!(id)
+    end
+
+    test "needs a plant above it, and a name in full", ctx do
+      item = host_item(deliver("Q. zzignota"))
+      assert message(item, ctx.new) =~ "genus in full"
+      named = Map.put(ctx.new, "name", "Quercus zzignota")
+      assert message(item, Map.delete(named, "parent_id")) =~ "parent"
+      torymus = Taxa.get_taxon!(elem(Taxa.resolve_name("Torymus"), 1).id)
+      assert message(item, %{named | "parent_id" => torymus.id}) =~ "plant"
+      assert message(item, %{named | "name" => "Quercus sp."}) =~ "no species"
+      assert message(item, %{named | "name" => "Quercus lobata"}) =~ "already holds"
+    end
+
+    test "replays, once and again", ctx do
+      package = deliver("Quercus zzignota")
+
+      {entries, after_decision} =
+        logged_and_undone(fn ->
+          {:ok, _} = Import.decide_queue_item(test_actor(), host_item(package), ctx.new)
+          host_statement(package).resolution
+        end)
+
+      assert {:ok, _} = Replay.run(entries, actor: test_actor())
+      {:ok, %{id: id}} = Taxa.resolve_name("Quercus zzignota")
+      assert %{taxon_id: ^id, resolution: ^after_decision} = host_statement(package)
+      assert [%{code: "US-CA"}] = Ranges.get_places_for_taxon_with_precision(id)
+      assert_replays_again(entries, test_actor())
+    end
+  end
+
   describe "a Host declared by its common name (d213 Task 6)" do
     defp deliver_common(name) do
       gall =
@@ -509,6 +634,27 @@ defmodule Gallformers.Import.NameDecisionsTest do
       assert %{resolution: :resolved, taxon_id: id} = host_statement(package)
       assert id == lobatae.id
       assert gall_row(package).status == :ready
+    end
+
+    test "a new plant needs its name given, and takes no synonym", ctx do
+      new = %{
+        "new" => true,
+        "parent_id" => ctx.quercus.id,
+        "range" => [{place_id("US-CA"), "exact", "native"}]
+      }
+
+      item = host_item(deliver_common("the valley oak"))
+      assert {:error, changeset} = Import.decide_queue_item(test_actor(), item, new)
+      assert elem(changeset.errors[:decision], 0) =~ "common name"
+
+      {:ok, %{decision: %{"taxon_id" => id}}} =
+        Import.decide_queue_item(
+          test_actor(),
+          item,
+          Map.merge(new, %{"name" => "Quercus zzignota", "rank" => "species"})
+        )
+
+      assert synonyms(Taxa.get_taxon!(id)) == []
     end
 
     test "a common name is never added as a synonym", ctx do

@@ -79,7 +79,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.Edit do
   defp load_taxon(socket, %Taxon{} = taxon) do
     name = Taxa.accepted_name(taxon)
     lineage = Taxa.lineage(taxon)
-    plant? = plant?(taxon)
+    plant? = Taxa.host_plant?(taxon)
 
     socket
     |> assign(:taxon, taxon)
@@ -115,9 +115,6 @@ defmodule GallformersWeb.Admin.TaxonomyLive.Edit do
   end
 
   defdelegate accepted_authorship(taxon), to: TaxonChanges
-
-  defp plant?(%Taxon{kingdom: "Plantae", rank: rank}), do: rank in Rank.species_and_below()
-  defp plant?(_taxon), do: false
 
   defp editorial_form(taxon) do
     to_form(

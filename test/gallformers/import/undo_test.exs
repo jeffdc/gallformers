@@ -350,6 +350,19 @@ defmodule Gallformers.Import.UndoTest do
       assert %Taxa.Taxon{} = Taxa.get_taxon(plant_id)
     end
 
+    # The move is only in the audit log: here a move made, and one back, would
+    # be in the decision's own transaction.
+    test "is undone though a taxon was placed under it since, once moved away again" do
+      item = decide!(host_item(deliver("Zzyzx wcvponli")), %{"wcvp_id" => "500"})
+      genus_id = Taxa.get_taxon!(item.decision["taxon_id"]).parent_id
+      moved = Taxa.get_by_legacy_id(:taxonomy, 33)
+      row = %{"id" => moved.id, "parent_id" => genus_id}
+      edited_later!("Bea Curator", "taxa", moved.id, row, "update")
+
+      assert {:ok, %QueueItem{status: :open}} = Import.undo_decision(test_actor(), item)
+      assert Taxa.get_taxon(genus_id) == nil
+    end
+
     test "is refused once something was added to the plant since" do
       package = deliver("Zzyzx wcvponli")
       item = decide!(host_item(package), %{"wcvp_id" => "500"})
