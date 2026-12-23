@@ -1304,6 +1304,20 @@ defmodule Gallformers.Taxa do
     end
   end
 
+  @doc """
+  Every taxon that holds `name`, matched as `resolve_name/2` matches it
+  (same options): those it is the accepted name of first, then by ID. The
+  one check of whether the tree holds a name already.
+  """
+  @spec holding(String.t(), keyword()) :: [Taxon.t()]
+  def holding(name, opts \\ []) do
+    case resolve_name(name, opts) do
+      {:ok, taxon} -> [taxon]
+      {:ambiguous, taxa} -> Enum.sort_by(taxa, &(&1.matched_name.status != :accepted))
+      :none -> []
+    end
+  end
+
   @typedoc "A taxon found by one of its common names (`find_by_common_name/2`)."
   @type common_name_hit :: %{
           taxon_id: integer(),

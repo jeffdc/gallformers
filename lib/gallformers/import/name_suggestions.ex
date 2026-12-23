@@ -108,7 +108,7 @@ defmodule Gallformers.Import.NameSuggestions do
   defp run({_method, _how, []}, _opts), do: nil
 
   defp run({method, :names, names}, opts),
-    do: found(method, names, &taxa(Taxa.resolve_name(&1, opts)), [])
+    do: found(method, names, &Taxa.holding(&1, opts), [])
 
   defp run({method, :epithets, epithets}, opts) do
     opts = Keyword.delete(opts, :rank)
@@ -192,10 +192,9 @@ defmodule Gallformers.Import.NameSuggestions do
   end
 
   defp genus_member_ids(genus, kingdom, exclude) do
-    case Taxa.resolve_name(genus, rank: :genus, kingdom: kingdom) do
-      {:ok, taxon} -> [taxon.id]
-      {:ambiguous, taxa} -> Enum.map(taxa, & &1.id)
-      :none -> named_in(genus, kingdom, exclude)
+    case Taxa.holding(genus, rank: :genus, kingdom: kingdom) do
+      [] -> named_in(genus, kingdom, exclude)
+      taxa -> Enum.map(taxa, & &1.id)
     end
   end
 

@@ -203,14 +203,7 @@ defmodule Gallformers.Curation.FromObservation do
 
   defp inducers(nil), do: []
 
-  defp inducers(name) do
-    case Taxa.resolve_name(name) do
-      {:ok, taxon} -> [taxon]
-      {:ambiguous, taxa} -> taxa
-      :none -> []
-    end
-    |> Enum.reject(&(&1.kingdom == @plantae))
-  end
+  defp inducers(name), do: name |> Taxa.holding() |> Enum.reject(&(&1.kingdom == @plantae))
 
   defp coded_gall(obs) do
     case INaturalist.field_value(obs, @code_field) do

@@ -99,7 +99,7 @@
                calls: [{Gallformers.Import, [:decide_queue_item, :decide_group]}],
                scope: "lib/gallformers_web/",
                owners: [GallformersWeb.Admin.ReviewLive.Answer],
-               pending: [{GallformersWeb.Admin.ReviewLive.Review, "b230"}]
+               pending: []
              },
              %{
                name: "Taxon creation",

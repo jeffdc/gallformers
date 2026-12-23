@@ -195,22 +195,8 @@ defmodule Gallformers.Import.InatTaxa do
   end
 
   defp by_name(name, rank, kingdom) do
-    opts = if rank, do: [rank: rank], else: []
-
-    found =
-      case Taxa.resolve_name(name, opts) do
-        {:ok, taxon} -> [taxon]
-        {:ambiguous, taxa} -> taxa
-        :none -> []
-      end
-
-    found
-    |> Enum.filter(&(&1.kingdom in [kingdom, nil]))
-    |> Enum.sort_by(&if(&1.matched_name.status == :accepted, do: 0, else: 1))
-    |> case do
-      [taxon | _] -> held_info(taxon)
-      [] -> nil
-    end
+    found = name |> Taxa.holding(rank: rank) |> Enum.find(&(&1.kingdom in [kingdom, nil]))
+    if found, do: held_info(found)
   end
 
   defp held_info(taxon) do

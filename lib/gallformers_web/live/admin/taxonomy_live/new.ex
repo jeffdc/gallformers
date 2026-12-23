@@ -508,11 +508,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.New do
   defp exists_under_parent?(name, rank, parent) do
     parent_id = parent && parent.id
 
-    case Taxa.resolve_name(name, rank: rank) do
-      {:ok, taxon} -> taxon.parent_id == parent_id
-      {:ambiguous, taxa} -> Enum.any?(taxa, &(&1.parent_id == parent_id))
-      :none -> false
-    end
+    name |> Taxa.holding(rank: rank) |> Enum.any?(&(&1.parent_id == parent_id))
   end
 
   # Taxa whose accepted name, synonym or common name is `name`, and plants
@@ -527,14 +523,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.New do
   end
 
   defp name_matches(name, opts) do
-    taxa =
-      case Taxa.resolve_name(name, opts) do
-        {:ok, taxon} -> [taxon]
-        {:ambiguous, taxa} -> taxa
-        :none -> []
-      end
-
-    for taxon <- taxa do
+    for taxon <- Taxa.holding(name, opts) do
       case taxon.matched_name do
         %{status: :accepted} ->
           %{reason: :name_match, taxon_id: taxon.id, name: taxon.matched_name.name}

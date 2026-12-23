@@ -767,24 +767,28 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   {:decided, item}}`); a refusal goes in `error`.
   """
   def decide(socket, decision, from) do
-    %{actor: actor, entry: entry} = socket.assigns
-
-    result =
-      case members(entry) do
-        [] ->
-          Import.decide_queue_item(actor, entry.item, decision)
-
-        items ->
-          with {:ok, [item | _]} <- Import.decide_group(actor, items, decision), do: {:ok, item}
-      end
-
-    case result do
-      {:ok, item} ->
+    case settle(socket.assigns.actor, socket.assigns.entry, decision) do
+      {:ok, [item | _]} ->
         send(self(), {from, {:decided, item}})
         {:noreply, assign(socket, open: false, error: nil)}
 
       {:error, reason} ->
         {:noreply, assign(socket, error: refusal(reason))}
+    end
+  end
+
+  @doc """
+  Decides `entry`'s item, or a group of identical disputes all at once:
+  the items decided.
+  """
+  def settle(actor, entry, decision) do
+    case members(entry) do
+      [] ->
+        with {:ok, item} <- Import.decide_queue_item(actor, entry.item, decision),
+             do: {:ok, [item]}
+
+      items ->
+        Import.decide_group(actor, items, decision)
     end
   end
 

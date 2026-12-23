@@ -217,16 +217,12 @@ defmodule Gallformers.Import.NameDecisions do
   defp check_parent(_new, _choice), do: :ok
 
   defp check_unheld(%{name: name, rank: rank} = new) do
-    found =
-      case Taxa.resolve_name(name, rank: rank, kingdom: new.kingdom, sensu: new.sensu) do
-        {:ok, taxon} -> [taxon]
-        {:ambiguous, taxa} -> taxa
-        :none -> []
-      end
+    case Taxa.holding(name, rank: rank, kingdom: new.kingdom, sensu: new.sensu) do
+      [%{matched_name: %{status: :accepted} = held} | _] ->
+        {:error, "Gallformers already holds the #{rank} #{held.name}: pick it"}
 
-    case Enum.find(found, &(&1.matched_name.status == :accepted)) do
-      nil -> :ok
-      held -> {:error, "Gallformers already holds the #{rank} #{held.matched_name.name}: pick it"}
+      _ ->
+        :ok
     end
   end
 
@@ -364,11 +360,10 @@ defmodule Gallformers.Import.NameDecisions do
   # The plant holding the record's name as its accepted name, at the
   # record's rank: a genus record is the genus, not a species of its name.
   defp named_plant(record) do
-    case Taxa.resolve_name(record.taxon_name,
-           rank: TaxonomyAdmin.wcvp_rank(record),
-           kingdom: @plantae
-         ) do
-      {:ok, %{matched_name: %{status: :accepted}} = taxon} -> taxon.id
+    opts = [rank: TaxonomyAdmin.wcvp_rank(record), kingdom: @plantae]
+
+    case Taxa.holding(record.taxon_name, opts) do
+      [%{matched_name: %{status: :accepted}} = taxon | _] -> taxon.id
       _ -> nil
     end
   end

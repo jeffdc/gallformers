@@ -272,7 +272,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
     do: {:noreply, assign(socket, preview: :failed)}
 
   # The suggested answers of `entries`, each decided as the page shows it
-  # (`Import.decide_queue_item/3`). A Trait term's suggestion is the readers'
+  # (`Answer.settle/3`). A Trait term's suggestion is the readers'
   # majority, worked out for the page (`Questions`), not a proposal the back
   # end stores, so `Import.accept_proposals/2` would take none of them. One
   # refused comes up on its own, as an unticked one does.
@@ -281,8 +281,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
 
     {decided, refused} =
       Enum.reduce(entries, {[], []}, fn e, {decided, refused} ->
-        case Import.decide_queue_item(actor, e.item, e.question.proposal.decision) do
-          {:ok, item} -> {[item | decided], refused}
+        case Answer.settle(actor, e, e.question.proposal.decision) do
+          {:ok, items} -> {[items | decided], refused}
           {:error, reason} -> {decided, [{e.item, Answer.refusal(reason)} | refused]}
         end
       end)
@@ -302,7 +302,11 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
 
     saved =
       if decided != [],
-        do: %{text: accepted_text(length(decided)), items: Enum.reverse(decided), refusal: nil}
+        do: %{
+          text: accepted_text(length(decided)),
+          items: decided |> Enum.reverse() |> List.flatten(),
+          refusal: nil
+        }
 
     unticked = MapSet.union(socket.assigns.unticked, MapSet.new(refused, fn {i, _} -> i.id end))
 

@@ -95,12 +95,7 @@ defmodule Gallformers.Import.SynonymDecisions do
   defp held(item) do
     name = name(item)
 
-    found =
-      case Taxa.resolve_name(name, rank: rank(item)) do
-        {:ok, taxon} -> [taxon]
-        {:ambiguous, taxa} -> taxa
-        :none -> []
-      end
+    found = Taxa.holding(name, rank: rank(item))
 
     case Enum.filter(found, &(&1.matched_name.status == :synonym)) do
       [] -> {:error, "Gallformers doesn't hold “#{name}” as a synonym"}

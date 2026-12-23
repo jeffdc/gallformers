@@ -57,15 +57,11 @@ defmodule Gallformers.Import.StableRef do
   @spec resolve_taxon(map()) :: {:ok, integer()} | {:error, term()}
   def resolve_taxon(%{"name" => name, "rank" => rank} = ref) do
     found =
-      case Taxa.resolve_name(name,
-             rank: String.to_existing_atom(rank),
-             kingdom: ref["kingdom"],
-             sensu: ref["sensu"]
-           ) do
-        {:ok, taxon} -> [taxon]
-        {:ambiguous, taxa} -> taxa
-        :none -> []
-      end
+      Taxa.holding(name,
+        rank: String.to_existing_atom(rank),
+        kingdom: ref["kingdom"],
+        sensu: ref["sensu"]
+      )
 
     case Enum.filter(found, &(&1.matched_name.status == :accepted)) do
       [taxon] -> {:ok, taxon.id}

@@ -51,6 +51,20 @@ defmodule Gallformers.Taxa.NameResolutionTest do
     end
   end
 
+  describe "holding/2" do
+    test "gives every taxon with the name, those it is accepted for first" do
+      synonym = taxon_fixture(name: "Zzdruon alia")
+      {:ok, _} = Taxa.add_synonym(test_actor(), synonym, "Zzandricus una")
+      accepted = taxon_fixture(name: "Zzandricus una")
+
+      assert Enum.map(Taxa.holding("ZZANDRICUS una"), & &1.id) == [accepted.id, synonym.id]
+      assert [%{id: id}] = Taxa.holding("Zzdruon alia", rank: :species)
+      assert id == synonym.id
+      assert Taxa.holding("Zzdruon alia", rank: :genus) == []
+      assert Taxa.holding("Zzandricus nulla") == []
+    end
+  end
+
   describe "resolve_name/2" do
     test "resolves an accepted name, whatever the case and spacing" do
       taxon = taxon_fixture(name: "Andricus quercuslanigera")

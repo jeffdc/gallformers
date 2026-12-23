@@ -337,6 +337,22 @@ defmodule Gallformers.Import.NameDecisionsTest do
       assert :synonym_added in entry_kinds(package.key, since)
     end
 
+    test "uses the plant of its name, though another holds it as a synonym", ctx do
+      genus = plant_fixture(name: "Zzyzx", rank: :genus)
+      {:ok, _} = Import.record_synonym_added(test_actor(), ctx.lobata.id, "Zzyzx wcvponly")
+      plant = plant_fixture(name: "Zzyzx wcvponly", parent: genus)
+      item = host_item(deliver("Zzyzx wcvponli"))
+
+      # The suggestion says it is held, too.
+      assert [%{"wcvp_id" => "500", "taxon_id" => held}] = item.proposal["suggestions"]
+      assert held == plant.id
+
+      assert {:ok, %QueueItem{decision: %{"taxon_id" => id}}} =
+               Import.decide_queue_item(test_actor(), item, %{"wcvp_id" => "500"})
+
+      assert id == plant.id
+    end
+
     test "uses the plant the tree already links to the record" do
       plant = plant_fixture(name: "Zzyzx wcvponly")
 

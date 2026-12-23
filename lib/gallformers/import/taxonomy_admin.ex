@@ -142,14 +142,11 @@ defmodule Gallformers.Import.TaxonomyAdmin do
   defdelegate wcvp_rank(record), to: WcvpLinks, as: :rank
 
   defp find_or_create_plant_taxon(actor, name, rank, parent_id) do
-    case Taxa.resolve_name(name, rank: rank, kingdom: "Plantae") do
-      {:ok, taxon} ->
+    case Taxa.holding(name, rank: rank, kingdom: "Plantae") do
+      [taxon | _] ->
         taxon.id
 
-      {:ambiguous, [taxon | _]} ->
-        taxon.id
-
-      :none ->
+      [] ->
         attrs = %{name: name, rank: rank, parent_id: parent_id, kingdom: "Plantae", origin: :powo}
         ok!(Import.record_taxonomy_edit(actor, {:create_taxon, attrs})).id
     end

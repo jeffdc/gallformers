@@ -784,11 +784,7 @@ defmodule Gallformers.Import.Replay do
   defp holds_name?(taxon_id, name, sensu) do
     sensu = if is_binary(sensu) and String.trim(sensu) != "", do: sensu
 
-    case Taxa.resolve_name(name, sensu: sensu) do
-      {:ok, taxon} -> taxon.id == taxon_id
-      {:ambiguous, taxa} -> Enum.any?(taxa, &(&1.id == taxon_id))
-      :none -> false
-    end
+    name |> Taxa.holding(sensu: sensu) |> Enum.any?(&(&1.id == taxon_id))
   end
 
   defp optional_taxon(_entry, nil), do: {:ok, nil}
