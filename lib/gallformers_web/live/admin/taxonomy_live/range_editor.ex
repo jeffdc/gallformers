@@ -30,6 +30,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.RangeEditor do
   alias Gallformers.Wcvp
   alias GallformersWeb.Admin.CountryDrillDown
   alias GallformersWeb.Admin.PowoDiffReview
+  alias GallformersWeb.Choices
   alias Phoenix.LiveView.Socket
 
   @events ~w(toggle_region toggle_country refresh_from_wcvp cancel_wcvp_refresh
@@ -161,7 +162,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.RangeEditor do
     |> assign(:wcvp_refreshing, true)
     |> start_async(:wcvp_refresh, fn ->
       case wcvp_record(wcvp_id, name) do
-        nil -> {:nomatch, name, wcvp_lookup().search_contains(name, limit: 20)}
+        nil -> {:nomatch, name, wcvp_plants(name)}
         data -> {:match, data}
       end
     end)
@@ -171,16 +172,16 @@ defmodule GallformersWeb.Admin.TaxonomyLive.RangeEditor do
 
   def handle_event("wcvp_nomatch_search", %{"value" => query}, socket) do
     search = %{socket.assigns.wcvp_nomatch_search | query: query}
-    socket = assign(socket, :wcvp_nomatch_search, search)
 
-    if String.length(query) >= 2 do
+    if String.length(String.trim(query)) >= 2 do
       socket
-      |> assign(:wcvp_searching, true)
-      |> start_async(:wcvp_nomatch_search, fn ->
-        wcvp_lookup().search_contains(query, limit: 20)
-      end)
+      |> assign(wcvp_nomatch_search: search, wcvp_searching: true)
+      |> start_async(:wcvp_nomatch_search, fn -> {query, wcvp_plants(query)} end)
     else
-      assign(socket, :wcvp_nomatch_search, %{search | results: []})
+      assign(socket,
+        wcvp_nomatch_search: %{search | results: [], unreachable?: false},
+        wcvp_searching: false
+      )
     end
   end
 
@@ -190,7 +191,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.RangeEditor do
   end
 
   def handle_event("cancel_wcvp_search", _params, socket),
-    do: assign(socket, :wcvp_nomatch_search, nil)
+    do: assign(socket, wcvp_nomatch_search: nil, wcvp_searching: false)
 
   def handle_event("continue_wcvp_search", _params, socket) do
     selected = socket.assigns.wcvp_nomatch_search.selected
@@ -199,6 +200,9 @@ defmodule GallformersWeb.Admin.TaxonomyLive.RangeEditor do
     |> assign(:wcvp_loading, true)
     |> start_async(:wcvp_continue, fn -> wcvp_lookup().get(selected) end)
   end
+
+  # WCVP's plants with every word of `query` in their name.
+  defp wcvp_plants(query), do: Choices.wcvp_plants(query, contains: true, limit: 20)
 
   # The WCVP record the plant is linked to, else the one its name matches
   # (synonyms resolved), else nil.
@@ -345,10 +349,10 @@ defmodule GallformersWeb.Admin.TaxonomyLive.RangeEditor do
     |> assign(:powo_diff, build_powo_diff(data, socket.assigns.range_entries))
   end
 
-  def handle_async(:wcvp_refresh, {:ok, {:nomatch, name, results}}, socket) do
+  def handle_async(:wcvp_refresh, {:ok, {:nomatch, name, found}}, socket) do
     socket
     |> assign(:wcvp_refreshing, false)
-    |> assign(:wcvp_nomatch_search, %{query: name, results: results, selected: nil})
+    |> assign(:wcvp_nomatch_search, nomatch_found(%{query: name, selected: nil}, found))
   end
 
   def handle_async(:wcvp_refresh, {:exit, _reason}, socket) do
@@ -357,14 +361,22 @@ defmodule GallformersWeb.Admin.TaxonomyLive.RangeEditor do
     |> put_flash(:error, "WCVP refresh failed. Please try again.")
   end
 
-  def handle_async(:wcvp_nomatch_search, {:ok, results}, socket) do
-    socket
-    |> assign(:wcvp_searching, false)
-    |> update(:wcvp_nomatch_search, &%{&1 | results: results})
+  def handle_async(:wcvp_nomatch_search, {:ok, {query, found}}, socket) do
+    case socket.assigns.wcvp_nomatch_search do
+      %{query: ^query} = search ->
+        assign(socket, wcvp_searching: false, wcvp_nomatch_search: nomatch_found(search, found))
+
+      # Typed over, or the dialog closed: too late.
+      _ ->
+        socket
+    end
   end
 
-  def handle_async(:wcvp_nomatch_search, {:exit, _reason}, socket),
-    do: assign(socket, :wcvp_searching, false)
+  def handle_async(:wcvp_nomatch_search, {:exit, reason}, socket) do
+    socket
+    |> assign(:wcvp_searching, false)
+    |> update(:wcvp_nomatch_search, &(&1 && nomatch_found(&1, {:error, reason})))
+  end
 
   def handle_async(:wcvp_continue, {:ok, nil}, socket) do
     socket
@@ -384,6 +396,12 @@ defmodule GallformersWeb.Admin.TaxonomyLive.RangeEditor do
     |> assign(:wcvp_loading, false)
     |> put_flash(:error, "WCVP lookup failed. Please try again.")
   end
+
+  defp nomatch_found(search, {:ok, results}),
+    do: Map.merge(search, %{results: results, unreachable?: false})
+
+  defp nomatch_found(search, {:error, _reason}),
+    do: Map.merge(search, %{results: [], unreachable?: true})
 
   # -- the WCVP diff -----------------------------------------------------------
 
@@ -664,26 +682,34 @@ defmodule GallformersWeb.Admin.TaxonomyLive.RangeEditor do
             <li
               :for={result <- @wcvp_nomatch_search.results}
               phx-click="select_wcvp_nomatch"
-              phx-value-id={result.plant_name_id}
+              phx-value-id={result.wcvp_id}
               class={[
                 "cursor-pointer px-3 py-2 text-ui",
-                if(@wcvp_nomatch_search.selected == result.plant_name_id,
+                if(@wcvp_nomatch_search.selected == result.wcvp_id,
                   do: "bg-sky font-semibold",
                   else: "hover:bg-sky-soft"
                 )
               ]}
             >
-              <span class="italic">{result.taxon_name}</span>
+              <span class="italic">{result.name}</span>
+              <span class="ml-1 text-caption text-muted">{result.meta}</span>
             </li>
           </ul>
           <p
             :if={
-              !@wcvp_searching && @wcvp_nomatch_search.results == [] &&
-                String.length(@wcvp_nomatch_search.query) >= 2
+              !@wcvp_searching && !@wcvp_nomatch_search.unreachable? &&
+                @wcvp_nomatch_search.results == [] &&
+                String.length(String.trim(@wcvp_nomatch_search.query)) >= 2
             }
             class="mt-2 text-meta text-muted"
           >
             No results found.
+          </p>
+          <p
+            :if={!@wcvp_searching && @wcvp_nomatch_search.unreachable?}
+            class="mt-2 text-meta text-ink-2"
+          >
+            {Choices.unreachable([:wcvp])}
           </p>
         </div>
         <:actions>

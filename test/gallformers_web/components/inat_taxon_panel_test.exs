@@ -16,6 +16,7 @@ defmodule GallformersWeb.InatTaxonPanelTest do
   alias Gallformers.Sources
   alias Gallformers.Taxa
   alias GallformersWeb.Admin.InatTaxonPanel
+  alias GallformersWeb.Choices
   alias GallformersWeb.ReviewComponents
 
   defp text(html, selector),
@@ -166,7 +167,7 @@ defmodule GallformersWeb.InatTaxonPanelTest do
   describe "inat_taxon_panel: find" do
     test "results, with the name that matched" do
       stub_inat_taxa()
-      {:ok, results} = Import.search_inat_taxa("Rubus pensilvanicus")
+      {:ok, results} = Choices.inat_taxa("Rubus pensilvanicus")
 
       flat =
         render_component(&ReviewComponents.inat_taxon_panel/1,
@@ -180,7 +181,7 @@ defmodule GallformersWeb.InatTaxonPanelTest do
       assert flat =~ "A name, or an iNaturalist link or number."
       assert flat =~ "Arguti section"
       assert flat =~ "Field Highbush Blackberries · 22,268 observations"
-      assert flat =~ "Matched “Rubus pensilvanicus”, a name iNaturalist files under it"
+      assert flat =~ "Matched “Rubus pensilvanicus”"
       assert flat =~ "Look at it"
     end
 
@@ -303,7 +304,7 @@ defmodule GallformersWeb.InatTaxonPanelTest do
     test "a search, a result looked at, and back to the results", %{conn: conn} do
       view = host(conn, {:query, "Rubus pensilvanicus"})
       html = render_async(view)
-      assert squish(html) =~ "Matched “Rubus pensilvanicus”, a name iNaturalist files under it"
+      assert squish(html) =~ "Matched “Rubus pensilvanicus”"
 
       view |> element("li[data-inat='1449402'] button", "Look at it") |> render_click()
       html = render_async(view)
@@ -323,11 +324,18 @@ defmodule GallformersWeb.InatTaxonPanelTest do
       assert squish(html) =~ "Names WCVP gives for it: Wcvpunplacedus vagus"
     end
 
+    test "a name too short to search isn't said to be missing", %{conn: conn} do
+      view = host(conn, {:query, "Ru"})
+      refute render_async(view) =~ "iNaturalist has nothing"
+    end
+
     @tag :capture_log
     test "iNaturalist down says so", %{conn: conn} do
       stub_inat_down()
       view = host(conn, {:query, "Syrphidae"})
-      assert render_async(view) =~ "iNaturalist couldn&#39;t be reached."
+      html = render_async(view)
+      assert html =~ "iNaturalist couldn&#39;t be reached."
+      refute html =~ "iNaturalist has nothing"
     end
 
     test "a refusal shows in the panel", %{conn: conn} do

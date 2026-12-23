@@ -146,13 +146,71 @@ defmodule GallformersWeb.Admin.ReviewLive.InatTest do
 
       assert has_element?(
                view,
-               "#q-#{host.id} [data-typeahead-results] button[phx-value-id='taxon:#{rubus.id}']"
+               "#q-#{host.id} [data-typeahead-results] button[phx-value-id='#{rubus.id}']"
              )
 
       assert has_element?(
                view,
-               "#q-#{host.id} [data-typeahead-results] button[phx-value-id='taxon:#{section.id}']"
+               "#q-#{host.id} [data-typeahead-results] button[phx-value-id='#{section.id}']"
              )
+    end
+
+    test "WCVP's plants: those we don't hold, one it leaves unplaced saying so", %{conn: conn} do
+      plant_fixture(name: "Wcvptestus alpinus")
+      package = delivered!()
+      host = item(package, :unresolved_host, "Rubus villosus var. frondosus")
+      view = open(conn, package, host)
+      choose(view, host, "Another plant…")
+
+      search(view, host, "plant", "Wcvptestus")
+      texts = result_texts(view, host)
+      assert texts =~ "In Gallformers Wcvptestus alpinus"
+      refute texts =~ "WCVP"
+
+      search(view, host, "plant", "Wcvpunplacedus")
+
+      assert result_texts(view, host) =~
+               "WCVP Wcvpunplacedus vagusTest · Hybridaceae · WCVP leaves it unplaced"
+
+      view
+      |> element("#q-#{host.id} [data-typeahead-results] button", "Wcvpunplacedus vagus")
+      |> render_click()
+
+      view |> element("#q-#{host.id} button[phx-click=decide]") |> render_click()
+      assert %{"wcvp_id" => "902"} = Import.get_queue_item!(host.id).decision
+    end
+
+    test "a genus typed as its initial is one the Source writes in full", %{conn: conn} do
+      plant = plant_fixture(name: "Rubus ursinus")
+      package = delivered!()
+      host = item(package, :unresolved_host, "Rubus villosus var. frondosus")
+      view = open(conn, package, host)
+      choose(view, host, "Another plant…")
+      search(view, host, "plant", "R. ursinus")
+
+      assert has_element?(
+               view,
+               "#q-#{host.id} [data-typeahead-results] button[phx-value-id='#{plant.id}']"
+             )
+    end
+
+    @tag :capture_log
+    test "says which place couldn't be reached, beside the results of the others", %{conn: conn} do
+      rubus_tree()
+      package = delivered!()
+      host = item(package, :unresolved_host, "Rubus villosus var. frondosus")
+      view = open(conn, package, host)
+      choose(view, host, "Another plant…")
+
+      stub_inat_down()
+      search(view, host, "plant", "Rubus")
+      texts = result_texts(view, host)
+      assert texts =~ "In Gallformers"
+      assert texts =~ "iNaturalist couldn't be reached."
+
+      wcvp_down()
+      search(view, host, "plant", "Nowhereus")
+      assert result_texts(view, host) =~ "WCVP and iNaturalist couldn't be reached."
     end
 
     test "Look at it opens the panel in the rail's place; Add answers the question with it",

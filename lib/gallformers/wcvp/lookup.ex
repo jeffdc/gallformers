@@ -53,8 +53,7 @@ defmodule Gallformers.Wcvp.Lookup do
   @impl true
   @spec available?() :: boolean()
   def available? do
-    Repo.WCVP.query("SELECT 1")
-    true
+    match?({:ok, _}, Repo.WCVP.query("SELECT 1"))
   rescue
     _ -> false
   catch
@@ -71,7 +70,9 @@ defmodule Gallformers.Wcvp.Lookup do
   ## Options
 
     * `:limit` - maximum results to return (default 20)
-    * `:include_synonyms` - include non-Accepted records (default false)
+    * `:include_synonyms` - every record of the name (default false: only
+      those that are plants of their own, which WCVP accepts, hybrids
+      included, or leaves Unplaced)
 
   Returns an empty list if the repo is unavailable.
   """
@@ -85,7 +86,7 @@ defmodule Gallformers.Wcvp.Lookup do
     base =
       from(n in name_query(),
         where: like(fragment("lower(?)", n.taxon_name), ^pattern),
-        order_by: n.taxon_name,
+        order_by: [n.taxon_name, n.taxon_status, n.plant_name_id],
         limit: ^limit,
         select_merge: %{
           taxon_status: n.taxon_status,
@@ -93,12 +94,7 @@ defmodule Gallformers.Wcvp.Lookup do
         }
       )
 
-    base =
-      if include_synonyms do
-        base
-      else
-        from(n in base, where: n.taxon_status == "Accepted")
-      end
+    base = if include_synonyms, do: base, else: own_plants(base)
 
     Repo.WCVP.all(base)
   rescue
@@ -117,7 +113,9 @@ defmodule Gallformers.Wcvp.Lookup do
   ## Options
 
     * `:limit` - maximum results to return (default 20)
-    * `:include_synonyms` - include non-Accepted records (default false)
+    * `:include_synonyms` - every record of the name (default false: only
+      those that are plants of their own, which WCVP accepts, hybrids
+      included, or leaves Unplaced)
 
   Returns an empty list if the repo is unavailable.
   """
@@ -134,7 +132,7 @@ defmodule Gallformers.Wcvp.Lookup do
 
     base =
       from(n in name_query(),
-        order_by: n.taxon_name,
+        order_by: [n.taxon_name, n.taxon_status, n.plant_name_id],
         limit: ^limit,
         select_merge: %{
           taxon_status: n.taxon_status,
@@ -142,12 +140,7 @@ defmodule Gallformers.Wcvp.Lookup do
         }
       )
 
-    base =
-      if include_synonyms do
-        base
-      else
-        from(n in base, where: n.taxon_status == "Accepted")
-      end
+    base = if include_synonyms, do: base, else: own_plants(base)
 
     query =
       Enum.reduce(terms, base, fn pattern, q ->
@@ -159,6 +152,15 @@ defmodule Gallformers.Wcvp.Lookup do
     _ -> []
   catch
     :exit, _ -> []
+  end
+
+  # An artificial hybrid names itself as its accepted record.
+  defp own_plants(query) do
+    from(n in query,
+      where:
+        n.taxon_status in ["Accepted", "Unplaced"] or
+          n.accepted_plant_name_id == n.plant_name_id
+    )
   end
 
   @doc """

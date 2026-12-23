@@ -348,6 +348,17 @@ defmodule GallformersWeb.Admin.TaxonomyLive.RangeEditorTest do
       refute html =~ "No exact match found"
     end
 
+    test "results that arrive once the no-match search is closed are left out", %{conn: conn} do
+      plant = alpinus()
+      {:ok, view, _html} = live(conn, ~p"/admin/taxonomy/#{plant.id}")
+      render_click(view, "refresh_from_wcvp", %{})
+      render_async(view)
+
+      render_keyup(view, "wcvp_nomatch_search", %{"value" => "Zzyzx"})
+      render_click(view, "cancel_wcvp_search", %{})
+      refute render_async(view) =~ "No exact match found"
+    end
+
     test "while the chosen record loads, Continue shows the button's own spinner", %{conn: conn} do
       plant = alpinus()
       {:ok, view, _html} = live(conn, ~p"/admin/taxonomy/#{plant.id}")

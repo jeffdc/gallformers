@@ -32,7 +32,11 @@ defmodule Gallformers.Import.HostSuggestionsTest.FakeWcvp do
     {"20", "Castanopsis fixtindica", "(Roxb. ex Lindl.) A.DC.", "Accepted", "20"},
     {"21", "Quercus fixtpruinosa", "Blume", "Synonym", "22"},
     {"22", "Lithocarpus fixtsundaicus", "(Blume) Rehder", "Accepted", "22"},
-    {"23", "Rubus fixtobscurus", "Test", "Illegitimate", ""}
+    {"23", "Rubus fixtobscurus", "Test", "Illegitimate", ""},
+    # One name of two authors', each a synonym of another plant.
+    {"24", "Quercus fixtambigua", "Test", "Synonym", "1"},
+    {"25", "Quercus fixtambigua", "Jones", "Synonym", "26"},
+    {"26", "Quercus fixtlobata", "Née", "Accepted", "26"}
   ]
 
   def names do
@@ -76,7 +80,11 @@ defmodule Gallformers.Import.HostSuggestionsTest.FakeWcvp do
   def match_by_name(_name, _opts \\ []), do: nil
 
   @impl true
-  def get(id), do: Enum.find(names(), &(&1.plant_name_id == id))
+  # Rubus fixtpensilvanicus is native in a region Gallformers has no place for.
+  def get("12"), do: %{record("12") | native_distribution: ["ZZZ"]}
+  def get(id), do: record(id)
+
+  defp record(id), do: Enum.find(names(), &(&1.plant_name_id == id))
 
   @impl true
   def get_accepted_name(id) do
@@ -354,6 +362,17 @@ defmodule Gallformers.Import.HostSuggestionsTest do
 
     assert id == lobata.id
     refute Map.has_key?(s.detail, "proposed")
+  end
+
+  test "a plant found by its own name and through a synonym is proposed, whichever comes first" do
+    lobata = plant_fixture(name: "Quercus fixtlobata")
+    {:ok, _} = Taxa.add_synonym(test_actor(), lobata, "Quercus fixtvelutina")
+    %{"t1" => s} = resolve(host_batch(["Quercus fixtambigua"]))
+
+    assert [%{"synonym_of" => _}, %{"action" => "add_from_wcvp"}, %{"wcvp_id" => "25"}] =
+             s.detail["suggestions"]
+
+    assert s.detail["proposed"] == lobata.id
   end
 
   test "a name WCVP leaves unplaced, held by the tree, is offered as the tree's plant" do

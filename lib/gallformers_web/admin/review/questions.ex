@@ -1669,7 +1669,8 @@ defmodule GallformersWeb.Admin.Review.Questions do
     }
   end
 
-  defp held_label(%{"synonym_of" => name}, _ctx), do: name
+  defp held_label(%{"synonym_of" => name, "taxon_id" => id}, ctx),
+    do: Map.get(ctx.names.taxa, id) || name
 
   defp held_label(%{"taxon_id" => id} = s, ctx) do
     {name, authors} = accepted_record(s)
@@ -1734,10 +1735,16 @@ defmodule GallformersWeb.Admin.Review.Questions do
   end
 
   # The tree's plant that holds WCVP's name for another as its synonym.
-  defp host_why(%{"taxon_id" => id, "synonym_of" => _} = s, _ctx) when is_integer(id) do
+  defp host_why(%{"taxon_id" => id, "synonym_of" => _} = s, ctx) when is_integer(id) do
     {name, authors} = accepted_record(s)
 
-    "Gallformers has #{full_name(name, authors)} as a synonym of it, which WCVP has as " <>
+    near =
+      if s["match"] == "edit_distance",
+        do:
+          "WCVP's #{full_name(s["name"], s["authors"])} is only a near spelling of " <>
+            "#{poss(ctx.who)} name; "
+
+    "#{near}Gallformers has #{full_name(name, authors)} as a synonym of it, which WCVP has as " <>
       "another plant, so check it"
   end
 

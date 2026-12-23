@@ -147,6 +147,7 @@ defmodule Gallformers.Import do
       Validator,
       Validator.Problem,
       Vocab,
+      WcvpPlants,
       Worker
     ]
 

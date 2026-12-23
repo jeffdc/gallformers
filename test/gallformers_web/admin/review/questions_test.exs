@@ -269,7 +269,7 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
         "taxon_id" => 175,
         "action" => "add_synonym",
         "synonym" => "Q. tinctoria",
-        "synonym_of" => "Quercus lobata",
+        "synonym_of" => "Quercus stellata",
         "accepted" => %{"name" => "Quercus velutina", "authors" => "Lam.", "wcvp_id" => "1"}
       }
 
@@ -280,15 +280,19 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
 
       q = present(host(%{"candidate_ids" => [175], "suggestions" => [ours, theirs]}))
 
-      assert ["Use Quercus lobata", "Add Quercus velutina Lam. from WCVP" | _] = labels(q)
-      assert q.proposal.label == "Quercus lobata"
+      assert ["Use Quercus stellata", "Add Quercus velutina Lam. from WCVP" | _] = labels(q)
+      assert q.proposal.label == "Quercus stellata"
       refute q.proposal.firm
 
       assert q.proposal.why ==
                "Gallformers has Quercus velutina Lam. as a synonym of it, which WCVP has as " <>
                  "another plant, so check it"
 
-      assert choice(q, "Use Quercus lobata").hint =~ "which WCVP has as another plant"
+      assert choice(q, "Use Quercus stellata").hint =~ "which WCVP has as another plant"
+
+      near = %{ours | "match" => "edit_distance"}
+      q = present(host(%{"candidate_ids" => [175], "suggestions" => [near, theirs]}))
+      assert q.proposal.why =~ "WCVP's Quercus tinctoria Bartram is only a near spelling of"
     end
 
     test "a name WCVP gives no plant for is not offered to add" do

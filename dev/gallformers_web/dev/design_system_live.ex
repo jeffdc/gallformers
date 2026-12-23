@@ -686,22 +686,20 @@ defmodule GallformersWeb.Dev.DesignSystemLive do
               query="Rubus pensilvanicus"
               results={[
                 %{
-                  id: 1_449_402,
+                  inat_id: 1_449_402,
                   name: "Arguti",
                   rank: "section",
                   common: "Field Highbush Blackberries",
                   matched: "Rubus pensilvanicus",
-                  observations: 22_268,
-                  active?: true
+                  observations: 22_268
                 },
                 %{
-                  id: 1_456_990,
+                  inat_id: 1_456_990,
                   name: "Rubus × floricomus",
                   rank: "hybrid",
                   common: nil,
                   matched: "Rubus allegheniensis × pensilvanicus",
-                  observations: 0,
-                  active?: true
+                  observations: 0
                 }
               ]}
             />

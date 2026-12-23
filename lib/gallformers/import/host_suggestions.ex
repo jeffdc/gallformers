@@ -67,6 +67,7 @@ defmodule Gallformers.Import.HostSuggestions do
   alias Gallformers.Import.NameVariants
   alias Gallformers.Import.Spelling
   alias Gallformers.Import.WcvpPlants
+  alias Gallformers.Ranges.Wcvp, as: WcvpLinks
   alias Gallformers.Taxa
   alias Gallformers.Taxa.NameNormalizer
 
@@ -296,7 +297,10 @@ defmodule Gallformers.Import.HostSuggestions do
       [first | _] = proposable ->
         same_match = Enum.filter(proposable, &(&1["match"] == first["match"]))
 
-        case Enum.uniq_by(same_match, & &1["taxon_id"]) do
+        # A plant found both ways is proposed: not only through a synonym.
+        case same_match
+             |> Enum.sort_by(&is_map_key(&1, "synonym_of"))
+             |> Enum.uniq_by(& &1["taxon_id"]) do
           [%{"synonym_of" => _}] -> nil
           [%{"taxon_id" => id}] -> id
           _ -> nil
@@ -560,9 +564,14 @@ defmodule Gallformers.Import.HostSuggestions do
     end
   end
 
-  # The records a search or a synonym gives have no distribution.
-  defp rangeless?(wcvp, plant),
-    do: match?(%{native_distribution: []}, wcvp.get(plant.plant_name_id))
+  # No native region of WCVP's that is a place here. The records a search or
+  # a synonym gives have no distribution.
+  defp rangeless?(wcvp, plant) do
+    with %{} = record <- wcvp.get(plant.plant_name_id) do
+      {entries, _native, _introduced} = WcvpLinks.range_entries(record)
+      not Enum.any?(entries, fn {_place, _precision, kind} -> kind == "native" end)
+    end
+  end
 
   defp put_accepted(suggestion, record, plant) when plant in [nil, record], do: suggestion
 

@@ -558,7 +558,9 @@ defmodule Gallformers.Import.NameDecisionsTest do
       item = host_item(deliver("Q. zzignota"))
       name = %{item | kind: :unresolved_name}
       new = %{"new" => true, "parent_id" => ctx.quercus.id}
-      assert Queue.validate_decision(Ecto.Changeset.change(name), name, new, create: false).valid?
+
+      assert %{valid?: true} =
+               Queue.validate_decision(Ecto.Changeset.change(name), name, new, create: false)
     end
 
     test "is refused at species rank or below without its Host range", ctx do

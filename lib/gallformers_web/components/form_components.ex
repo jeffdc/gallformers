@@ -970,6 +970,9 @@ defmodule GallformersWeb.FormComponents do
 
   slot :label_suffix, doc: "optional content to render after the label (e.g., info_tip)"
 
+  slot :note,
+    doc: "a line after the results, such as a place that couldn't be searched"
+
   def typeahead(assigns) do
     # Determine if we should show the "create new" option
     # Show when no result name exactly matches the query (e.g., alias matches show
@@ -1103,6 +1106,9 @@ defmodule GallformersWeb.FormComponents do
               <.icon name="ph-plus" class="size-4 inline-block mr-1" />
               Create "<span class="italic">{@query}</span>"
             </button>
+            <p :if={@note != []} class="px-3 py-2 text-meta text-ink-2" role="status">
+              {render_slot(@note)}
+            </p>
           </div>
         </div>
       <% end %>

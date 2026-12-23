@@ -654,6 +654,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
     definitions = Catalog.trait_definitions()
     batches = packages |> Enum.flat_map(& &1.batches) |> Map.new(&{&1.id, &1})
     by_batch = Map.new(packages |> Enum.flat_map(& &1.statements))
+    genera = Map.new(batches, fn {id, b} -> {id, batch_genera(b)} end)
 
     shared =
       Map.merge(
@@ -667,6 +668,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
       statements = (item.batch_id && by_batch[item.batch_id]) || %{}
       written = if batch, do: written(batch), else: %{}
       content = (batch && batch.content) || %{}
+      genera = Map.get(genera, item.batch_id, [])
       context = item_context(item, batch, statements, written, content, shared)
       question = Questions.present(item, context)
 
@@ -674,7 +676,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
       |> entry(question, batch, quotes(item, batch, written))
       |> Map.put(:decided, decided_text(item, question, names))
       |> Map.put(:comparison, comparison(item, question))
-      |> host_context(question, content)
+      |> Map.put(:genera, genera)
+      |> host_context(question)
       |> missed_context()
     end)
     |> group_disputes(who, names)
@@ -1091,14 +1094,14 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
     end
   end
 
-  # A Host question's genera (to expand an abbreviation) and the plant its
-  # "Create a new plant" link starts with.
-  defp host_context(entry, %{section: %{id: :hosts}}, content) do
-    genera = Spelling.genera(List.wrap(content["taxa"]))
-    Map.merge(entry, %{genera: genera, new_plant: new_plant(entry.item, genera)})
-  end
+  # The genera a batch writes in full, to expand an abbreviation.
+  defp batch_genera(batch), do: Spelling.genera(List.wrap((batch.content || %{})["taxa"]))
 
-  defp host_context(entry, _question, _content), do: entry
+  # The plant a Host question's "Create a new plant" link starts with.
+  defp host_context(entry, %{section: %{id: :hosts}}),
+    do: Map.put(entry, :new_plant, new_plant(entry.item, entry.genera))
+
+  defp host_context(entry, _question), do: entry
 
   # A name the Source prints that no batch declares (`c8c3` item 12): the
   # taxa it names, each a plant or not (a Host or an Inducer, when stated),
