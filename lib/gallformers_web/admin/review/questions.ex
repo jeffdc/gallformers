@@ -1572,7 +1572,8 @@ defmodule GallformersWeb.Admin.Review.Questions do
             hint:
               "Search the tree for the genus: #{poss(ctx.who)} Host statements go on it, " <>
                 "not a species.",
-            picker: :taxon
+            picker: :taxon,
+            only: [ranks: [:genus], kingdom: "Plantae"]
           }
         ]
     end

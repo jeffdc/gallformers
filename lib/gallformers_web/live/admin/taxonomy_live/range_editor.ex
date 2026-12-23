@@ -386,8 +386,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.RangeEditor do
 
   def handle_async(:wcvp_continue, {:ok, data}, socket) do
     socket
-    |> assign(:wcvp_loading, false)
-    |> assign(:wcvp_nomatch_search, nil)
+    |> assign(wcvp_loading: false, wcvp_searching: false, wcvp_nomatch_search: nil)
     |> assign(:powo_diff, build_powo_diff(data, socket.assigns.range_entries))
   end
 

@@ -111,8 +111,8 @@ defmodule Gallformers.Import.SynonymDecisions do
     else
       [genus | _] = String.split(held.matched_name.name)
 
-      case Taxa.resolve_name(genus, rank: :genus, kingdom: held.kingdom) do
-        {:ok, %{matched_name: %{status: :accepted}} = taxon} ->
+      case Taxa.holder(genus, rank: :genus, kingdom: held.kingdom) do
+        %{matched_name: %{status: :accepted}} = taxon ->
           {:ok, taxon}
 
         _ ->

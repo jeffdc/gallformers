@@ -338,6 +338,35 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionTest do
     end
   end
 
+  describe "a statement set aside for its place" do
+    test "finds the places a Fact may name, and records the one picked", %{conn: conn} do
+      hills = %{@unmapped | "term" => "the hills", "slot" => "place"}
+      %{package: package} = awaiting!([hills])
+      hedge = open_item(package, :set_aside_statement)
+      {:ok, view, _html} = step(conn, package, "hedges")
+      open_row(view, hedge)
+      choose(view, hedge, "Add it…")
+      results = "#item-#{hedge.id}-picker-results"
+
+      search = fn query ->
+        view
+        |> with_target("#item-row-#{hedge.id}")
+        |> render_hook("search_place", %{"value" => query})
+      end
+
+      # A country with states or provinces is no place to record a Gall in.
+      search.("Canada")
+      refute has_element?(view, "#{results} button")
+
+      search.("Albert")
+      assert has_element?(view, "#{results} button", "Canada")
+      view |> element("#{results} button", "Alberta") |> render_click()
+      view |> element("#item-#{hedge.id}-decide") |> render_click()
+
+      assert inspect(Import.get_queue_item!(hedge.id).decision) =~ "CA-AB"
+    end
+  end
+
   describe "proposals" do
     test "Reject drops the recommendation and keeps the item open; Undo restores it",
          %{conn: conn} do

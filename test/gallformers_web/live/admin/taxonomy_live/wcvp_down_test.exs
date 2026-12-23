@@ -2,14 +2,18 @@ defmodule GallformersWeb.Admin.TaxonomyLive.WcvpDownTest.SlowLookup do
   @moduledoc "The test lookup, its search for \"Wcvptestu\" slower than reading a record."
   alias Gallformers.Wcvp.LookupStub
 
-  def search(query, opts) do
+  def search(query, opts), do: slowly(query, &LookupStub.search(&1, opts))
+  def search_contains(query, opts), do: slowly(query, &LookupStub.search_contains(&1, opts))
+
+  defp slowly(query, search) do
     if query == "Wcvptestu", do: Process.sleep(300)
-    LookupStub.search(query, opts)
+    search.(query)
   end
 
   defdelegate available?, to: LookupStub
   defdelegate built_at, to: LookupStub
   defdelegate get(plant_name_id), to: LookupStub
+  defdelegate match_by_name(name, opts), to: LookupStub
 end
 
 defmodule GallformersWeb.Admin.TaxonomyLive.WcvpDownTest do
@@ -53,6 +57,24 @@ defmodule GallformersWeb.Admin.TaxonomyLive.WcvpDownTest do
 
     refute has_element?(view, "#wcvp-search-loading")
     refute has_element?(view, "#wcvp-picker-results")
+  end
+
+  test "a slow search cut short by Continue doesn't show in the next one", %{conn: conn} do
+    use_wcvp(__MODULE__.SlowLookup)
+    plant = plant_fixture(name: "Nowhereus plantus")
+    {:ok, view, _html} = live(conn, ~p"/admin/taxonomy/#{plant.id}")
+    render_click(view, "refresh_from_wcvp", %{})
+    render_async(view)
+    render_click(view, "select_wcvp_nomatch", %{"id" => "700"})
+    render_keyup(view, "wcvp_nomatch_search", %{"value" => "Wcvptestu"})
+    assert has_element?(view, "#wcvp-nomatch-search", "Searching")
+    render_click(view, "continue_wcvp_search", %{})
+    render_async(view, 1_000)
+
+    render_click(view, "refresh_from_wcvp", %{})
+    render_async(view)
+    assert has_element?(view, "#wcvp-nomatch-search")
+    refute has_element?(view, "#wcvp-nomatch-search", "Searching")
   end
 
   test "a Host range's search for its WCVP record", %{conn: conn} do

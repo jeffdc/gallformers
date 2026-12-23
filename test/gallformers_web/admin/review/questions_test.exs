@@ -510,6 +510,7 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
 
     genus = choice(q, "Only the genus…")
     assert genus.picker == :taxon
+    assert genus.only == [ranks: [:genus], kingdom: "Plantae"]
     assert Questions.picked_decision(genus, {:taxon, 900}) == %{"taxon_id" => 900}
     assert q.proposal == nil
   end

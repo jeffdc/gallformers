@@ -201,15 +201,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.New do
   def handle_event("validate", _params, socket), do: {:noreply, socket}
 
   def handle_event("search_parent", %{"value" => query}, socket) do
-    results =
-      if String.length(String.trim(query)) >= 2 do
-        query
-        |> Taxa.search(ranks: parent_ranks(rank(socket)))
-        |> Enum.take(@parent_results)
-      else
-        []
-      end
-
+    results = Choices.parents(query, rank(socket), limit: @parent_results)
     {:noreply, assign(socket, parent_query: query, parent_results: results)}
   end
 
@@ -577,9 +569,6 @@ defmodule GallformersWeb.Admin.TaxonomyLive.New do
 
   defp wcvp_entries(%{entries: entries}),
     do: Enum.filter(entries, &(elem(&1, 2) == "native"))
-
-  defp parent_ranks(nil), do: Rank.all()
-  defp parent_ranks(rank), do: Enum.filter(Rank.all(), &Rank.below?(rank, &1))
 
   defp rank_options, do: Enum.map(Rank.all(), &{rank_label(&1), Atom.to_string(&1)})
 

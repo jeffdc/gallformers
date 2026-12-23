@@ -397,10 +397,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Facts do
     end)
   end
 
-  defp trait_values(definitions, trait) do
-    definitions |> Map.get(trait, %{}) |> Enum.sort()
-  end
-
   defp editor_title("drop"), do: "Drop this Fact: approving won't write it."
   defp editor_title("host"), do: "Change the Host: the plant this Fact is written on."
   defp editor_title("values"), do: "Change the value: one or several of the Trait's values."
@@ -583,7 +579,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Facts do
       search_event="search_plant"
       select_event="select_plant"
       clear_event="clear_plant"
-      values={if @kind == "values", do: trait_values(@definitions, @entry.value.trait)}
+      values={if @kind == "values", do: Choices.trait_values(@definitions, @entry.value.trait)}
       note_label={if @kind == "note", do: "Note", else: "Note (optional)"}
       error={@error}
       save_text={save_text(@kind)}

@@ -27,10 +27,17 @@ defmodule GallformersWeb.ChoicesTest do
                %{
                  id: rubra.id,
                  name: "Qwebicus rubra",
+                 rank: :species,
                  meta: "species · also Qwebicus borealis",
                  group: "Plants"
                },
-               %{id: genus.id, name: "Qwebicus", meta: "genus", group: "Genera and sections"}
+               %{
+                 id: genus.id,
+                 name: "Qwebicus",
+                 rank: :genus,
+                 meta: "genus",
+                 group: "Genera and sections"
+               }
              ]
     end
 
@@ -85,6 +92,8 @@ defmodule GallformersWeb.ChoicesTest do
                %{
                  id: section.id,
                  name: "Qwebicus",
+                 rank: :section,
+                 kingdom: "Plantae",
                  meta: "section · also Qwebicoides",
                  group: "Sections"
                }
@@ -93,6 +102,84 @@ defmodule GallformersWeb.ChoicesTest do
       assert Choices.taxa("qwebic", kingdom: "Animalia") == []
       assert length(Choices.taxa("qwebic", limit: 1)) == 1
       assert Choices.taxa("q") == []
+    end
+
+    test "without those left out, before the limit" do
+      oak = plant(%{name: "Qwebicus alba"})
+      wasp = taxon_fixture(name: "Qwebicus wasp", kingdom: "Animalia")
+      unknown = taxon_fixture(name: "Qwebicus zunknown", kingdom: nil)
+
+      assert ids(Choices.taxa("qwebicus", except: [oak.id], limit: 1)) == [wasp.id]
+      assert ids(Choices.taxa("qwebicus", except_kingdom: "Plantae")) == [wasp.id, unknown.id]
+    end
+  end
+
+  describe "plants/2" do
+    test "species and below, without those left out, before the limit" do
+      genus = plant(%{rank: :genus, name: "Qwebicus"})
+      alba = plant(%{name: "Qwebicus alba", parent: genus})
+      rubra = plant(%{name: "Qwebicus rubra", parent: genus})
+
+      assert ids(Choices.plants("qwebicus")) == [alba.id, rubra.id]
+      assert ids(Choices.plants("qwebicus", except: [alba.id], limit: 1)) == [rubra.id]
+      assert Choices.plants(" q ") == []
+    end
+  end
+
+  describe "parents/3" do
+    setup do
+      family = plant(%{rank: :family, name: "Qwebaceae"})
+      genus = plant(%{rank: :genus, name: "Qwebicus", parent: family})
+      species = plant(%{name: "Qwebicus alba", parent: genus})
+      %{family: family, genus: genus, species: species}
+    end
+
+    test "the taxa of a rank above", %{family: family, genus: genus} do
+      assert ids(Choices.parents("qweb", :species)) == [family.id, genus.id]
+      assert ids(Choices.parents("qweb", :genus)) == [family.id]
+      assert [%{rank: :family, kingdom: "Plantae"}] = Choices.parents("qweb", :genus)
+    end
+
+    test "above every one of several ranks; of any with none chosen", ctx do
+      assert ids(Choices.parents("qweb", [:species, :genus])) == [ctx.family.id]
+
+      assert ids(Choices.parents("qweb", nil)) == [ctx.family.id, ctx.genus.id, ctx.species.id]
+    end
+
+    test "takes the options of a search for taxa", %{family: family, genus: genus} do
+      assert ids(Choices.parents("qweb", :species, except: [family.id])) == [genus.id]
+      assert Choices.parents("qweb", :species, kingdom: "Animalia") == []
+      assert length(Choices.parents("qweb", :species, kingdom: nil)) == 2
+      assert Choices.parents("q", :species) == []
+    end
+  end
+
+  describe "galls/2" do
+    test "by name, without those left out, before the limit" do
+      one = Gallformers.CatalogFixtures.gall_fixture(name: "Qwebicus one")
+      two = Gallformers.CatalogFixtures.gall_fixture(name: "Qwebicus two")
+
+      assert [%{name: "Qwebicus one", meta: nil, group: nil}, _two] = Choices.galls("qwebicus")
+      assert ids(Choices.galls("qwebicus", except: [one.id], limit: 1)) == [two.id]
+      assert Choices.galls("q") == []
+    end
+  end
+
+  describe "trait_values/3" do
+    @definitions %{"color" => %{"tan" => "Pale brown", "brown" => nil, "Red" => "Red"}}
+
+    test "a Trait's values by name, each with its definition" do
+      assert Choices.trait_values(@definitions, "color") ==
+               [{"Red", "Red"}, {"brown", nil}, {"tan", "Pale brown"}]
+
+      assert Choices.trait_values(@definitions, "shape") == []
+    end
+
+    test "those the query is in, and some first in the order given" do
+      assert Choices.trait_values(@definitions, "color", query: " re ") == [{"Red", "Red"}]
+
+      assert [{"tan", _}, {"brown", _}, {"Red", _}] =
+               Choices.trait_values(@definitions, "color", first: ["tan", "brown"])
     end
   end
 
@@ -223,7 +310,15 @@ defmodule GallformersWeb.ChoicesTest do
 
   describe "places/3" do
     test "each place with the place it is in, grouped" do
-      assert [%{name: "Alberta", meta: "Canada", group: "States & Provinces", id: id}] =
+      assert [
+               %{
+                 name: "Alberta",
+                 meta: "Canada",
+                 group: "States & Provinces",
+                 code: "CA-AB",
+                 id: id
+               }
+             ] =
                Choices.places("albert", :occurrence, 10)
 
       assert id == Gallformers.CatalogFixtures.place_id("CA-AB")

@@ -86,6 +86,17 @@ defmodule Gallformers.Import.SynonymDecisionsTest do
       assert entry_kinds(since) == [:taxonomy_edit, :taxonomy_edit, :queue_decision]
     end
 
+    test "goes under the genus of that name, though another genus has it as a synonym", ctx do
+      callirhytis = Taxa.get_taxon!(ctx.held.parent_id)
+      {:ok, _} = Taxa.add_synonym(test_actor(), callirhytis, "Fixtandricus")
+      package = deliver("Fixtandricus wisliceni")
+
+      assert {:ok, %QueueItem{decision: %{"taxon_id" => id}}} =
+               Import.decide_queue_item(test_actor(), item(package), %{"split" => true})
+
+      assert Taxa.get_taxon!(id).parent_id == ctx.andricus.id
+    end
+
     test "is refused when the tree doesn't hold the genus", ctx do
       package = deliver("Zzfixtus wisliceni")
 

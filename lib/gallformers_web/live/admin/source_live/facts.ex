@@ -42,7 +42,6 @@ defmodule GallformersWeb.Admin.SourceLive.Facts do
   alias Gallformers.Curation
   alias Gallformers.Import
   alias Gallformers.Sources
-  alias Gallformers.Taxa
   alias GallformersWeb.Choices
 
   @results 10
@@ -186,7 +185,7 @@ defmodule GallformersWeb.Admin.SourceLive.Facts do
 
   def handle_event("search_taxon", %{"value" => query}, socket) do
     query = String.trim(query)
-    results = if String.length(query) < 2, do: [], else: taxa(socket.assigns.edit_kind, query)
+    results = taxa(socket.assigns.edit_kind, query)
     {:noreply, update(socket, :pick, &%{&1 | query: query, results: results})}
   end
 
@@ -319,21 +318,8 @@ defmodule GallformersWeb.Admin.SourceLive.Facts do
   # for a parent or an accepted taxon.
   defp taxa("host", query), do: Choices.hosts(query, @results)
 
-  defp taxa(_kind, query) do
-    query
-    |> Taxa.search()
-    |> Enum.reject(&(&1.kingdom == "Plantae"))
-    |> Enum.take(@results)
-    |> Enum.map(&%{id: &1.id, name: &1.name, meta: meta(&1.rank, &1.aliases), group: "Taxa"})
-  end
-
-  defp meta(rank, aliases) do
-    [rank && to_string(rank), aliases != [] && "also " <> Enum.join(Enum.take(aliases, 3), ", ")]
-    |> Enum.filter(&is_binary/1)
-    |> Enum.join(" · ")
-  end
-
-  defp trait_values(definitions, trait), do: definitions |> Map.get(trait, %{}) |> Enum.sort()
+  defp taxa(_kind, query),
+    do: Choices.taxa(query, except_kingdom: "Plantae", limit: @results, group: "Taxa")
 
   # A taxonomic statement moved for a Source that needs a curator's
   # acceptance (not Gallformers' own).
@@ -550,7 +536,7 @@ defmodule GallformersWeb.Admin.SourceLive.Facts do
       target={@target}
       pick={@pick}
       search_label={if @kind in ["host", "parent", "accepted"], do: taxon_label(@kind)}
-      values={if @kind == "values", do: trait_values(@definitions, @entry.value.trait)}
+      values={if @kind == "values", do: Choices.trait_values(@definitions, @entry.value.trait)}
       note_label="Note: why (required)"
       error={@error}
       save_text={save_text(@kind)}

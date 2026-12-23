@@ -8,10 +8,11 @@ defmodule GallformersWeb.Choices do
 
     * Gallformers: `hosts/3` (the plants a Gall's Host may be: species and
       below, then genera, subgenera and sections), `plants/2` (species and
-      below), `taxa/2` (of any rank and kingdom, or of some), `galls/2`, and
-      `places/3`. By accepted name, synonym or common name, from two letters.
-      `meta` is the rank and up to three aliases ("species · also Quercus
-      borealis"), `id` the record's own;
+      below), `taxa/2` (of any rank and kingdom, or of some), `parents/3`
+      (what a taxon may go under), `galls/2`, and `places/3`. By accepted
+      name, synonym or common name, from two letters. `meta` is the rank and
+      up to three aliases ("species · also Quercus borealis"), `id` the
+      record's own, and a taxon has its `rank`;
     * WCVP: `wcvp_plants/2`, its plants of their own, by scientific name;
     * iNaturalist: `inat_taxa/2`.
 
@@ -19,6 +20,8 @@ defmodule GallformersWeb.Choices do
   (`start_async`) and joins their results to ours with `merge/2`. Each gives
   `{:error, :unreachable}` when it can't be searched, never taken for a name
   it hasn't, and `unreachable/1` is the line that says so.
+
+  A Trait's values to choose from are here too (`trait_values/3`).
 
   With `genera:` (those a batch writes in full,
   `Gallformers.Import.Spelling.genera/1`), an abbreviated genus is searched
@@ -30,6 +33,7 @@ defmodule GallformersWeb.Choices do
   alias Gallformers.Import.WcvpPlants
   alias Gallformers.Places
   alias Gallformers.Taxa
+  alias Gallformers.Taxa.Rank
 
   @typedoc "A result, as a `typeahead` takes it; WCVP's and iNaturalist's say more (`wcvp_plants/2`, `inat_taxa/2`)."
   @type choice :: %{
@@ -65,47 +69,94 @@ defmodule GallformersWeb.Choices do
     |> Enum.map(&ours_choice(&1, opts[:group] || host_group(&1.group)))
   end
 
-  @doc "The plants at species rank or below matching `query`. Options: `:limit` (#{@limit}), `:group`, `:genera`."
+  @doc """
+  The plants at species rank or below matching `query`. Options: `:limit`
+  (#{@limit}), `:except` (taxon IDs left out), `:group`, `:genera`.
+  """
   @spec plants(String.t(), keyword()) :: [choice()]
   def plants(query, opts \\ []) when is_binary(query) do
     limit = Keyword.get(opts, :limit, @limit)
+    except = Keyword.get(opts, :except, [])
 
     query
-    |> ours(opts, &Taxa.search_plants(&1, limit))
+    |> ours(opts, &Taxa.search_plants(&1, limit + length(except)))
+    |> Enum.reject(&(&1.id in except))
     |> Enum.take(limit)
     |> Enum.map(&ours_choice(&1, opts[:group]))
   end
 
   @doc """
-  The taxa matching `query`. Options: `:ranks` (only these), `:kingdom`,
-  `:limit` (#{@limit}), `:group`, `:genera`.
+  The taxa matching `query`, each with its `kingdom` too. Options: `:ranks`
+  (only these), `:kingdom` (only this one), `:except_kingdom`, `:except`
+  (taxon IDs left out), `:limit` (#{@limit}), `:group`, `:genera`.
   """
   @spec taxa(String.t(), keyword()) :: [choice()]
   def taxa(query, opts \\ []) when is_binary(query) do
+    except = Keyword.get(opts, :except, [])
+    except_kingdom = opts[:except_kingdom]
+
     query
     |> ours(opts, &Taxa.search(&1, Keyword.take(opts, [:ranks, :kingdom])))
+    |> Enum.reject(&(&1.id in except or (except_kingdom && &1.kingdom == except_kingdom)))
     |> Enum.take(Keyword.get(opts, :limit, @limit))
-    |> Enum.map(&ours_choice(&1, opts[:group]))
+    |> Enum.map(&(&1 |> ours_choice(opts[:group]) |> Map.put(:kingdom, &1.kingdom)))
   end
 
-  @doc "The Galls matching `query` by name, Inducer or Host, up to `limit`."
-  @spec galls(String.t(), pos_integer()) :: [choice()]
-  def galls(query, limit) when is_binary(query) do
+  @doc """
+  The taxa a taxon of rank `below` (or, with a list, of every one of those
+  ranks) may go under: those of a higher rank, or any for nil, a rank not
+  chosen yet. Options: `taxa/2`'s.
+  """
+  @spec parents(String.t(), Rank.t() | [Rank.t()] | nil, keyword()) :: [choice()]
+  def parents(query, below, opts \\ []) do
+    below = List.wrap(below)
+    ranks = Enum.filter(Rank.all(), fn rank -> Enum.all?(below, &Rank.below?(&1, rank)) end)
+    taxa(query, Keyword.put(opts, :ranks, ranks))
+  end
+
+  @doc """
+  The Galls matching `query` by name, Inducer or Host. Options: `:limit`
+  (#{@limit}), `:except` (Gall IDs left out).
+  """
+  @spec galls(String.t(), keyword()) :: [choice()]
+  def galls(query, opts \\ []) when is_binary(query) do
+    except = Keyword.get(opts, :except, [])
+
     query
     |> ours([], &Catalog.search_galls/1)
-    |> Enum.take(limit)
+    |> Enum.reject(&(&1.id in except))
+    |> Enum.take(Keyword.get(opts, :limit, @limit))
     |> Enum.map(&%{id: &1.id, name: &1.name, meta: also(&1.aliases), group: nil})
   end
 
   @doc """
   The places matching `query` that a Fact of `kind` (`:occurrence`,
   `:range`) may name, up to `limit`, each with the place it is in ("Alberta",
-  "Canada").
+  "Canada") and its `code`.
   """
   @spec places(String.t(), :occurrence | :range, pos_integer()) :: [choice()]
   def places(query, kind, limit) when is_binary(query) do
     for p <- ours(query, [], &Places.search_fact_places(&1, kind, limit)),
-        do: %{id: p.id, name: p.name, meta: p.parent_name, group: p.group}
+        do: %{id: p.id, code: p.code, name: p.name, meta: p.parent_name, group: p.group}
+  end
+
+  @doc """
+  The values of `trait` in `definitions` (`Gallformers.Catalog.trait_definitions/0`)
+  as `{value, definition}`, by name: all of them, or those `query:` is in;
+  `first:` (the readers' values) lead.
+  """
+  @spec trait_values(%{String.t() => %{String.t() => String.t() | nil}}, String.t(), keyword()) ::
+          [{String.t(), String.t() | nil}]
+  def trait_values(definitions, trait, opts \\ []) do
+    first = Keyword.get(opts, :first, [])
+    query = opts |> Keyword.get(:query, "") |> String.trim() |> String.downcase()
+
+    definitions
+    |> Map.get(trait, %{})
+    |> Enum.filter(fn {value, _definition} -> String.contains?(String.downcase(value), query) end)
+    |> Enum.sort_by(fn {value, _definition} ->
+      {Enum.find_index(first, &(&1 == value)) || length(first), value}
+    end)
   end
 
   defp ours(query, opts, search) do
@@ -115,7 +166,13 @@ defmodule GallformersWeb.Choices do
   end
 
   defp ours_choice(hit, group),
-    do: %{id: hit.id, name: hit.name, meta: joined([hit.rank, also(hit.aliases)]), group: group}
+    do: %{
+      id: hit.id,
+      name: hit.name,
+      rank: hit.rank,
+      meta: joined([hit.rank, also(hit.aliases)]),
+      group: group
+    }
 
   defp host_group(:plants), do: "Plants"
   defp host_group(:genera_and_sections), do: "Genera and sections"

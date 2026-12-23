@@ -519,7 +519,7 @@ defmodule GallformersWeb.GallLive.FactActions do
         <.review_value_list
           id="fact-action-values"
           type={if @mode == :change, do: "radio", else: "checkbox"}
-          values={trait_values(@definitions, @group)}
+          values={Choices.trait_values(@definitions, String.replace_prefix(@group, "trait:", ""))}
           selected={@values}
           on_pick="pick_value"
           target={@myself}
@@ -591,9 +591,6 @@ defmodule GallformersWeb.GallLive.FactActions do
     </form>
     """
   end
-
-  defp trait_values(definitions, "trait:" <> trait),
-    do: definitions |> Map.get(trait, %{}) |> Enum.sort()
 
   defp place_words(%{name: name, meta: nil}), do: name
   defp place_words(%{name: name, meta: parent}), do: "#{name} — #{parent}"

@@ -241,6 +241,15 @@ defmodule Gallformers.Import.ReviewContextTest do
       assert id == plant.id
     end
 
+    test "of the plants holding the name, the one whose accepted name it is" do
+      plant = plant_fixture(name: "Quercus rcxshared")
+      other = plant_fixture(name: "Quercus rcxother")
+      {:ok, _} = Taxa.add_synonym(test_actor(), other, "Quercus rcxshared")
+
+      assert %{held: %{taxon_id: id}} = ReviewContext.host("Quercus rcxshared", wcvp: FakeWcvp)
+      assert id == plant.id
+    end
+
     test "nothing anywhere: every field nil but the name" do
       assert ReviewContext.host("Rcxnowhere plantus", wcvp: FakeWcvp) == %{
                written: "Rcxnowhere plantus",

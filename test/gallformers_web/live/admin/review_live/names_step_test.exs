@@ -311,6 +311,22 @@ defmodule GallformersWeb.Admin.ReviewLive.NamesStepTest do
              )
     end
 
+    test "under the genus of that name, though another genus has it as a synonym",
+         %{conn: conn} do
+      genus = taxon_fixture(name: "Fixtnovandricus", rank: :genus, kingdom: "Animalia")
+      other = taxon_fixture(name: "Fixtother", rank: :genus, kingdom: "Animalia")
+      {:ok, _} = Taxa.add_synonym(test_actor(), other, "Fixtnovandricus")
+      package = new_name_package!("Fixtnovandricus novus")
+      item = item(package, "Fixtnovandricus novus")
+      {:ok, view, _html} = step(conn, package)
+      open_row(view, item)
+      choose(view, item, "It's new: create Fixtnovandricus novus")
+      assert has_element?(view, "#item-#{item.id}-picker-selected", "Fixtnovandricus")
+
+      view |> element("#item-#{item.id}-decide") |> render_click()
+      assert Import.get_queue_item!(item.id).decision["parent_id"] == genus.id
+    end
+
     test "a new genus's place is searched among the ranks above it; none picked, unplaced",
          %{conn: conn} do
       family = taxon_fixture(name: "Fixtorymidae", rank: :family, kingdom: "Animalia")
@@ -516,9 +532,35 @@ defmodule GallformersWeb.Admin.ReviewLive.NamesStepTest do
       assert Import.get_queue_item!(host.id).decision == %{"taxon_id" => lobatae.id}
     end
 
+    test "Only the genus… finds the genera of plants, and nothing else", %{conn: conn} do
+      genus = plant_fixture(name: "Fixtquercus", rank: :genus)
+      plant_fixture(name: "Fixtquercus alba", parent: genus)
+      taxon_fixture(name: "Fixtquercusia", rank: :genus, kingdom: "Animalia")
+      %{package: package} = gall_package!("some unknown tree", common_name: true)
+      host = item(package, "some unknown tree")
+      {:ok, view, _html} = step(conn, package)
+      open_row(view, host)
+      choose(view, host, "Only the genus…")
+
+      view
+      |> with_target("#item-row-#{host.id}")
+      |> render_hook("search_taxon", %{"value" => "Fixtquercus"})
+
+      results = "#item-#{host.id}-picker-results button"
+      refute has_element?(view, results, "Fixtquercus alba")
+      refute has_element?(view, results, "Fixtquercusia")
+
+      view |> element(results, "Fixtquercus") |> render_click()
+      view |> element("#item-#{host.id}-decide") |> render_click()
+      assert Import.get_queue_item!(host.id).decision == %{"taxon_id" => genus.id}
+    end
+
     test "in neither Gallformers nor WCVP: a link to create the plant in a new tab, prefilled",
          %{conn: conn} do
       genus = plant_fixture(name: "Fixtrubus#{System.unique_integer([:positive])}", rank: :genus)
+      # Another genus's synonym of the same name doesn't put it in doubt.
+      other = plant_fixture(name: "Fixtother", rank: :genus)
+      {:ok, _} = Taxa.add_synonym(test_actor(), other, Taxa.accepted_name(genus))
       written = "#{Taxa.accepted_name(genus)} villosus var. frondosus"
       %{package: package} = gall_package!(written)
       host = item(package, written)

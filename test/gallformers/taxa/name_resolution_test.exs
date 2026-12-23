@@ -188,6 +188,46 @@ defmodule Gallformers.Taxa.NameResolutionTest do
     end
   end
 
+  describe "holder/2" do
+    test "the taxon whose accepted name it is, though another holds it as a synonym" do
+      other = taxon_fixture(name: "Heldiana", rank: :genus)
+      {:ok, _} = Taxa.add_synonym(test_actor(), other, "Heldia")
+      assert %{id: id} = Taxa.holder("Heldia")
+      assert id == other.id
+
+      genus = taxon_fixture(name: "Heldia", rank: :genus)
+      assert %{id: id, matched_name: %{status: :accepted}} = Taxa.holder("HELDIA", rank: :genus)
+      assert id == genus.id
+      assert Taxa.holder("Heldia", rank: :family) == nil
+    end
+
+    test "none when several could be meant, or none holds it" do
+      for name <- ["Heldiana", "Heldiopsis"] do
+        taxon = taxon_fixture(name: name, rank: :genus)
+        {:ok, _} = Taxa.add_synonym(test_actor(), taxon, "Heldia")
+      end
+
+      assert Taxa.holder("Heldia") == nil
+      assert Taxa.holder("Nothingheld") == nil
+
+      taxon_fixture(name: "Heldina", rank: :genus, kingdom: "Animalia")
+      taxon_fixture(name: "Heldina", rank: :genus, kingdom: "Plantae", origin: :powo)
+      assert Taxa.holder("Heldina") == nil
+      assert %{kingdom: "Plantae"} = Taxa.holder("Heldina", kingdom: "Plantae")
+      assert %{kingdom: "Plantae"} = Taxa.holder("Heldina", kingdom: "Plantae", rank: [:genus])
+      assert Taxa.holder("Heldina", kingdom: "Plantae", rank: [:species, :section]) == nil
+    end
+
+    test "none when it is a plant's accepted name and an animal's synonym" do
+      taxon_fixture(name: "Heldora", rank: :genus, kingdom: "Plantae", origin: :powo)
+      wasp = taxon_fixture(name: "Heldorus", rank: :genus, kingdom: "Animalia")
+      {:ok, _} = Taxa.add_synonym(test_actor(), wasp, "Heldora")
+
+      assert Taxa.holder("Heldora") == nil
+      assert Taxa.holder("Heldora", kingdom: "Animalia").id == wasp.id
+    end
+  end
+
   describe "genus_names/1" do
     test "keeps the names that are genera in the tree, as given" do
       taxon_fixture(name: "Quercus", rank: :genus, kingdom: "Plantae", origin: :powo)

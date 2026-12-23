@@ -29,8 +29,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
 
   alias Gallformers.Import
   alias Gallformers.Import.ReviewContext
-  alias Gallformers.Places
-  alias Gallformers.Taxa.Rank
   alias GallformersWeb.Admin.Review.Choice
   alias GallformersWeb.Admin.Review.Questions
   alias GallformersWeb.Admin.ReviewLive.Document
@@ -356,32 +354,27 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   defp search(socket, "taxon", query) do
     # Grouped when iNaturalist's taxa come after ours.
     group = if inat?(socket.assigns), do: @ours
-    results = Choices.taxa(query, group: group, genera: genera(socket.assigns))
+    only = chosen_only(chosen(socket.assigns))
+    results = Choices.taxa(query, only ++ [group: group, genera: genera(socket.assigns)])
     {:noreply, socket |> put_results(results) |> inat_search(query)}
   end
 
   # A new taxon's parent: the taxa ranked above it.
   defp search(socket, "parent", query) do
-    ranks =
+    results =
       case chosen(socket.assigns) do
-        %Choice{picker: {:parent, rank}} -> Enum.filter(Rank.all(), &Rank.below?(rank, &1))
+        %Choice{picker: {:parent, rank}} -> Choices.parents(query, rank)
         _ -> []
       end
 
-    {:noreply, put_results(socket, Choices.taxa(query, ranks: ranks))}
+    {:noreply, put_results(socket, results)}
   end
 
   defp search(socket, "gall", query),
-    do: {:noreply, put_results(socket, Choices.galls(query, @results))}
+    do: {:noreply, put_results(socket, Choices.galls(query))}
 
-  defp search(socket, "place", query) do
-    results =
-      query
-      |> Places.search_places(@results)
-      |> Enum.map(&%{id: &1.code, name: &1.name, meta: &1.code, group: nil})
-
-    {:noreply, put_results(socket, results)}
-  end
+  defp search(socket, "place", query),
+    do: {:noreply, put_results(socket, Choices.places(query, :occurrence, @results))}
 
   # Plants in the tree, and (for a Host) plants in WCVP to add and taxa on
   # iNaturalist to bring in.
@@ -395,6 +388,9 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
      |> wcvp_search(choice, query)
      |> inat_search(query)}
   end
+
+  defp chosen_only(%Choice{only: only}), do: only
+  defp chosen_only(_choice), do: []
 
   # A Host may be a genus or a section too; the plant meant by a disputed
   # Host, a section.
@@ -510,7 +506,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
 
   defp picked(:taxon, %{selected: %{id: id}}), do: {:taxon, id}
   defp picked(:gall, %{selected: %{id: id}}), do: {:gall, id}
-  defp picked(:place, %{selected: %{id: code}}), do: {:place, code}
+  defp picked(:place, %{selected: %{code: code}}), do: {:place, code}
   defp picked(:plant, %{selected: %{wcvp_id: id}}), do: {:wcvp, id}
   defp picked(:plant, %{selected: %{id: id}}), do: {:taxon, id}
 
@@ -527,7 +523,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
 
   defp picked(:statement, %{kind: "host", selected: %{id: id}}), do: {:host, id}
 
-  defp picked(:statement, %{kind: "place", selected: %{id: code}}), do: {:place, code}
+  defp picked(:statement, %{kind: "place", selected: %{code: code}}), do: {:place, code}
   defp picked(:tree, %{kind: "own"}), do: :split
 
   defp picked(:tree, %{kind: "move", selected: %{id: id}}) when is_integer(id),
@@ -937,13 +933,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   end
 
   def picker(%{picker: {:trait_value, trait}} = assigns) do
-    query = String.downcase(String.trim(assigns.pick.query || ""))
-
     values =
-      assigns.definitions
-      |> Map.get(trait, %{})
-      |> Enum.sort()
-      |> Enum.filter(fn {value, _d} -> String.contains?(String.downcase(value), query) end)
+      Choices.trait_values(assigns.definitions, trait, query: assigns.pick.query || "")
 
     assigns = assign(assigns, trait: trait, values: values)
 
@@ -973,8 +964,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   def picker(%{picker: {:trait_values, trait}} = assigns) do
     defs = Map.get(assigns.definitions, trait, %{})
     readers = Enum.filter(assigns.choice.values, &Map.has_key?(defs, &1))
-    rest = defs |> Map.keys() |> Enum.sort() |> Enum.reject(&(&1 in readers))
-    values = for v <- readers ++ rest, do: {v, defs[v]}
+    values = Choices.trait_values(assigns.definitions, trait, first: readers)
     assigns = assign(assigns, values: values, readers: readers)
 
     ~H"""
@@ -1008,9 +998,12 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
           <label for={"#{@id}-value"} class="gf-label mt-2">Trait value</label>
           <select id={"#{@id}-value"} name="value" class="gf-select">
             <option value="">Choose a value</option>
-            <optgroup :for={{trait, values} <- Enum.sort(@definitions)} label={humanize(trait)}>
+            <optgroup
+              :for={trait <- @definitions |> Map.keys() |> Enum.sort()}
+              label={humanize(trait)}
+            >
               <option
-                :for={{value, _definition} <- Enum.sort(values)}
+                :for={{value, _definition} <- Choices.trait_values(@definitions, trait)}
                 value={"#{trait}|#{value}"}
                 selected={@pick.value == "#{trait}|#{value}"}
               >

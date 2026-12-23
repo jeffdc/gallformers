@@ -884,9 +884,9 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
     end)
     |> Enum.uniq()
     |> Enum.flat_map(fn genus ->
-      case Taxa.resolve_name(genus, rank: :genus) do
-        {:ok, taxon} -> [{genus, %{id: taxon.id, name: Taxa.accepted_name(taxon)}}]
-        _ -> []
+      case Taxa.holder(genus, rank: :genus) do
+        nil -> []
+        taxon -> [{genus, %{id: taxon.id, name: Taxa.accepted_name(taxon)}}]
       end
     end)
     |> Map.new()
@@ -1161,7 +1161,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
 
   defp plant_genus(name) do
     with [genus, _ | _] <- String.split(name),
-         {:ok, taxon} <- Taxa.resolve_name(genus, rank: :genus, kingdom: "Plantae") do
+         %{} = taxon <- Taxa.holder(genus, rank: :genus, kingdom: "Plantae") do
       taxon.id
     else
       _ -> nil

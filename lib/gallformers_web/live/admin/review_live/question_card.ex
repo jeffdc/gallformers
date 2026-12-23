@@ -55,6 +55,7 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
   alias Gallformers.Import
   alias GallformersWeb.Admin.ReviewLive.Answer
   alias GallformersWeb.Admin.ReviewLive.Document
+  alias GallformersWeb.Choices
   alias GallformersWeb.ReviewComponents
 
   @impl true
@@ -484,7 +485,6 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
     entry = ctx.entry
     q = entry.question
     trait = q.trait
-    defs = Map.get(ctx.definitions, trait, %{})
     n = length(q.galls)
 
     assigns =
@@ -497,7 +497,8 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
         trait: ctx.trait,
         term: q.written || "",
         trait_name: Answer.humanize(trait),
-        defs: defs,
+        # Those the readers chose lead.
+        values: &Choices.trait_values(ctx.definitions, trait, first: &1),
         n: n,
         ready?: Enum.all?(q.galls, &answered?(ctx.trait[&1.ref]))
       )
@@ -556,7 +557,7 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
               id={"#{@id}-#{g.ref}-list"}
               type="checkbox"
               compact
-              values={value_pairs(g.suggested, @defs)}
+              values={@values.(g.suggested)}
               selected={if is_struct(answer, MapSet), do: MapSet.to_list(answer), else: []}
               noted={g.suggested}
               note="suggested"
@@ -610,11 +611,4 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
   # A Gall's quote; a dispute's are the entry's own.
   defp gall_quote(%{quotes: [_ | _] = quotes}, _entry), do: Enum.take(quotes, 1)
   defp gall_quote(_gall, entry), do: Enum.take(entry.quotes, 1)
-
-  # The Trait's values, those a reader chose first, each with its definition.
-  defp value_pairs(suggested, defs) do
-    known = Enum.filter(suggested, &Map.has_key?(defs, &1))
-    rest = defs |> Map.keys() |> Enum.sort() |> Enum.reject(&(&1 in known))
-    for v <- known ++ rest, do: {v, defs[v]}
-  end
 end

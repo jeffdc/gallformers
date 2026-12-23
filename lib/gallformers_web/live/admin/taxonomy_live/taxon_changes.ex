@@ -16,6 +16,7 @@ defmodule GallformersWeb.Admin.TaxonomyLive.TaxonChanges do
   alias Gallformers.Taxa
   alias Gallformers.Taxa.Rank
   alias GallformersWeb.Admin.TaxonomyLive.BasisPicker
+  alias GallformersWeb.Choices
   alias Phoenix.LiveView.Socket
 
   @parent_results 20
@@ -127,19 +128,13 @@ defmodule GallformersWeb.Admin.TaxonomyLive.TaxonChanges do
   rank in its kingdom matching `query` (two letters at least), itself left
   out.
   """
-  @spec parent_candidates(Taxa.Taxon.t(), String.t()) :: [map()]
+  @spec parent_candidates(Taxa.Taxon.t(), String.t()) :: [Choices.choice()]
   def parent_candidates(taxon, query) do
-    if String.length(String.trim(query)) >= 2 do
-      ranks = Enum.filter(Rank.all(), &Rank.below?(taxon.rank, &1))
-      opts = if taxon.kingdom, do: [ranks: ranks, kingdom: taxon.kingdom], else: [ranks: ranks]
-
-      query
-      |> Taxa.search(opts)
-      |> Enum.reject(&(&1.id == taxon.id))
-      |> Enum.take(@parent_results)
-    else
-      []
-    end
+    Choices.parents(query, taxon.rank,
+      kingdom: taxon.kingdom,
+      except: [taxon.id],
+      limit: @parent_results
+    )
   end
 
   @doc "The authorship of `taxon`'s accepted name, or nil."
