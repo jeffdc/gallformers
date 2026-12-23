@@ -231,7 +231,10 @@ defmodule Gallformers.Wcvp.LookupTest do
     end
 
     test "gives by default the records that are plants of their own: hybrids and unplaced too" do
-      assert ["302", "304"] == "Rubus" |> Lookup.search() |> Enum.map(& &1.plant_name_id)
+      # Sorted: where "×" sorts depends on the database's collation, which differs by platform.
+      assert ["302", "304"] ==
+               "Rubus" |> Lookup.search() |> Enum.map(& &1.plant_name_id) |> Enum.sort()
+
       assert ["304"] == "villosus" |> Lookup.search_contains() |> Enum.map(& &1.plant_name_id)
     end
 
