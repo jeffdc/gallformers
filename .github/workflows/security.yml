@@ -29,7 +29,8 @@ jobs:
   # dev/guardrails/config.sh): one that changes only prose skips the jobs
   # below. They also run if this job fails, so a broken classifier never
   # skips them; a push or a schedule counts as changing everything. The
-  # action's tag moves with @heartwood_tag in mix.exs.
+  # action is cloned from heartwood at @heartwood_tag in mix.exs, the only
+  # place heartwood's version lives, so a bump never touches this file.
   changes:
     name: Security changes
     runs-on: ubuntu-latest
@@ -39,8 +40,18 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: Read heartwood's tag from mix.exs
+        run: |
+          tag=$(sed -nE 's/^[[:space:]]*@heartwood_tag "([^"]*)"$/\1/p' mix.exs)
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=mix.exs::@heartwood_tag must be one vX.Y.Z tag; read '$tag'"
+            exit 1
+          fi
+          echo "HEARTWOOD_TAG=$tag" >> "$GITHUB_ENV"
+      - name: Clone heartwood at that tag
+        run: git clone --quiet --depth 1 --branch "$HEARTWOOD_TAG" https://github.com/jeffdc/heartwood.git .heartwood
       - id: changes
-        uses: jeffdc/heartwood/guardrails/actions/changes@v0.2.6
+        uses: ./.heartwood/guardrails/actions/changes
 
   elixir-audit:
     name: Elixir Security Audit
