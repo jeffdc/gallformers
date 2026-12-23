@@ -18,6 +18,10 @@ jobs:
   notify:
     name: Post to Discord
     runs-on: ubuntu-latest
+    # The webhook is a secret of this environment, which only v* tags and main
+    # may use, so no workflow on another branch can read it. Not production:
+    # a release runs on its tag, and production allows main alone.
+    environment: release
     steps:
       - name: Get release data
         id: release
