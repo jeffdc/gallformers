@@ -99,14 +99,15 @@ defmodule GallformersWeb.Admin.Review.Questions do
   yet is flagged `pending`, and the page leaves it out.
 
   A Host the Source names only by a common name (`subject["common_name"]`,
-  `d213` Task 6) takes no synonym. An unnamed oak is usually a section's,
+  `d213` Task 6) is added as a synonym only to a species it is mapped to
+  (its plants of that common name, one found, or one added by hand), never
+  to a genus or section. An unnamed oak is usually a section's,
   not the genus's, so when the genus the name points to has sections
   (`proposal["genus"]` and `proposal["sections"]`, from the tree) "A
   section of Quercus" comes first, a section picked from the list (`:section`);
   then its plants (Gallformers' plants of that common name, never firmly),
   then the genus (the resolver's, else the one every suggestion shares,
-  else a search), before the answers every name question ends with. All
-  send a plain `%{"taxon_id" => id}`, or `%{"wcvp_id" => id}`.
+  else a search), before the answers every name question ends with.
 
   A Trait term's question (matter `d213`, Traits step) asks what the words
   mean. Its readers are named: the producer, and each checker ("checker
@@ -541,8 +542,8 @@ defmodule GallformersWeb.Admin.Review.Questions do
   @doc """
   The decision for `choice` (one with a picker) once the curator has
   picked: a plant (`{:taxon, id}`: the Source's spelling becomes its
-  synonym, unless the choice is `as: "common_name"`, a Host the Source
-  names only by a common name; `{:wcvp, id}`: added from WCVP), a taxon
+  synonym, a common name's only where the plant is a species; `{:wcvp,
+  id}`: added from WCVP), a taxon
   (its spelling a synonym too where the choice is `as: "synonym"`)
   (`{:new, new_taxon}`: a taxon added by hand), a Gall, a Trait
   value or several (`{:trait_values, values}`), a place, or for a statement set aside what to state: a Trait value
@@ -550,9 +551,6 @@ defmodule GallformersWeb.Admin.Review.Questions do
   (`{:place, code}`), as `Gallformers.Import.SetAside` takes them.
   """
   @spec picked_decision(Choice.t(), picked()) :: map()
-  def picked_decision(%Choice{picker: :plant, as: "common_name"}, {:taxon, id}),
-    do: %{"taxon_id" => id}
-
   def picked_decision(%Choice{picker: :plant}, {:taxon, id}),
     do: %{"taxon_id" => id, "add_synonym" => true}
 
@@ -1625,16 +1623,24 @@ defmodule GallformersWeb.Admin.Review.Questions do
   # A WCVP record no one can add (WCVP gives no plant for it) is not a choice.
   defp offered?(s), do: is_integer(s["taxon_id"]) or s["action"] == "add_from_wcvp"
 
-  defp host_target(%{"match" => "common_name", "taxon_id" => id} = s, _written, ctx)
+  # A plant of that common name; a species takes the Source's words as its
+  # synonym (`Gallformers.Import.NameDecisions`).
+  defp host_target(%{"match" => "common_name", "taxon_id" => id} = s, written, ctx)
        when is_integer(id) do
     label = Map.get(ctx.names.taxa, id) || s["name"]
+    species? = Rank.parse(s["rank"] || "") in Rank.species_and_below()
 
     %{
       key: {:taxon, id},
       label: label,
       choice: "Use #{label}: Gallformers' “#{s["common_name"]}”",
-      does: "#{cap(poss(ctx.who))} Host statements go on this plant",
-      decision: %{"taxon_id" => id},
+      does:
+        if(species?,
+          do: "Adds “#{written}” to it as a synonym",
+          else: "#{cap(poss(ctx.who))} Host statements go on this plant"
+        ),
+      decision:
+        if(species?, do: %{"taxon_id" => id, "add_synonym" => true}, else: %{"taxon_id" => id}),
       pending: false,
       why:
         "Gallformers' common name “#{s["common_name"]}”: a common name may mean another " <>
@@ -2038,15 +2044,15 @@ defmodule GallformersWeb.Admin.Review.Questions do
   # taxon picked takes the Source's spelling as its synonym where a taxon
   # chosen for `item` does (`Gallformers.Import.NameDecisions.taxon/2`).
   defp find_it(item, ctx, :plant) do
-    common? = common_name?(item)
+    common =
+      if common_name?(item),
+        do: " A species you pick takes “#{written_name(item)}” as its synonym.",
+        else: ""
 
     %Choice{
       label: "Find it…",
-      hint:
-        "Search #{searched(ctx, ["Gallformers", "WCVP"])} by name." <>
-          if(common?, do: " A common name is not added as a synonym.", else: ""),
+      hint: "Search #{searched(ctx, ["Gallformers", "WCVP"])} by name." <> common,
       picker: :plant,
-      as: if(common?, do: "common_name"),
       inat: true
     }
   end

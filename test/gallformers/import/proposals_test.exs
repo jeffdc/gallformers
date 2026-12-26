@@ -156,10 +156,11 @@ defmodule Gallformers.Import.ProposalsTest do
       assert proposed(:unresolved_host, "t2", %{"candidate_ids" => []}, host) ==
                {:none, :no_proposal}
 
+      # A common name too: carried out, it is a synonym only of a species.
       common = Map.put(host, "common_name", true)
 
       assert proposed(:ambiguous_match, "t2", %{"candidate_ids" => [5], "proposed" => 5}, common) ==
-               {:ok, %{"taxon_id" => 5}}
+               {:ok, %{"taxon_id" => 5, "add_synonym" => true}}
     end
 
     test "a Gall: its proposed Gall, or new" do

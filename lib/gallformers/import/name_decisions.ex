@@ -48,10 +48,12 @@ defmodule Gallformers.Import.NameDecisions do
   settles on no species ("Cynips sp. A", "Cynips cf. alba").
 
   A Host the Source names only by a common name (`subject["common_name"]`,
-  "the black oak") takes no synonym: a common name is not a scientific
-  name. `add_synonym` is refused for it, and a WCVP plant is added without
-  one; a plain `%{"taxon_id" => id}` resolves it: a plant, its genus, or
-  one of the genus's sections (an unnamed oak is usually a section's).
+  "the black oak") resolves to a plant, its genus, or one of the genus's
+  sections (an unnamed oak is usually a section's). Mapped to a species
+  (or a rank below), the species takes the Source's words as a synonym, as
+  for any name, by `add_synonym`, from WCVP or added by hand; a genus or
+  section takes none, `add_synonym` or not: the words name no one plant of
+  it.
 
   ## A name decided new
 
@@ -119,12 +121,13 @@ defmodule Gallformers.Import.NameDecisions do
 
   @doc """
   The decision that `item`'s name is the taxon `id`: with the Source's
-  spelling as its synonym, unless the item is another kind of question
-  (a name the tree already holds as a synonym) or its name a common one.
+  spelling as its synonym (a common name's only where `id` is a species),
+  unless the item is another kind of question (a name the tree already
+  holds as a synonym).
   """
   @spec taxon(QueueItem.t(), integer()) :: map()
   def taxon(item, id) do
-    if name?(item) and not common_name?(item),
+    if name?(item),
       do: %{"taxon_id" => id, "add_synonym" => true},
       else: %{"taxon_id" => id}
   end
@@ -150,12 +153,20 @@ defmodule Gallformers.Import.NameDecisions do
   def check(item, %{"taxon_id" => id, "add_synonym" => add} = choice, _opts)
       when map_size(choice) == 2 do
     cond do
-      add != true -> {:error, "add_synonym must be true"}
-      common_name?(item) -> {:error, "a common name is not added as a synonym"}
-      host?(item) and not plant?(id) -> {:error, "taxon_id must be a plant"}
-      not taxon?(id) -> {:error, "taxon_id must be a taxon"}
-      match?({:error, _}, spelling(item, id)) -> {:error, elem(spelling(item, id), 1)}
-      true -> :ok
+      add != true ->
+        {:error, "add_synonym must be true"}
+
+      host?(item) and not plant?(id) ->
+        {:error, "taxon_id must be a plant"}
+
+      not taxon?(id) ->
+        {:error, "taxon_id must be a taxon"}
+
+      match?({:error, _}, spelling(item, id)) ->
+        {:error, elem(spelling(item, id), 1)}
+
+      true ->
+        :ok
     end
   end
 
@@ -198,6 +209,16 @@ defmodule Gallformers.Import.NameDecisions do
     do: is_map(subject) and subject["common_name"] == true
 
   defp taxon?(id), do: is_integer(id) and Taxa.get_taxon(id) != nil
+
+  # A taxon at species rank or below, which a common name may be a synonym of.
+  defp species?(id) do
+    with true <- is_integer(id), %{rank: rank} <- Taxa.get_taxon(id) do
+      rank in Rank.species_and_below()
+    else
+      _ -> false
+    end
+  end
+
   defp plant?(id), do: is_integer(id) and match?(%{kingdom: @plantae}, Taxa.get_taxon(id))
 
   # Decided already (a decision replayed): its taxon was created before it.
@@ -416,9 +437,11 @@ defmodule Gallformers.Import.NameDecisions do
        else: :ok
   end
 
-  # A common name ("the black oak") is not a scientific synonym.
+  # A common name ("the black oak") is a synonym only of a species.
   defp ensure_synonym(actor, item, taxon_id) do
-    if common_name?(item), do: :ok, else: add_spelling(actor, item, taxon_id)
+    if common_name?(item) and not species?(taxon_id),
+      do: :ok,
+      else: add_spelling(actor, item, taxon_id)
   end
 
   defp add_spelling(actor, item, taxon_id) do

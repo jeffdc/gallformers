@@ -16,6 +16,7 @@ defmodule Gallformers.Import.NameDecisionsTest do
 
   alias Gallformers.Catalog
   alias Gallformers.Import
+  alias Gallformers.Import.NameDecisions
   alias Gallformers.Import.Queue
   alias Gallformers.Import.QueueItem
   alias Gallformers.Import.Replay
@@ -701,7 +702,7 @@ defmodule Gallformers.Import.NameDecisionsTest do
       package(gall: gall) |> with_review() |> deliver!()
     end
 
-    test "a plant resolves the Host without adding the common name as a synonym", ctx do
+    test "a plant resolves the Host, without a synonym unless asked", ctx do
       package = deliver_common("the valley oak")
       item = host_item(package)
       assert %QueueItem{kind: :unresolved_host, subject: %{"common_name" => true}} = item
@@ -751,7 +752,7 @@ defmodule Gallformers.Import.NameDecisionsTest do
       assert gall_row(package).status == :ready
     end
 
-    test "a new plant needs its name given, and takes no synonym", ctx do
+    test "a new plant needs its name given, and takes the common name as its synonym", ctx do
       new = %{
         "new" => true,
         "parent_id" => ctx.quercus.id,
@@ -769,17 +770,34 @@ defmodule Gallformers.Import.NameDecisionsTest do
           Map.merge(new, %{"name" => "Quercus zzignota", "rank" => "species"})
         )
 
-      assert synonyms(Taxa.get_taxon!(id)) == []
+      assert synonyms(Taxa.get_taxon!(id)) == ["the valley oak"]
     end
 
-    test "a common name is never added as a synonym", ctx do
+    test "a common name is added as a synonym only to a species", ctx do
       item = host_item(deliver_common("the valley oak"))
 
       assert valid?(item, %{"taxon_id" => ctx.lobata.id})
-      refute valid?(item, %{"taxon_id" => ctx.lobata.id, "add_synonym" => true})
+      assert valid?(item, %{"taxon_id" => ctx.lobata.id, "add_synonym" => true})
+
+      decision = %{"taxon_id" => ctx.quercus.id, "add_synonym" => true}
+      assert {:ok, _} = Import.decide_queue_item(test_actor(), item, decision)
+      assert synonyms(ctx.quercus) == []
     end
 
-    test "a plant added from WCVP takes no synonym either" do
+    test "a species the curator maps it to takes it as a synonym, Undo taking it back", ctx do
+      package = deliver_common("the valley oak")
+      item = host_item(package)
+      decision = %{"taxon_id" => ctx.lobata.id, "add_synonym" => true}
+
+      assert {:ok, decided} = Import.decide_queue_item(test_actor(), item, decision)
+      assert synonyms(ctx.lobata) == ["the valley oak"]
+      assert NameDecisions.taxon(item, ctx.lobata.id) == decision
+
+      assert {:ok, _} = Import.undo_decision(test_actor(), decided)
+      assert synonyms(ctx.lobata) == []
+    end
+
+    test "a plant added from WCVP takes the common name as its synonym" do
       package = deliver_common("the zzyzx bush")
 
       {:ok, item} =
@@ -787,7 +805,7 @@ defmodule Gallformers.Import.NameDecisionsTest do
 
       plant = Taxa.get_taxon!(item.decision["taxon_id"])
       assert Taxa.accepted_name(plant) == "Zzyzx wcvponly"
-      assert synonyms(plant) == []
+      assert synonyms(plant) == ["the zzyzx bush"]
       assert %{resolution: :resolved} = host_statement(package)
     end
   end

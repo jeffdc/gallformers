@@ -347,6 +347,7 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
       "name" => name,
       "common_name" => common,
       "taxon_id" => id,
+      "rank" => "species",
       "genus" => %{"taxon_id" => genus_id, "name" => "Quercus"}
     }
 
@@ -374,23 +375,37 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
              ]
 
       use = choice(q, "Use Quercus velutina: Gallformers' “Black Oak”")
-      assert use.decision == %{"taxon_id" => 177}
-      refute use.hint =~ "synonym"
+      # A species takes the Source's words as its synonym.
+      assert use.decision == %{"taxon_id" => 177, "add_synonym" => true}
+      assert use.hint =~ "Adds “the black oak” to it as a synonym."
 
       assert choice(q, "Only the genus: Quercus").decision == %{"taxon_id" => 900}
     end
 
     test "suggests the plant only to check, never firmly", %{q: q} do
-      assert q.proposal.decision == %{"taxon_id" => 177}
+      assert q.proposal.decision == %{"taxon_id" => 177, "add_synonym" => true}
       assert q.proposal.firm == false
       assert q.proposal.why =~ "common name"
     end
 
-    test "another plant takes no synonym", %{q: q} do
+    test "a plant found takes the common name as its synonym if a species", %{q: q} do
       another = choice(q, "Find it…")
       assert another.picker == :plant
-      assert Questions.picked_decision(another, {:taxon, 9}) == %{"taxon_id" => 9}
+      assert another.hint =~ "A species you pick takes “the black oak” as its synonym."
+
+      assert Questions.picked_decision(another, {:taxon, 9}) ==
+               %{"taxon_id" => 9, "add_synonym" => true}
+
       assert Questions.picked_decision(another, {:wcvp, "123"}) == %{"wcvp_id" => "123"}
+    end
+
+    test "a plant of that common name above species rank takes no synonym" do
+      genus_hit = %{black_oak(178, "Quercus sect. Fixta", "Black Oaks") | "rank" => "section"}
+      q = present(common_host(%{"candidate_ids" => [178], "suggestions" => [genus_hit]}))
+      use = choice(q, "Use Quercus sect. Fixta: Gallformers' “Black Oaks”")
+
+      assert use.decision == %{"taxon_id" => 178}
+      refute use.hint =~ "synonym"
     end
   end
 
@@ -424,7 +439,7 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
              ]
 
       # The black oak is still the suggestion to check.
-      assert q.proposal.decision == %{"taxon_id" => 177}
+      assert q.proposal.decision == %{"taxon_id" => 177, "add_synonym" => true}
       assert_plain(q)
     end
 
