@@ -670,6 +670,59 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
     assert q.proposal.why == "another spelling or ending of the same name"
   end
 
+  describe "what we already have" do
+    test "a Host: the genus we hold, with its species, and the plant missing" do
+      item = %{
+        host(%{"candidate_ids" => []})
+        | subject: %{"name_as_written" => "Quercus zzlobata", "host" => true}
+      }
+
+      genera = %{{"quercus", :plant} => %{id: 900, name: "Quercus", species: 3}}
+
+      assert present(item, %{held_genera: genera}).known == %{
+               have: ["Genus Quercus, with 3 species"],
+               missing: "A plant named “Quercus zzlobata”, here or in WCVP under that name"
+             }
+
+      assert present(item).known == %{
+               have: [],
+               missing: "The genus Quercus, and any plant named “Quercus zzlobata”"
+             }
+    end
+
+    test "a common name: the genus its word points to, and which plant of it" do
+      q = present(common_host(%{"candidate_ids" => [], "genus" => @quercus}))
+      assert q.known == %{have: ["Genus Quercus, from “oak”"], missing: "Which oak"}
+
+      q = present(common_host(%{"candidate_ids" => []}))
+      assert q.known == %{have: [], missing: "Which plant “the black oak” means"}
+    end
+
+    test "a taxon we hold none of: its genus, or not" do
+      item = %QueueItem{
+        kind: :unresolved_name,
+        statement_ref: "t40",
+        subject: %{"name_as_written" => "Besbicus mirabilis", "rank" => "species"},
+        proposal: %{"candidate_ids" => []}
+      }
+
+      assert present(item).known == %{
+               have: [],
+               missing: "The genus Besbicus, and any taxon named “Besbicus mirabilis”"
+             }
+
+      genera = %{{"besbicus", :taxon} => %{id: 5, name: "Besbicus", species: 1}}
+
+      assert present(item, %{held_genera: genera}).known == %{
+               have: ["Genus Besbicus, with 1 species"],
+               missing: "A taxon named “Besbicus mirabilis”"
+             }
+
+      family = %{item | subject: %{"name_as_written" => "Syrphidae", "rank" => "family"}}
+      assert present(family).known == %{have: [], missing: "A taxon named “Syrphidae”"}
+    end
+  end
+
   test "a name Gallformers doesn't hold is offered as new" do
     item = %QueueItem{
       kind: :unresolved_name,

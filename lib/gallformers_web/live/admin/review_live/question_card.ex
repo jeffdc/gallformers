@@ -281,6 +281,7 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
         heading={@q.question}
         scope={if @trait?, do: nil, else: @q.scope}
         quotes={if @trait?, do: [], else: @quotes}
+        known={@q.known}
         notes={@notes}
         item_id={@item_id}
         skip_key={@skip_key}

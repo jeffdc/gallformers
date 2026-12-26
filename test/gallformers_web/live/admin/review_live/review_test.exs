@@ -257,6 +257,32 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
       assert current_id(view) == "#{host.id}"
       render_async(view)
       assert has_element?(view, "#q-#{host.id} p[data-role=wcvp]", "WCVP")
+      assert has_element?(view, "#q-#{host.id} [data-role=known]", "Missing:")
+    end
+
+    test "what we already have counts a genus's species in its sections too", %{conn: conn} do
+      genus =
+        plant_fixture(name: "Fixtquercus#{System.unique_integer([:positive])}", rank: :genus)
+
+      section = plant_fixture(name: "Fixtsectio", rank: :section, parent: genus)
+      plant_fixture(name: "#{Gallformers.Taxa.accepted_name(genus)} alba", parent: section)
+      plant_fixture(name: "#{Gallformers.Taxa.accepted_name(genus)} rubra", parent: genus)
+      package = awaiting!()
+      host = Enum.find(open_items(package), &(&1.kind == :unresolved_host))
+      name = "#{Gallformers.Taxa.accepted_name(genus)} zzlobata"
+
+      {:ok, _} =
+        host
+        |> Ecto.Changeset.change(subject: %{host.subject | "name_as_written" => name})
+        |> Repo.update()
+
+      {:ok, view, _html} = review(conn, package)
+
+      assert has_element?(
+               view,
+               "#q-#{host.id} [data-role=known]",
+               "Genus #{Gallformers.Taxa.accepted_name(genus)}, with 2 species"
+             )
     end
 
     test "Skip for now moves on to the next question, the skipped one last", %{conn: conn} do

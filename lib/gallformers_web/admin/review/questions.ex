@@ -40,8 +40,9 @@ defmodule GallformersWeb.Admin.Review.Questions do
       Source's name (`Gallformers.Import.ReviewContext.holds_name/2`).
     * `:held_genera` — the genera the tree holds, by the lower-case first
       word of each name asked about and whether it is a plant's
-      (`%{{"andricus", :taxon} => %{id, name}}`): "Add it by hand…" starts
-      with that genus as the parent picked.
+      (`%{{"andricus", :taxon} => %{id, name, species}}`): "Add it by
+      hand…" starts with that genus as the parent picked, and what we
+      already have names it, with the species it holds.
     * `:host_sections` — for a Host dispute whose Host is a genus, or a
       Gall question whose Source Host is one, its sections (`%{id, name,
       common_name}`), listed first in the search for the plant meant.
@@ -796,6 +797,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
       written: written,
       context: printed_as(item),
       question: "Which plant does #{ctx.who} mean by “#{written}”?",
+      known: host_known(item, ctx, common?),
       proposal: proposal,
       undecided: undecided(item, ctx, :taxa),
       candidates: candidates(item, ctx, :taxa),
@@ -853,6 +855,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
       written: written,
       context: printed_as(item),
       question: "Which taxon does #{ctx.who} mean by “#{written}”?" <> held,
+      known: name_known(item, ctx, :taxon),
       proposal: taxon_proposal(item, ctx, method_why(method(ctx))),
       undecided: undecided(item, ctx, :taxa),
       choices:
@@ -2102,6 +2105,52 @@ defmodule GallformersWeb.Admin.Review.Questions do
   defp new_rank(_kind, _name, said), do: said || :species
 
   defp item_rank(item), do: Rank.parse((item.subject || %{})["rank"])
+
+  # What we already have of a name we don't hold, and what is missing. A
+  # common name: the genus its last word points to (the resolver's), and
+  # which plant of it.
+  defp host_known(item, _ctx, true) do
+    written = written_name(item)
+    word = written |> String.split() |> List.last()
+
+    case item.proposal["genus"] do
+      %{"name" => genus} -> %{have: ["Genus #{genus}, from “#{word}”"], missing: "Which #{word}"}
+      _ -> %{have: [], missing: "Which plant “#{written}” means"}
+    end
+  end
+
+  defp host_known(item, ctx, false), do: name_known(item, ctx, :plant)
+
+  # A scientific name: the genus of its first word, when the tree holds it,
+  # with its species; else the genus is missing too.
+  defp name_known(item, ctx, kind) do
+    name = spelled_out(item, ctx)
+    rank = new_rank(kind, name, item_rank(item))
+    noun = if kind == :plant, do: "plant", else: "taxon"
+
+    named =
+      if kind == :plant,
+        do: "A plant named “#{name}”, here or in WCVP under that name",
+        else: "A taxon named “#{name}”"
+
+    case {held_genus(name, rank, kind, ctx), String.split(name)} do
+      {%{name: genus} = held, _words} ->
+        %{have: ["Genus #{genus}" <> species_count(held)], missing: named}
+
+      {nil, [genus, _ | _]} ->
+        if Rank.below?(rank, :genus),
+          do: %{have: [], missing: "The genus #{genus}, and any #{noun} named “#{name}”"},
+          else: %{have: [], missing: named}
+
+      _ ->
+        %{have: [], missing: named}
+    end
+  end
+
+  defp species_count(%{species: n}) when is_integer(n) and n > 0,
+    do: ", with #{n} species"
+
+  defp species_count(_held), do: ""
 
   # The Source's spelling, an abbreviated genus written out with the one
   # genus of that initial its batch writes in full.

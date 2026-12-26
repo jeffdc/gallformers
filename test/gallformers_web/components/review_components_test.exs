@@ -517,6 +517,28 @@ defmodule GallformersWeb.ReviewComponentsTest do
       on_skip: "skip"
     ]
 
+    test "a question: what we already have and what is missing, after the quotes, before the answers" do
+      known = %{have: ["Genus Rubus, with 14 species"], missing: "A plant named “Rubus villosus”"}
+      html = card(:question, Keyword.put(@question, :known, known), "the answers")
+
+      box = squish(text(html, "[data-role=known]"))
+      assert box =~ "What we already have"
+      assert box =~ "Genus Rubus, with 14 species"
+      assert box =~ "Missing: A plant named “Rubus villosus”"
+      assert has?(html, "[data-role=known] li .ph-check.text-ok")
+      assert has?(html, "[data-role=known] li .ph-x.text-danger")
+
+      order =
+        html
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("blockquote, [data-role=known], [data-role=answers]")
+
+      roles = Enum.map(order, &(&1 |> LazyHTML.attribute("data-role") |> List.first()))
+      assert roles == [nil, nil, "known", "answers"]
+
+      refute has?(card(:question, @question), "[data-role=known]")
+    end
+
     test "a question: its kind, what it affects, the question, two quotes, earlier notes, the footer" do
       html = card(:question, @question, "the answers")
 

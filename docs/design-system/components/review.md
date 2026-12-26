@@ -8,7 +8,7 @@ Part of the [component catalog](../components.md): what each component is for an
 
 | Component | Job |
 |---|---|
-| `review_card` | One unit of review, the one thing on the page: what it affects, the question, what to look for in the Source's words (`why`: a dispute's two sides), the Source's words, the answers. Kinds: question, batch, trait, hedges, facts. |
+| `review_card` | One unit of review, the one thing on the page: what it affects, the question, what to look for in the Source's words (`why`: a dispute's two sides), the Source's words, what we already have and what is missing (`known`, for a name we don't hold), the answers. Kinds: question, batch, trait, hedges, facts. |
 | `review_rail` | Beside it: the Source, progress, stages, what's next, Approve and Deny. |
 | `review_option` | One answer as a `radio_card`; with `use`, taken in one click. Also "Based on which Source?". |
 | `review_value_list` | A Trait's values with their definitions, to choose from. |

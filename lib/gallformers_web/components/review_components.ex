@@ -1473,6 +1473,12 @@ defmodule GallformersWeb.ReviewComponents do
   attr :section, :string, default: nil, doc: "the kind of question, e.g. Host plants"
   attr :holds, :boolean, default: false, doc: "must be answered before approving"
   attr :affects, :list, default: []
+
+  attr :known, :map,
+    default: nil,
+    doc:
+      "(`:question`) what we already have and what is missing, `%{have: [text], missing: text}`, after the quotes"
+
   attr :heading, :string, default: nil
   attr :scope, :string, default: nil
   attr :quotes, :list, default: []
@@ -1663,6 +1669,23 @@ defmodule GallformersWeb.ReviewComponents do
         ref={quote[:item]}
       />
       <.review_note_list :if={@notes != []} id={"#{@id}-notes"} notes={@notes} />
+
+      <div
+        :if={@known}
+        data-role="known"
+        class="flex flex-col gap-1 rounded-ctl bg-surface-2 px-3 py-2"
+      >
+        <p class="text-meta font-semibold text-muted">What we already have</p>
+        <ul class="flex flex-col gap-0.5 text-ui">
+          <li :for={have <- @known.have} class="flex gap-2 text-ink-2">
+            <.icon name="ph-check" class="mt-0.5 size-4 shrink-0 text-ok" />{have}
+          </li>
+          <li class="flex gap-2 text-ink">
+            <.icon name="ph-x" class="mt-0.5 size-4 shrink-0 text-danger" />
+            <span><b class="font-semibold">Missing:</b> {@known.missing}</span>
+          </li>
+        </ul>
+      </div>
 
       <div data-role="answers" class="flex flex-col gap-2">{render_slot(@inner_block)}</div>
 

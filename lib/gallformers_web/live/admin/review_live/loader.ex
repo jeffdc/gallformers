@@ -870,7 +870,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   # The genera the tree holds named by the first word of an open name
   # question's name, a Host's among the plants (`Choices.held_genus/2`), for
   # a taxon added by hand's parent, by the word in lower case and the kind
-  # of name: `%{{"andricus", :taxon} => %{id, name}}`.
+  # of name, with the species it holds: `%{{"andricus", :taxon} => %{id,
+  # name, species}}`.
   defp held_genera(items, batches) do
     items
     |> Enum.filter(&(&1.status == :open and NameDecisions.name?(&1)))
@@ -878,12 +879,19 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
     |> Enum.uniq_by(fn {genus, _name, host?} -> {genus, host?} end)
     |> Enum.flat_map(fn {genus, name, host?} ->
       case Choices.held_genus(name, host?) do
-        nil -> []
-        held -> [{{genus, if(host?, do: :plant, else: :taxon)}, held}]
+        nil ->
+          []
+
+        held ->
+          [{{genus, if(host?, do: :plant, else: :taxon)}, Map.put(held, :species, species(held))}]
       end
     end)
     |> Map.new()
   end
+
+  # How many species a genus holds, those in its sections too, for what the
+  # question says we have.
+  defp species(%{id: id}), do: id |> Taxa.descendants() |> Enum.count(&(&1.rank == :species))
 
   # A name of two words or more, its abbreviated genus written out with the
   # batch's as the question's prefill is: its genus word in lower case, the
