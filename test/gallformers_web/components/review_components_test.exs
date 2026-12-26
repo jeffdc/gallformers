@@ -461,9 +461,9 @@ defmodule GallformersWeb.ReviewComponentsTest do
       assert text(html, "button[phx-click=stage][phx-value-id=disputes]") =~ "done"
     end
 
-    test "the names we didn't read are a link, when there are any" do
+    test "the other names mentioned in the Source are a link, when there are any" do
       assert text(rail([]), "button[phx-click=missed]") =~
-               "4 names we didn't read. Look them over"
+               "4 other names mentioned in the Source. Look them over"
 
       refute has?(rail(tally: %{@tally | missed: 0}), "button[phx-click=missed]")
     end
@@ -639,10 +639,10 @@ defmodule GallformersWeb.ReviewComponentsTest do
       assert text(html, "button[phx-click=back]") =~ "Back to the questions"
     end
 
-    test "the hedges card's words can be another list's: the names we didn't read" do
+    test "the hedges card's words can be another list's: the other names mentioned" do
       html =
         card(:hedges,
-          heading: "Names we didn't read",
+          heading: "Other names mentioned in the Source",
           intro: "Weld prints these names.",
           add_label: "Look at it…",
           groups: [{nil, [%{id: 9, text: "Cynips quercus inanis · pp. 12, 40"}]}],
@@ -650,7 +650,7 @@ defmodule GallformersWeb.ReviewComponentsTest do
           on_back: "back"
         )
 
-      assert text(html, "h2") =~ "Names we didn't read"
+      assert text(html, "h2") =~ "Other names mentioned in the Source"
       assert text(html, "p") =~ "Weld prints these names."
       refute has?(html, "h3")
       assert text(html, "li[data-id='9'] button[phx-click=open]") =~ "Look at it…"

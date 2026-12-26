@@ -1880,6 +1880,9 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
 
       assert q.section.id == :taxonomy_acceptance
       refute q.holds_approval
+      assert q.scope == "Accept a change to update Gallformers' taxonomy."
+      refute q.section.explanation =~ "the tree then follows it"
+      assert q.section.explanation =~ "accepting it updates Gallformers' taxonomy"
       assert q.written == "Andricus foo under Callirhytis"
 
       assert q.question ==
@@ -2110,7 +2113,14 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
 
     test "is apart from the steps, holding nothing", %{q: q} do
       assert q.section.id == :missed_names
-      assert q.section.title == "Names we didn't read"
+      assert q.section.title == "Other names mentioned in the Source"
+
+      # Its first line says answering is optional and holds nothing up.
+      assert q.section.explanation ==
+               "These names are in Ashmead's text but not in what we're importing. Checking " <>
+                 "them is optional and doesn't hold up approval: many are only comparisons, or " <>
+                 "titles in the references. Look at any that might be a Host or a Gall we missed."
+
       assert q.holds_approval == false
       assert q.proposal == nil
     end
@@ -2130,6 +2140,12 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
     test "Add a statement… asks for the Gall, the name's passages its evidence", %{q: q} do
       add = choice(q, "Add a statement…")
       assert add.picker == :missed_statement
+
+      # What it can add, said.
+      assert add.hint ==
+               "Adds what Ashmead says with it: that it's a Host of one of our Galls, or the " <>
+                 "Inducer of one."
+
       refute add.pending
       assert add.values == ["#/texts/3"]
 

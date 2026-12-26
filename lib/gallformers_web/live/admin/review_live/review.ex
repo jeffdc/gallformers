@@ -34,6 +34,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
 
   alias Gallformers.Import
   alias GallformersWeb.Admin.InatTaxonPanel
+  alias GallformersWeb.Admin.Review.Questions
   alias GallformersWeb.Admin.Review.Steps
   alias GallformersWeb.Admin.Review.Units
   alias GallformersWeb.Admin.ReviewLive.Answer
@@ -725,7 +726,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
     assigns =
       assign(assigns,
         rows: rows,
-        open: open
+        open: open,
+        section: Questions.section(:missed_names, assigns.name)
       )
 
     ~H"""
@@ -744,8 +746,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
     <ReviewComponents.review_card
       id="unit"
       kind={:hedges}
-      heading="Names we didn't read"
-      intro={"#{@name} prints these names, which we have, but nothing it says with them was read. Look at each: add what it says, or mark it not needed."}
+      heading={@section.title}
+      intro={@section.explanation}
       add_label="Look at it…"
       groups={if @rows == [], do: [], else: [{nil, @rows}]}
       on_add="open_missed"
@@ -761,7 +763,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
         <p class="text-body text-ink-2">
           Before you approve:
           <button type="button" phx-click="missed" class="text-link hover:underline">
-            {@missed} {if @missed == 1, do: "name", else: "names"} we didn't read. Look them over
+            {@missed} other {if @missed == 1, do: "name", else: "names"} mentioned in the Source. Look them over
           </button>
         </p>
       </:note>

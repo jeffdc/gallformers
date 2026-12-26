@@ -1366,7 +1366,11 @@ defmodule GallformersWeb.ReviewComponents do
   attr :approval, :any, required: true
   attr :on_stage, :any, required: true
   attr :on_hedges, :any, required: true
-  attr :on_missed, :any, default: nil, doc: "opens the names we didn't read (`tally.missed`)"
+
+  attr :on_missed, :any,
+    default: nil,
+    doc: "opens the other names mentioned in the Source (`tally.missed`)"
+
   attr :on_approve, :any, required: true
   attr :on_deny, :any, required: true
   attr :class, :any, default: nil, doc: "layout only"
@@ -1438,7 +1442,7 @@ defmodule GallformersWeb.ReviewComponents do
         phx-click={@on_missed}
         class="text-left text-meta text-link hover:underline"
       >
-        {@tally.missed} {if @tally.missed == 1, do: "name", else: "names"} we didn't read. Look them over
+        {@tally.missed} other {if @tally.missed == 1, do: "name", else: "names"} mentioned in the Source. Look them over
       </button>
 
       <div :if={@next != []} data-role="next" class="flex flex-col gap-1 border-t border-line pt-3">
@@ -1502,7 +1506,7 @@ defmodule GallformersWeb.ReviewComponents do
     * `:hedges`: the hedged statements (`groups`: `{title | nil, [%{id,
       text}]}`), each with Add it… (`on_add`), and Back to the questions
       (`on_back`); `heading`, `intro` and `add_label` make it another such
-      list (the names we didn't read: "Look at it…").
+      list (the other names mentioned in the Source: "Look at it…").
     * `:facts`: what approving will add (the inner block, a `facts_view`),
       a spinner while `loading`.
   """

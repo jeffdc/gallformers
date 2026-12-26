@@ -510,7 +510,7 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
     end
   end
 
-  describe "the names we didn't read" do
+  describe "the other names mentioned in the Source" do
     # A name the Source prints, a plant we hold with a Gall on it, that no
     # batch declares (`c8c3` item 12).
     defp missed!(package) do
@@ -552,9 +552,19 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
       {:ok, view, _html} = review(conn, package)
 
       refute current_id(view) == "#{item.id}"
-      view |> element("button[phx-click=missed]", "1 name we didn't read") |> render_click()
 
-      assert has_element?(view, "#unit h2", "Names we didn't read")
+      view
+      |> element("button[phx-click=missed]", "1 other name mentioned in the Source")
+      |> render_click()
+
+      assert has_element?(view, "#unit h2", "Other names mentioned in the Source")
+
+      assert has_element?(
+               view,
+               "#unit p",
+               "Checking them is optional and doesn't hold up approval"
+             )
+
       assert has_element?(view, "#unit li[data-id='#{item.id}']", "Quercus alba · p. 12")
 
       view |> element("#unit li[data-id='#{item.id}'] button", "Look at it…") |> render_click()
@@ -600,7 +610,12 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
       {:ok, view, _html} = review(conn, package)
 
       assert has_element?(view, "#unit h2", "What approving will add")
-      assert has_element?(view, "#unit button[phx-click=missed]", "1 name we didn't read")
+
+      assert has_element?(
+               view,
+               "#unit button[phx-click=missed]",
+               "1 other name mentioned in the Source"
+             )
     end
   end
 

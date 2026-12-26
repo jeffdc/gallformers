@@ -451,17 +451,18 @@ defmodule GallformersWeb.Admin.Review.Questions do
     do:
       {"Taxonomic statements to accept or decline",
        "A newer paper places, names, synonymizes or splits these taxa differently from the " <>
-         "tree. Its statement counts only once you accept it: the tree then follows it, and " <>
-         "older papers' questions about the same taxon close as history. Declining keeps the " <>
+         "tree. Its statement counts only once you accept it: accepting it updates " <>
+         "Gallformers' taxonomy, and older papers' questions about the same taxon close as history. Declining keeps the " <>
          "tree on the paper it follows, with your reason shown beside the declined one.", false,
        "Doesn't hold approval: the tree waits until you decide",
        "If you leave it: the tree keeps following the paper it follows now."}
 
   defp copy(:missed_names, who),
     do:
-      {"Names we didn't read",
-       "#{cap(who)} prints these names, which we have, but nothing it says with them was " <>
-         "read. Add what it says with one, or mark it not needed.", false,
+      {"Other names mentioned in the Source",
+       "These names are in #{poss(who)} text but not in what we're importing. Checking them " <>
+         "is optional and doesn't hold up approval: many are only comparisons, or titles in " <>
+         "the references. Look at any that might be a Host or a Gall we missed.", false,
        "Doesn't hold approval", "If you leave it: nothing is added; approval doesn't wait on it."}
 
   defp copy(:split_inducer, who),
@@ -1162,7 +1163,9 @@ defmodule GallformersWeb.Admin.Review.Questions do
         },
         %Choice{
           label: "Add a statement…",
-          hint: "What #{ctx.who} says with it: a Host of one of our Galls, or its Inducer.",
+          hint:
+            "Adds what #{ctx.who} says with it: that it's a Host of one of our Galls, or the " <>
+              "Inducer of one.",
           picker: :missed_statement,
           values: List.wrap(item.subject["items"])
         }
@@ -1337,9 +1340,7 @@ defmodule GallformersWeb.Admin.Review.Questions do
       written: statement_written(s, ctx),
       context: s["stated"] && "Stated #{s["stated"]}",
       question: "#{cap(ctx.who)} #{claim}.#{now_text} Follow #{ctx.who}?",
-      scope:
-        "The tree follows the newest statement a curator has accepted; this one is newer. " <>
-          "Facts about Galls attach to the taxa, so they are right either way.",
+      scope: "Accept a change to update Gallformers' taxonomy.",
       proposal:
         proposal(
           follow,
