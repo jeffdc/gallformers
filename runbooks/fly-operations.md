@@ -118,7 +118,7 @@ fly secrets deploy -a gallformers   # apply staged secrets now, rather than at t
 | `FLY_API_TOKEN` | `production` (`main` only) | `deploy.yml`, to deploy and smoke-test |
 | `FLY_DB_BACKUP` | `production` | `db-snapshot.yml`, to reach the database through `fly proxy` |
 | `PG_DBNAME`, `PG_USERNAME`, `PG_PASSWORD` | `production` | `db-snapshot.yml`, to dump the production database |
-| `DISCORD_WEBHOOK_URL` | `release` (`v*` tags and `main`) | `discord-release.yml`, to post releases |
+| `DISCORD_WEBHOOK_URL` | the repository, until it moves to `release` (`v*` tags and `main`; [docs/plans/pre-cutover.md](../docs/plans/pre-cutover.md)) | `discord-release.yml`, to post releases |
 
 `db-snapshot.yml` uploads to S3 with no stored key: it assumes the `gallformers-backup` role with its GitHub OIDC token ([infra/README.md](../infra/README.md), IAM).
 
