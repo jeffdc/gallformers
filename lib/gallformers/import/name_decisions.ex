@@ -22,8 +22,11 @@ defmodule Gallformers.Import.NameDecisions do
       Source's spelling is added as its synonym when it differs. The
       decision is stored with the plant it resolved to, `"taxon_id"`.
     * `%{"new" => true}`, optionally with `"parent_id"`, a taxon ranked
-      above it, and the `"name"` and `"rank"` to create it with when not the
-      Source's — its taxon is created when it is decided, as a tree edit
+      above it, or `"genus" => %{"parent_id" => id}`, its name's genus,
+      which the tree doesn't hold, created first under the taxon `id`
+      (ranked above a genus) and taken as its parent, and the `"name"` and
+      `"rank"` to create it with when not the Source's — its taxon is
+      created when it is decided, as a tree edit
       (`Gallformers.Import.record_taxonomy_edit/2`), so it can be used
       straight away. A plant at species rank or below also needs its Host
       range, `"range"` (`t:Gallformers.Import.TaxonomyAdmin.range_entry/0`s),
@@ -90,7 +93,7 @@ defmodule Gallformers.Import.NameDecisions do
   alias Gallformers.Taxa.Rank
 
   @plantae "Plantae"
-  @new_keys ~w(new parent_id name rank range taxon_id)
+  @new_keys ~w(new parent_id genus name rank range taxon_id)
   @kinds [:ambiguous_match, :unresolved_name, :unresolved_host]
 
   @doc "Whether `item` asks which taxon a name is."
@@ -139,7 +142,7 @@ defmodule Gallformers.Import.NameDecisions do
   def check(item, %{"new" => _} = choice, opts) do
     if choice["new"] == true and Map.drop(choice, @new_keys) == %{},
       do: check_new(item, choice, opts),
-      else: {:error, "new must be true, with only a parent_id, name, rank and range"}
+      else: {:error, "new must be true, with only a parent_id or genus, name, rank and range"}
   end
 
   def check(_item, %{"parent_id" => _}, _opts), do: {:error, "parent_id goes only with new"}
@@ -209,6 +212,7 @@ defmodule Gallformers.Import.NameDecisions do
 
     with :ok <- check_name(item, new, choice),
          :ok <- check_rank(new),
+         :ok <- check_genus(new, choice),
          :ok <- check_parent(new, choice) do
       if opts[:create] == false, do: :ok, else: check_created(new, choice)
     end
@@ -216,8 +220,9 @@ defmodule Gallformers.Import.NameDecisions do
 
   defp check_created(new, choice) do
     with :ok <- check_in_full(new, choice),
-         :ok <- check_plant_parent(new),
+         :ok <- check_plant_parent(new, choice),
          :ok <- check_unheld(new),
+         :ok <- check_genus_unheld(new, choice),
          do: new |> TaxonomyAdmin.range_problem(List.wrap(choice["range"])) |> none()
   end
 
@@ -262,14 +267,74 @@ defmodule Gallformers.Import.NameDecisions do
 
   defp check_parent(_new, _choice), do: :ok
 
-  # Another taxon may wait unplaced for what the Source says of it.
-  defp check_plant_parent(%{kingdom: @plantae, parent_id: id, rank: rank}) do
+  # The name's genus, added too: under a taxon ranked above a genus, for a
+  # taxon below one, in place of a parent.
+  defp check_genus(_new, %{"genus" => _, "parent_id" => _}),
+    do: {:error, "give a parent_id or genus, not both"}
+
+  defp check_genus(%{rank: rank} = new, %{"genus" => genus}) do
+    parent = genus_parent(genus)
+
+    cond do
+      not (is_map(genus) and Map.keys(genus) == ["parent_id"]) ->
+        {:error, "genus must be only its parent_id"}
+
+      not Rank.below?(rank, :genus) or genus_name(new) == nil ->
+        {:error, "a genus is added only with a taxon below a genus"}
+
+      !parent ->
+        {:error, "the genus's parent_id must be a taxon"}
+
+      not Rank.below?(:genus, parent.rank) ->
+        {:error, "the genus's parent_id must rank above a genus"}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp check_genus(_new, _choice), do: :ok
+
+  defp genus_parent(%{"parent_id" => id}) when is_integer(id), do: Taxa.get_taxon(id)
+  defp genus_parent(_genus), do: nil
+
+  # The first word of a name of two or more.
+  defp genus_name(%{name: name}) do
+    case String.split(name) do
+      [genus, _ | _] -> genus
+      _ -> nil
+    end
+  end
+
+  # Another taxon may wait unplaced for what the Source says of it. With a
+  # genus added, the genus is its parent, and the genus needs a plant above.
+  defp check_plant_parent(%{kingdom: @plantae}, %{"genus" => %{"parent_id" => id}}) do
+    if plant?(id),
+      do: :genus |> TaxonomyAdmin.parent_problem(id) |> none(),
+      else: {:error, "the new genus's parent must be a plant"}
+  end
+
+  defp check_plant_parent(%{kingdom: @plantae, parent_id: id, rank: rank}, _choice) do
     if is_integer(id) and not plant?(id),
       do: {:error, "the new plant's parent must be a plant"},
       else: rank |> TaxonomyAdmin.parent_problem(id) |> none()
   end
 
-  defp check_plant_parent(_new), do: :ok
+  defp check_plant_parent(_new, _choice), do: :ok
+
+  defp check_genus_unheld(new, %{"genus" => _}) do
+    name = genus_name(new)
+
+    case Taxa.holding(name, rank: :genus, kingdom: new.kingdom) do
+      [%{matched_name: %{status: :accepted}} | _] ->
+        {:error, "Gallformers already holds the genus #{name}: pick it as the parent"}
+
+      _ ->
+        :ok
+    end
+  end
+
+  defp check_genus_unheld(_new, _choice), do: :ok
 
   defp check_unheld(%{name: name, rank: rank} = new) do
     case Taxa.holding(name, rank: rank, kingdom: new.kingdom, sensu: new.sensu) do
@@ -299,7 +364,8 @@ defmodule Gallformers.Import.NameDecisions do
       {range, decision} = Map.pop(decision, "range", [])
       new = new_taxon(item, decision)
 
-      with {:ok, taxon} <- create(actor, new, range),
+      with {:ok, new} <- with_genus(actor, new, decision),
+           {:ok, taxon} <- create(actor, new, range),
            :ok <- spelled(actor, item, taxon, new, decision),
            do: {:ok, Map.put(decision, "taxon_id", taxon.id)}
     end
@@ -317,6 +383,21 @@ defmodule Gallformers.Import.NameDecisions do
   end
 
   def carry_out(_actor, _item, decision, _opts), do: {:ok, decision}
+
+  # The name's genus, created first and placed, then the taxon's parent.
+  defp with_genus(actor, new, %{"genus" => %{"parent_id" => parent_id}}) do
+    genus = %{
+      name: genus_name(new),
+      rank: :genus,
+      sensu: nil,
+      parent_id: parent_id,
+      kingdom: new.kingdom
+    }
+
+    with {:ok, taxon} <- create(actor, genus, []), do: {:ok, %{new | parent_id: taxon.id}}
+  end
+
+  defp with_genus(_actor, new, _decision), do: {:ok, new}
 
   # Plant data is editorial, a plant's range with it.
   defp create(actor, %{kingdom: @plantae} = new, range),
@@ -446,9 +527,9 @@ defmodule Gallformers.Import.NameDecisions do
     rank = Rank.parse(choice["rank"] || declared["rank"])
     line = stated_line(item, content)
     parent = parent(choice, rank, line)
+    above = parent || genus_parent(choice["genus"]) || Enum.find(line, & &1)
 
-    kingdom =
-      if host?(item), do: @plantae, else: kingdom(declared, parent || Enum.find(line, & &1))
+    kingdom = if host?(item), do: @plantae, else: kingdom(declared, above)
 
     %{
       name: Spelling.tidy(choice["name"] || written(declared)),
@@ -473,6 +554,7 @@ defmodule Gallformers.Import.NameDecisions do
   end
 
   defp parent(%{"parent_id" => id}, _rank, _line), do: if(is_integer(id), do: Taxa.get_taxon(id))
+  defp parent(%{"genus" => _}, _rank, _line), do: nil
 
   defp parent(_choice, rank, [%{rank: above} = stated | _]) when rank != nil,
     do: if(Rank.below?(rank, above), do: stated)

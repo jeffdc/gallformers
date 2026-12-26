@@ -603,6 +603,73 @@ defmodule Gallformers.Import.NameDecisionsTest do
       assert message(item, %{named | "name" => "Quercus lobata"}) =~ "already holds"
     end
 
+    test "a genus the tree doesn't hold is added too, placed under the parent given", ctx do
+      family = plant_fixture(name: "Zzfagaceae", rank: :family)
+      package = deliver("Zzquercia nova")
+      item = host_item(package)
+      new = ctx.new |> Map.delete("parent_id") |> Map.put("genus", %{"parent_id" => family.id})
+
+      assert {:ok, %QueueItem{decision: %{"taxon_id" => id}} = item} =
+               Import.decide_queue_item(test_actor(), item, new)
+
+      plant = Taxa.get_taxon!(id)
+      genus = Taxa.get_taxon!(plant.parent_id)
+      assert {Taxa.accepted_name(plant), plant.rank} == {"Zzquercia nova", :species}
+
+      assert {Taxa.accepted_name(genus), genus.rank, genus.kingdom, genus.parent_id} ==
+               {"Zzquercia", :genus, "Plantae", family.id}
+
+      assert Ranges.get_places_for_taxon_with_precision(genus.id) == []
+
+      # Undo takes both back.
+      assert {:ok, %QueueItem{status: :open}} = Import.undo_decision(test_actor(), item)
+      assert Taxa.get_taxon(id) == nil
+      assert Taxa.get_taxon(genus.id) == nil
+    end
+
+    test "a genus to add needs a parent above it, the name's genus unheld, and no parent_id",
+         ctx do
+      family = plant_fixture(name: "Zzfagaceae", rank: :family)
+      item = host_item(deliver("Zzquercia nova"))
+      new = Map.delete(ctx.new, "parent_id")
+      genus = &Map.put(new, "genus", &1)
+
+      assert message(item, genus.(%{"parent_id" => family.id, "x" => 1})) =~ "genus"
+      assert message(item, genus.(%{"parent_id" => ctx.quercus.id})) =~ "rank above"
+
+      assert message(item, Map.put(genus.(%{"parent_id" => family.id}), "parent_id", 1)) =~
+               "parent_id or genus"
+
+      wasps = taxon_fixture(name: "Zztorymidae", rank: :family, kingdom: "Animalia")
+      assert message(item, genus.(%{"parent_id" => wasps.id})) =~ "plant"
+
+      held = host_item(deliver("Quercus zzignota"))
+      assert message(held, genus.(%{"parent_id" => family.id})) =~ "already holds the genus"
+
+      genus_item = host_item(deliver("Zzquercus", "genus"))
+      assert message(genus_item, genus.(%{"parent_id" => family.id})) =~ "below a genus"
+    end
+
+    test "a genus added with it replays, once and again", ctx do
+      family = plant_fixture(name: "Zzfagaceae", rank: :family)
+      package = deliver("Zzquercia nova")
+
+      new =
+        ctx.new |> Map.delete("parent_id") |> Map.put("genus", %{"parent_id" => family.id})
+
+      {entries, _} =
+        logged_and_undone(fn ->
+          {:ok, _} = Import.decide_queue_item(test_actor(), host_item(package), new)
+        end)
+
+      assert {:ok, _} = Replay.run(entries, actor: test_actor())
+      {:ok, %{id: id}} = Taxa.resolve_name("Zzquercia nova")
+      {:ok, %{id: genus_id}} = Taxa.resolve_name("Zzquercia")
+      assert Taxa.get_taxon!(id).parent_id == genus_id
+      assert Taxa.get_taxon!(genus_id).parent_id == family.id
+      assert_replays_again(entries, test_actor())
+    end
+
     test "replays, once and again", ctx do
       package = deliver("Quercus zzignota")
 
