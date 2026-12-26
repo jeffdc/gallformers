@@ -13,8 +13,8 @@ flowchart LR
   viewer -->|photos| cdn["CloudFront: images CDN<br/>(cloudfront.tf)"] --> images
   fly -->|"s3-upload user"| images
   fly -->|"s3-upload user"| private[("S3: gallformers-private")]
-  gha["GitHub Actions<br/>db-snapshot.yml"] -->|"litestream-gallformers user"| full[("S3: gallformers-full-backups")]
-  gha -->|"litestream-gallformers user"| backups[("S3: gallformers-backups")]
+  gha["GitHub Actions<br/>db-snapshot.yml"] -->|"gallformers-backup role (OIDC)"| full[("S3: gallformers-full-backups")]
+  gha -->|"gallformers-backup role (OIDC)"| backups[("S3: gallformers-backups")]
   lambda["Lambda: gallformers-downdetector<br/>(lambda.tf)"] -->|"every 5 minutes"| viewer2["https://www.gallformers.org"]
   lambda -->|on failure| sns["SNS email alert"]
 ```
@@ -82,7 +82,8 @@ All AWS resources are in **`us-east-1`** (N. Virginia), the region CloudFront re
 ### IAM (`iam.tf`)
 
 - **`s3-upload`** - The app's S3 user (policy `GallformersImageUpload`): `GetObject`, `Put*` and `DeleteObject` on objects, and `ListBucket`, in the images and private buckets. Its keys are the Fly secrets `S3_PUT_AWS_ACCESS_KEY_ID` and `S3_PUT_AWS_SECRET_ACCESS_KEY`.
-- **`litestream-gallformers`** - The database snapshot workflow's user (policy `LitestreamGallformersBackup`): get, put, delete and list in `gallformers-backups` and `gallformers-full-backups`. Its keys are the GitHub Actions secrets `LITESTREAM_ACCESS_KEY_ID` and `LITESTREAM_SECRET_ACCESS_KEY`. The names are historical from the SQLite/Litestream era.
+- **`gallformers-backup`** - The database snapshot workflow's role (policy `GallformersBackupUpload`): `PutObject` and `AbortMultipartUpload` in `gallformers-full-backups` and under `public/` in `gallformers-backups`, and nothing else, so it can't read, list or delete a backup. `db-snapshot.yml` assumes it with its GitHub OIDC token, through the account's GitHub provider (`token.actions.githubusercontent.com`; another repository's infrastructure looks this one up rather than adding its own). It trusts only the subject `repo:jeffdc/gallformers:environment:production`, and only `main` may use that environment. It has no access key.
+- **`litestream-gallformers`** - The snapshot workflow's old user (policy `LitestreamGallformersBackup`: get, put, delete and list in both backup buckets), unused since the workflow assumes `gallformers-backup`. Its keys are still the GitHub Actions secrets `LITESTREAM_ACCESS_KEY_ID` and `LITESTREAM_SECRET_ACCESS_KEY`; the backlog has its retirement. The names are historical from the SQLite/Litestream era.
 - Both users' access keys are created and rotated by hand in the console, outside OpenTofu. The console stores a key's description as a user tag keyed by the key ID, so OpenTofu ignores both users' tags.
 - The downdetector Lambda's role, allowed to write its logs and publish to its SNS topic.
 
