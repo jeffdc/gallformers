@@ -25,6 +25,7 @@ Guide for managing AWS infrastructure using OpenTofu (an open-source Terraform f
 4. **Test in AWS Console first for complex changes** - Easier to iterate, then codify
 5. **Check for state locks** - If an apply is interrupted, release its lock with `tofu force-unlock <LOCK_ID>` (see Troubleshooting)
 6. **Keep providers pinned by the committed lock file** - `infra/.terraform.lock.hcl` fixes each provider's version and checksums, so `tofu init` on any machine installs exactly what was reviewed. Upgrade a provider on purpose with `tofu init -upgrade`, read its changelog and `tofu plan`, and commit the changed lock file with the change. Commit it whenever `tofu init` changes it.
+7. **Apply only from `taxogall` until cutover** - `main`'s `infra/` has no GitHub OIDC provider and no `gallformers-backup` role, so an apply from `main` would delete them and break the database backup
 
 ---
 

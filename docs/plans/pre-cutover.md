@@ -8,7 +8,7 @@ Every `aws`, `tofu apply`, `fly` and secret-value step is Jeff's: he runs it him
 
 - On both `main` and `taxogall`, `db-snapshot.yml` gets its AWS credentials by assuming the `gallformers-backup` role with its GitHub OIDC token (`infra/README.md`, IAM).
 - The old `litestream-gallformers` user's access key is inactive. The user, its policy attachment and the policy `LitestreamGallformersBackup` are still in AWS and in `infra/iam.tf`.
-- The repository still holds `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` and `DISCORD_WEBHOOK_URL`. The `release` environment holds no secrets yet; `runbooks/fly-operations.md` already describes the webhook there.
+- The repository still holds `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` and `DISCORD_WEBHOOK_URL`. The `release` environment holds no secrets yet.
 - `taxogall`'s `discord-release.yml` runs in `release`. `main`'s doesn't, so a release from `main` reads the repository's webhook.
 - Preview's Fly secrets still include the Litestream keys (`docs/taxogall/preview.md`).
 
@@ -39,7 +39,7 @@ Every `aws`, `tofu apply`, `fly` and secret-value step is Jeff's: he runs it him
    op read -n "op://Private/<item>/<field>" | gh secret set DISCORD_WEBHOOK_URL -R jeffdc/gallformers -e release
    ```
 
-   Confirm it with `gh secret list -R jeffdc/gallformers -e release`. Doing this before the cutover is safe:
+   Confirm it with `gh secret list -R jeffdc/gallformers -e release`. Then change the webhook's row in `runbooks/fly-operations.md` to `release`. Doing this before the cutover is safe:
    - `taxogall`'s job runs in `release`, and an environment's secret takes precedence over the repository's.
    - `main`'s job has no environment, so it keeps reading the repository's copy.
 
