@@ -619,6 +619,19 @@ defmodule GallformersWeb.Admin.ReviewLive.NamesStepTest do
       assert has_element?(view, "#item-#{host.id}-picker-name[value='Andricus fixtlobata']")
     end
 
+    test "an abbreviated genus written out starts under the genus the tree holds by it",
+         %{conn: conn} do
+      genus = plant_fixture(name: "Andricus", rank: :genus)
+      %{package: package} = gall_package!("A. fixtlobata")
+      host = item(package, "A. fixtlobata")
+      {:ok, view, _html} = step(conn, package)
+      open_row(view, host)
+      choose(view, host, "Add it by hand…")
+
+      assert has_element?(view, "#item-#{host.id}-picker-selected", Taxa.accepted_name(genus))
+      refute has_element?(view, "#item-#{host.id}-picker-hand [data-role=adds-genus]")
+    end
+
     test "the plant search finds a plant created after the page opened", %{conn: conn} do
       %{package: package} = gall_package!("Fixtrubus villosus var. frondosus")
       host = item(package, "Fixtrubus villosus var. frondosus")

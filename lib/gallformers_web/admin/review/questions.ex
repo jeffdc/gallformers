@@ -652,12 +652,14 @@ defmodule GallformersWeb.Admin.Review.Questions do
   def picked_decision(%Choice{picker: :generation}, {:generation, value}) when is_binary(value),
     do: %{"new" => true, "generation" => value}
 
-  # The page section a kind of question is shown in: a hedge's by its topic.
+  # Where a taxon added by hand goes: under its parent, or in its genus
+  # added under one.
   defp new_place(%{genus_parent_id: id}) when is_integer(id),
     do: %{"genus" => %{"parent_id" => id}}
 
   defp new_place(%{parent_id: id}) when is_integer(id), do: %{"parent_id" => id}
 
+  # The page section a kind of question is shown in: a hedge's by its topic.
   defp page_section(:set_aside_statements, item),
     do: Map.get(@hedge_sections, item.subject["topic"], :hedge_other)
 

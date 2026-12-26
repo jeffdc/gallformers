@@ -765,8 +765,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   # What a step's answers show besides (matter d213, Names and Galls steps):
   # the candidate taxa's identity lines and the genera the tree holds, the
   # candidate Galls' sides.
-  defp step_context(:names, items, _batches, _who),
-    do: %{taxa_info: taxa_info(items), held_genera: held_genera(items), galls: %{}}
+  defp step_context(:names, items, batches, _who),
+    do: %{taxa_info: taxa_info(items), held_genera: held_genera(items, batches), galls: %{}}
 
   defp step_context(:galls, items, batches, who),
     do: %{taxa_info: %{}, held_genera: %{}, galls: gall_sides(items, batches, who)}
@@ -776,7 +776,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   defp step_context(:all, items, batches, who),
     do: %{
       taxa_info: taxa_info(items),
-      held_genera: held_genera(items),
+      held_genera: held_genera(items, batches),
       galls: gall_sides(items, batches, who)
     }
 
@@ -871,10 +871,10 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   # question's name, a Host's among the plants (`Choices.held_genus/2`), for
   # a taxon added by hand's parent, by the word in lower case and the kind
   # of name: `%{{"andricus", :taxon} => %{id, name}}`.
-  defp held_genera(items) do
+  defp held_genera(items, batches) do
     items
     |> Enum.filter(&(&1.status == :open and NameDecisions.name?(&1)))
-    |> Enum.flat_map(&genus_words/1)
+    |> Enum.flat_map(&genus_words(&1, batches[&1.batch_id]))
     |> Enum.uniq_by(fn {genus, _name, host?} -> {genus, host?} end)
     |> Enum.flat_map(fn {genus, name, host?} ->
       case Choices.held_genus(name, host?) do
@@ -885,12 +885,15 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
     |> Map.new()
   end
 
-  # A name of two words or more: its genus word in lower case, the name and
-  # whether it is a Host's.
-  defp genus_words(%{subject: subject} = item) do
+  # A name of two words or more, its abbreviated genus written out with the
+  # batch's as the question's prefill is: its genus word in lower case, the
+  # name and whether it is a Host's.
+  defp genus_words(%{subject: subject} = item, batch) do
     subject = subject || %{}
+    name = subject["name_reading"] || subject["name_as_written"] || ""
+    genera = if batch, do: batch_genera(batch), else: []
 
-    case String.split(subject["name_reading"] || subject["name_as_written"] || "") do
+    case name |> Spelling.written_out(genera) |> String.split() do
       [genus, _ | _] = words ->
         [{String.downcase(genus), Enum.join(words, " "), NameDecisions.host?(item)}]
 
