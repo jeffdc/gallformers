@@ -57,6 +57,10 @@ defmodule GallformersWeb.Admin.Review.Choice do
     * `comparison` — a Gall's side-by-side rows against what the Source
       says: `%{who, gall, rows: [%{label, source, gall, mark}],
       description: {source_text, gall_text}, meta, quoted_in, path}`.
+    * `evidence` — a candidate's details beside what the Source says:
+      `%{label, value, mark}` each, `mark` `:agree` (✓), `:differ` (≠) or
+      nil where the Source says nothing of it.
+    * `later` — a candidate past the third, behind "Show the other N".
     * `tags` — short labels beside it (`%{text, kind: :best | :conflict}`).
     * `generations` — for a `:generation` choice, `%{value, held}` each.
     * `prefill` — for a `{:new, kind}` choice, what its form starts with:
@@ -85,6 +89,8 @@ defmodule GallformersWeb.Admin.Review.Choice do
     :tally,
     :effect,
     :prefill,
+    later: false,
+    evidence: [],
     values: [],
     effects: %{},
     tags: [],
@@ -136,6 +142,8 @@ defmodule GallformersWeb.Admin.Review.Choice do
             }
             | nil,
           values: [String.t()],
+          evidence: [%{label: String.t(), value: String.t(), mark: :agree | :differ | nil}],
+          later: boolean(),
           effects: %{optional(atom()) => String.t()},
           tags: [%{text: String.t(), kind: :best | :conflict}],
           generations: [%{value: String.t(), held: boolean()}],

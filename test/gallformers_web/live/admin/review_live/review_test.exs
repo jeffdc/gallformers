@@ -645,6 +645,46 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
     end
   end
 
+  describe "a taxon's candidates" do
+    test "three show, then Show the other 1 opens the rest in place; each opens its page",
+         %{conn: conn} do
+      package = awaiting!()
+      item = Enum.find(open_items(package), &(&1.subject["name_as_written"] == "Torymus"))
+
+      [a | _] =
+        taxa =
+        for n <- ~w(alpha beta gamma delta),
+            do: taxon_fixture(name: "Candidus #{n}", kingdom: "Animalia")
+
+      ids = Enum.map(taxa, & &1.id)
+
+      {:ok, _} =
+        item |> Ecto.Changeset.change(proposal: %{"candidate_ids" => ids}) |> Repo.update()
+
+      {:ok, view, _html} = review(conn, package, "?view=all")
+      view |> element("#row-#{item.id} button") |> render_click()
+      card = "#q-#{item.id}"
+
+      assert has_element?(view, "#{card} [data-role=label]", "Use Candidus alpha")
+      refute has_element?(view, "#{card} [data-role=label]", "Use Candidus delta")
+      assert has_element?(view, "#{card} a[href='/admin/taxonomy/#{a.id}']", "Open ↗")
+
+      view |> element("#{card} button", "Show the other 1") |> render_click()
+      assert has_element?(view, "#{card} [data-role=label]", "Use Candidus delta")
+      refute has_element?(view, "#{card} button", "Show the other")
+
+      # The fourth says why it matches, as the first three do.
+      whys =
+        view
+        |> element(card)
+        |> render()
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("[data-role=evidence] p.text-ui")
+
+      assert Enum.count(whys) == 4
+    end
+  end
+
   describe "adding a name by hand" do
     test "a taxon: its name and rank in place, Use this waiting for where it goes",
          %{conn: conn} do

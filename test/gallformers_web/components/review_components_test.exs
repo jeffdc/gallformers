@@ -191,6 +191,38 @@ defmodule GallformersWeb.ReviewComponentsTest do
       assert text(open, "[data-role=follow]") =~ "The search"
     end
 
+    test "with use, a candidate says why it matches, its details marked, and opens its page" do
+      html =
+        render_component(&ReviewComponents.review_option/1,
+          id: "o",
+          name: "q",
+          value: 0,
+          label: "Use Neuroterus niger",
+          use: true,
+          on_pick: "pick",
+          why: "It's the accepted name here, by the same authority.",
+          evidence: [
+            %{label: "Authority", value: "Gillette, 1888", mark: nil},
+            %{label: "Hosts", value: "Quercus macrocarpa", mark: :agree},
+            %{label: "Galls", value: "1", mark: :differ}
+          ],
+          open_path: "/admin/taxonomy/5"
+        )
+
+      box = "#o [data-role=evidence]"
+      assert text(html, "#{box} p") =~ "by the same authority."
+      assert squish(text(html, "#{box} dl")) =~ "Authority Gillette, 1888"
+      assert has?(html, "#{box} dd span.text-ok[title='The same as the Source']")
+      assert has?(html, "#{box} dd span.text-warn[title='Not what the Source says']")
+
+      assert html
+             |> LazyHTML.from_fragment()
+             |> LazyHTML.query("#{box} dd span[title]")
+             |> Enum.count() == 2
+
+      assert has?(html, "#{box} a[href='/admin/taxonomy/5'][target=_blank]")
+    end
+
     test "with use and tags, a weak suggestion is a Best guess, not the primary answer" do
       html =
         render_component(&ReviewComponents.review_option/1,

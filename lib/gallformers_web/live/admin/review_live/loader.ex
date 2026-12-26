@@ -861,7 +861,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   defp taxa_info(items) do
     items
     |> Enum.filter(&(&1.status == :open and name_item?(&1)))
-    |> Enum.flat_map(&shown_ids/1)
+    |> Enum.flat_map(&candidate_ids/1)
     |> Enum.uniq()
     |> Map.new(&{&1, ReviewContext.taxon(&1)})
     |> Map.reject(fn {_id, info} -> is_nil(info) end)
@@ -924,18 +924,20 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
 
   # The candidates a question offers as answers: the proposed (or best)
   # first, at most three (`GallformersWeb.Admin.Review.Questions`).
-  defp shown_ids(%QueueItem{proposal: proposal}) do
+  # Every candidate of a name question, the proposed one first: each is an
+  # answer, ordered by what it shares with the Source.
+  defp candidate_ids(%QueueItem{proposal: proposal}) do
     proposal = proposal || %{}
     ids = proposal |> Map.get("candidate_ids") |> List.wrap() |> Enum.filter(&is_integer/1)
 
-    ids =
-      case proposal["proposed"] || proposal["best"] do
-        id when is_integer(id) -> [id | List.delete(ids, id)]
-        _ -> ids
-      end
-
-    Enum.take(ids, 3)
+    case proposal["proposed"] || proposal["best"] do
+      id when is_integer(id) -> [id | List.delete(ids, id)]
+      _ -> ids
+    end
   end
+
+  # The first three, as a Gall question offers them.
+  defp shown_ids(item), do: item |> candidate_ids() |> Enum.take(3)
 
   # What each candidate Gall of the open Gall questions is, by ID: its
   # name, Hosts, Traits and generation, photos and Sources, and its

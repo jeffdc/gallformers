@@ -405,7 +405,7 @@ defmodule GallformersWeb.Admin.ReviewLive.NamesStepTest do
              )
     end
 
-    test "at most three candidates; the search lists the others first", %{conn: conn} do
+    test "every candidate is an answer", %{conn: conn} do
       %{package: package, batch: batch} = gall_package!()
 
       [a, b, c, d] =
@@ -430,17 +430,8 @@ defmodule GallformersWeb.Admin.ReviewLive.NamesStepTest do
       for n <- ~w(alpha beta gamma),
           do: assert(has_element?(view, "#item-#{item.id}-choices", "Candidus #{n}"))
 
-      refute has_element?(view, "#item-#{item.id}-choices label", "It's Candidus delta")
-
-      assert has_element?(
-               view,
-               "#item-#{item.id}-more",
-               "1 more possible match: choose “Find it…” to see them all"
-             )
-
-      choose(view, item, "Find it…")
-
-      assert has_element?(view, "#item-#{item.id}-picker-results button", "Candidus delta")
+      assert has_element?(view, "#item-#{item.id}-choices label", "It's Candidus delta")
+      refute has_element?(view, "#item-#{item.id}-more")
     end
 
     test "Accept firm matches lists each and accepts only the firm ones", %{conn: conn} do

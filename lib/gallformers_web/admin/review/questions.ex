@@ -74,8 +74,11 @@ defmodule GallformersWeb.Admin.Review.Questions do
   A question about a name we don't hold lists its suggestions, then the
   same three answers: Find it… (the one search), Add it by hand… (its
   name, rank and parent, a plant's range; nothing is added unplaced) and
-  Leave it out. A taxon answer shows at most three candidates; the others
-  are listed in the search (`others`). A Gall answer compares the candidate with what the
+  Leave it out. Every candidate of a taxon question is an answer, the
+  proposed one first and then those sharing most with what the Source says
+  (`evidence`, its Hosts marked ✓ or ≠), three before "Show the other N"
+  (`later`); a Gall question's candidates past the third are listed in
+  its search (`others`). A Gall answer compares the candidate with what the
   Source says field by field (`proposal["comparisons"]`), is tagged as the
   best match or with what it conflicts on.
 
@@ -1941,8 +1944,23 @@ defmodule GallformersWeb.Admin.Review.Questions do
     end
   end
 
+  # Every candidate, the proposed one first and then those that share most
+  # with what the Source says; past the third they wait behind "Show the
+  # other N" (`later`).
   defp taxon_choices(item, ctx, label, hint) do
-    for id <- Enum.take(proposed_first(item), @shown), name = name(ctx, :taxa, id) do
+    hosts = source_hosts(item, ctx)
+
+    item
+    |> proposed_first()
+    |> Enum.flat_map(fn id ->
+      case name(ctx, :taxa, id) do
+        nil -> []
+        name -> [{id, name, evidence(ctx, id, hosts)}]
+      end
+    end)
+    |> sharing_first(item)
+    |> Enum.with_index()
+    |> Enum.map(fn {{id, name, evidence}, i} ->
       holding = holding(ctx, id, written_name(item))
       adds? = holding != nil and holding.kind != :yes
 
@@ -1951,8 +1969,76 @@ defmodule GallformersWeb.Admin.Review.Questions do
         hint: hint.(name) <> if(adds?, do: adds_synonym(item, ctx), else: ""),
         decision: NameDecisions.taxon(item, id),
         identity: identity(ctx, id),
-        holding: holding
+        holding: holding,
+        evidence: evidence,
+        later: i >= @shown
       }
+    end)
+  end
+
+  defp sharing_first(candidates, item) do
+    {lead, rest} =
+      case {candidates, item.proposal["proposed"] || item.proposal["best"]} do
+        {[{id, _, _} = first | rest], id} -> {[first], rest}
+        _ -> {[], candidates}
+      end
+
+    lead ++ Enum.sort_by(rest, fn {_id, _name, evidence} -> -shared(evidence) end)
+  end
+
+  defp shared(evidence), do: Enum.count(evidence, &(&1.mark == :agree))
+
+  # A candidate's details beside what the Source says, each the Source
+  # states marked `:agree` or `:differ`; a row only where we have something.
+  defp evidence(ctx, id, source_hosts) do
+    case ctx.taxa_info[id] do
+      nil ->
+        []
+
+      info ->
+        hosts = Enum.map(info.hosts, & &1.name)
+
+        [
+          info[:authorship] && %{label: "Authority", value: info.authorship, mark: nil},
+          info.galls != [] && %{label: "Galls", value: "#{length(info.galls)}", mark: nil},
+          hosts != [] &&
+            %{
+              label: "Hosts",
+              value: hosts |> Enum.take(3) |> Enum.join(", "),
+              mark: hosts_mark(hosts, source_hosts)
+            }
+        ]
+        |> Enum.filter(&is_map/1)
+    end
+  end
+
+  defp hosts_mark(_hosts, []), do: nil
+
+  defp hosts_mark(hosts, source_hosts) do
+    if Enum.any?(hosts, &(String.downcase(&1) in source_hosts)), do: :agree, else: :differ
+  end
+
+  # The Hosts the Source gives the Galls the item's name induces, written
+  # out with the batch's genera, in lower case.
+  defp source_hosts(item, ctx) do
+    content = ctx.content || %{}
+    facts = content |> Map.get("facts") |> List.wrap() |> Enum.filter(&is_map/1)
+    taxa = content |> Map.get("taxa") |> List.wrap() |> Enum.filter(&is_map/1)
+    genera = Spelling.genera(taxa)
+
+    galls =
+      for f <- facts,
+          f["type"] == "inducer_of",
+          f["subject"] == item.statement_ref,
+          do: f["object"]
+
+    refs = for f <- facts, f["type"] == "host_of", f["object"] in galls, do: f["subject"]
+
+    for t <- taxa,
+        t["ref"] in refs,
+        name = t["name_reading"] || t["name_as_written"],
+        is_binary(name) do
+      name |> Spelling.written_out(genera) |> String.downcase()
     end
   end
 
@@ -1968,21 +2054,8 @@ defmodule GallformersWeb.Admin.Review.Questions do
        else: ""
   end
 
-  # The candidates offered as answers (at most three) and the others.
-  defp shown(item, ctx) do
-    others = for id <- Enum.drop(proposed_first(item), @shown), do: candidate(ctx, :taxa, id)
-
-    %{
-      candidates: candidates(item, ctx, :taxa),
-      others: others,
-      more:
-        if(others != [],
-          do:
-            "#{length(others)} more possible #{plural(length(others), "match", "matches")}: " <>
-              "choose “Find it…” to see them all"
-        )
-    }
-  end
+  # The candidates, every one an answer (`taxon_choices/4`).
+  defp shown(item, ctx), do: %{candidates: candidates(item, ctx, :taxa)}
 
   defp shown_galls(item, ctx) do
     %{

@@ -69,7 +69,7 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
     do: {:ok, assign(socket, state() ++ [trait: %{}, document: nil])}
 
   # The card's searches reach iNaturalist too (matter `cb28`).
-  defp state, do: Answer.state() ++ [noting: false, inat: true]
+  defp state, do: Answer.state() ++ [noting: false, inat: true, show_all: false]
 
   # The iNaturalist taxon chosen in the import panel answers the question.
   @impl true
@@ -121,6 +121,9 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
   end
 
   def handle_event("decide", _params, socket), do: decide(socket)
+
+  # The candidates past the third, opened in place.
+  def handle_event("show_all", _params, socket), do: {:noreply, assign(socket, show_all: true)}
 
   def handle_event("toggle_note", _params, socket),
     do: {:noreply, assign(socket, noting: not socket.assigns.noting)}
@@ -360,6 +363,7 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
         :myself,
         :trait,
         :range,
+        :show_all,
         :q
       ])
 
@@ -372,17 +376,34 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
     {galls, rest} = Enum.split_with(indexed, fn {c, _i} -> gall_choice?(c) end)
     candidates? = ctx.q.section.id == :undescribed_galls and galls != []
 
+    first = if(candidates?, do: galls, else: indexed)
+    {before, tail} = Enum.split_while(first, fn {c, _i} -> not c.later end)
+    {later, then} = Enum.split_while(tail, fn {c, _i} -> c.later end)
+
     assigns =
       assign(assigns,
         candidates?: candidates?,
-        first: if(candidates?, do: galls, else: indexed),
+        before: before,
+        later: later,
+        then: then,
         rest: if(candidates?, do: rest, else: []),
         firm?: match?(%{firm: true}, ctx.q.proposal)
       )
 
     ~H"""
     <p :if={@candidates?} class="text-body text-ink">Is it one of these Galls we already have?</p>
-    <.answer :for={{c, i} <- @first} c={c} i={i} firm?={@firm?} ctx={@ctx} />
+    <.answer :for={{c, i} <- @before} c={c} i={i} firm?={@firm?} ctx={@ctx} />
+    <.answer :for={{c, i} <- @later} :if={@ctx.show_all} c={c} i={i} firm?={@firm?} ctx={@ctx} />
+    <button
+      :if={@later != [] and not @ctx.show_all}
+      type="button"
+      class="w-fit text-ui text-link hover:underline"
+      phx-click="show_all"
+      phx-target={@ctx.myself}
+    >
+      Show the other {length(@later)}
+    </button>
+    <.answer :for={{c, i} <- @then} c={c} i={i} firm?={@firm?} ctx={@ctx} />
     <p :if={@candidates? and @rest != []} class="text-body text-ink">If not:</p>
     <.answer :for={{c, i} <- @rest} c={c} i={i} firm?={@firm?} ctx={@ctx} />
     """
@@ -419,6 +440,9 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
       label={@c.label}
       summary={(@c.comparison && @c.comparison[:brief]) || @c.hint}
       tally={@c.tally}
+      why={@c.holding && @c.holding.text}
+      evidence={@c.evidence}
+      open_path={@c.identity && @c.identity.path}
       open_label={open_label(@c.picker)}
       on_pick="use"
       target={@myself}

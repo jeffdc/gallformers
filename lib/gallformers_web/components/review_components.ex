@@ -24,7 +24,7 @@ defmodule GallformersWeb.ReviewComponents do
 
   import GallformersWeb.CoreComponents, only: [icon: 1]
   import GallformersWeb.ActionComponents, only: [button: 1]
-  import GallformersWeb.DataComponents, only: [chip: 1]
+  import GallformersWeb.DataComponents, only: [chip: 1, fact_list: 1]
   import GallformersWeb.DomainComponents, only: [gall_name: 1, source_quote: 1]
   import GallformersWeb.FeedbackComponents, only: [notice: 1, progress_bar: 1]
   import GallformersWeb.FormComponents, only: [radio_card: 1, search_field: 1]
@@ -1747,7 +1747,10 @@ defmodule GallformersWeb.ReviewComponents do
   (decide now); one with a `follow` shows `open_label` ("Search…"),
   sending `on_pick` without it, which picks the option and opens its
   `follow`. The recommended option is marked
-  "Suggested" and its button is the primary one.
+  "Suggested" and its button is the primary one. A candidate says why it
+  matches (`why`), lists its details beside what the Source says, each the
+  Source states marked ✓ the same or ≠ not (`evidence`), and links to its
+  page (`open_path`).
   """
   attr :id, :string, required: true
   attr :name, :string, required: true, doc: "the radio group's name"
@@ -1770,6 +1773,17 @@ defmodule GallformersWeb.ReviewComponents do
   attr :open_label, :string,
     default: "Search…",
     doc: "with `use`, the button of an option that needs input first"
+
+  attr :why, :string, default: nil, doc: "with `use`, why a candidate matches"
+
+  attr :evidence, :list,
+    default: [],
+    doc:
+      "with `use`, a candidate's details beside the Source's: `%{label, value, mark}`, `mark` `:agree` (✓), `:differ` (≠) or nil"
+
+  attr :open_path, :string,
+    default: nil,
+    doc: "with `use`, the candidate's page, opened in a new tab"
 
   slot :extra, doc: "what it shows besides, under it whether chosen or not (a comparison)"
   slot :follow, doc: "the input the option needs, shown once chosen"
@@ -1816,6 +1830,35 @@ defmodule GallformersWeb.ReviewComponents do
         >
           {if @follow == [], do: "Use this", else: @open_label}
         </.button>
+      </div>
+      <div
+        :if={@why || @evidence != [] || @open_path}
+        data-role="evidence"
+        class="flex flex-col gap-1.5"
+      >
+        <p :if={@why} class="text-ui text-ink-2">{@why}</p>
+        <.fact_list :if={@evidence != []} layout={:inline} columns={2} missing_label={nil}>
+          <:item :for={row <- @evidence} label={row.label}>
+            {row.value}
+            <span
+              :if={row.mark == :agree}
+              class="whitespace-nowrap text-ok"
+              title="The same as the Source"
+            >
+              ✓<span class="sr-only">the same as the Source</span>
+            </span>
+            <span
+              :if={row.mark == :differ}
+              class="whitespace-nowrap text-warn"
+              title="Not what the Source says"
+            >
+              ≠<span class="sr-only">not what the Source says</span>
+            </span>
+          </:item>
+        </.fact_list>
+        <p :if={@open_path} class="flex gap-4 text-meta">
+          <.link href={@open_path} target="_blank" rel="noopener">Open ↗</.link>
+        </p>
       </div>
       <div :if={@extra != []}>{render_slot(@extra)}</div>
       <div :if={@checked and @follow != []} data-role="follow" class="grid gap-2">

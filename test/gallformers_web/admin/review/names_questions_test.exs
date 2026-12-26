@@ -95,6 +95,15 @@ defmodule GallformersWeb.Admin.Review.NamesQuestionsTest do
         Map.merge(%{source: @who, names: @names, taxa_info: @info, content: @content}, context)
       )
 
+  # The batch with t7's Gall on another Host.
+  defp with_host(name),
+    do:
+      update_in(
+        @content,
+        ["taxa"],
+        &List.replace_at(&1, 1, %{"ref" => "t2", "name_as_written" => name})
+      )
+
   defp choice(question, label), do: Enum.find(question.choices, &(&1.label == label))
   defp labels(question), do: Enum.map(question.choices, & &1.label)
 
@@ -259,24 +268,42 @@ defmodule GallformersWeb.Admin.Review.NamesQuestionsTest do
       refute choice(q, "Use Neuroterus quercicola").hint =~ "is added"
     end
 
-    test "at most three candidates are answers; the others are listed in the search" do
+    test "a candidate says why it matches, its details marked against the Source's" do
+      q = present(called_new(), %{statement: @new, content: with_host("Quercus chrysolepis")})
+      use = choice(q, "Use Heteroecus dasydactyli")
+
+      assert use.evidence == [
+               %{label: "Galls", value: "2", mark: nil},
+               %{label: "Hosts", value: "Quercus chrysolepis", mark: :agree}
+             ]
+
+      # The Source's Host is another plant.
+      q = present(called_new(), %{statement: @new})
+      assert List.last(choice(q, "Use Heteroecus dasydactyli").evidence).mark == :differ
+    end
+
+    test "every candidate is an answer, three before the others, those sharing most first" do
       item = %QueueItem{
         kind: :ambiguous_match,
-        statement_ref: "t3",
+        statement_ref: "t7",
         subject: %{"name_as_written" => "ANDRICUS CHRYSOLEPIDIS", "rank" => "species"},
         proposal: %{"candidate_ids" => [10, 11, 12, 13, 14], "proposed" => 13}
       }
 
-      q = present(item)
+      q = present(item, %{content: with_host("Quercus lobata")})
+      candidates = Enum.filter(q.choices, &String.starts_with?(&1.label, "It's "))
 
-      assert Enum.filter(labels(q), &String.starts_with?(&1, "It's ")) == [
+      assert Enum.map(candidates, & &1.label) == [
                "It's Andricus two",
+               "It's Neuroterus quercicola",
                "It's Heteroecus dasydactyli",
-               "It's Neuroterus quercicola"
+               "It's Andricus one",
+               "It's Andricus three"
              ]
 
-      assert q.more == "2 more possible matches: choose “Find it…” to see them all"
-      assert q.others == [%{id: 12, name: "Andricus one"}, %{id: 14, name: "Andricus three"}]
+      assert Enum.map(candidates, & &1.later) == [false, false, false, true, true]
+      assert q.others == []
+      assert q.more == nil
     end
   end
 
