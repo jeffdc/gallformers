@@ -32,9 +32,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
       what the Source says of each Gall and what each candidate Gall is,
       to compare side by side (`gall_view`). A Host's WCVP panel is read
       when its row opens (`GallformersWeb.Admin.ReviewLive.ItemRow`), with
-      the genera the batch names (`genera`) to expand an abbreviation; an
-      open Host's `new_plant` is the plant its "Create a new plant" link
-      starts the New Taxon page with.
+      the genera the batch names (`genera`) to expand an abbreviation.
       Disputes about the same statement are one entry, every one of them
       its `members` (matter `d213`, Disputes step).
     * `host_choices/2` — the plants a Fact's Host may be, for the Change
@@ -47,6 +45,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   alias Gallformers.Catalog
   alias Gallformers.Import
   alias Gallformers.Import.Batch
+  alias Gallformers.Import.NameDecisions
   alias Gallformers.Import.Package
   alias Gallformers.Import.QueueItem
   alias Gallformers.Import.ReviewContext
@@ -59,6 +58,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   alias GallformersWeb.Admin.Review.Questions
   alias GallformersWeb.Admin.Review.Steps
   alias GallformersWeb.Admin.ReviewLive.Notes
+  alias GallformersWeb.Choices
 
   @reviewable [:validated, :resolving, :awaiting_review]
   @set_aside_kinds [:set_aside_statement, :trait_term]
@@ -86,8 +86,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
           accept: {:firm | :suggestion, map()} | nil,
           decided: String.t() | nil,
           comparison: [Import.candidate()],
-          genera: [String.t()],
-          new_plant: %{name: String.t() | nil, rank: Rank.t(), parent_id: integer() | nil} | nil
+          genera: [String.t()]
         }
 
   # -- the Sources list ----------------------------------------------------------
@@ -677,7 +676,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
       |> Map.put(:decided, decided_text(item, question, names))
       |> Map.put(:comparison, comparison(item, question))
       |> Map.put(:genera, genera)
-      |> host_context(question)
       |> missed_context()
     end)
     |> group_disputes(who, names)
@@ -806,6 +804,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
       content: content,
       taxa_info: shared.taxa_info,
       held_genera: shared.held_genera,
+      inat: shared.step == :all,
       host_sections: host_sections(host || gall_host(gall_view)),
       host_rank: host_rank(host, fact, content),
       gall_view: gall_view
@@ -869,27 +868,35 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   end
 
   # The genera the tree holds named by the first word of an open name
-  # question's name (one taxon of rank genus each), for a new species'
-  # parent, by the word in lower case: `%{"andricus" => %{id, name}}`.
+  # question's name, a Host's among the plants (`Choices.held_genus/2`), for
+  # a taxon added by hand's parent, by the word in lower case and the kind
+  # of name: `%{{"andricus", :taxon} => %{id, name}}`.
   defp held_genera(items) do
     items
-    |> Enum.filter(&(&1.status == :open and name_item?(&1)))
-    |> Enum.flat_map(fn %{subject: subject} ->
-      subject = subject || %{}
-
-      case String.split(subject["name_reading"] || subject["name_as_written"] || "") do
-        [genus, _ | _] -> [String.downcase(genus)]
-        _ -> []
-      end
-    end)
-    |> Enum.uniq()
-    |> Enum.flat_map(fn genus ->
-      case Taxa.holder(genus, rank: :genus) do
+    |> Enum.filter(&(&1.status == :open and NameDecisions.name?(&1)))
+    |> Enum.flat_map(&genus_words/1)
+    |> Enum.uniq_by(fn {genus, _name, host?} -> {genus, host?} end)
+    |> Enum.flat_map(fn {genus, name, host?} ->
+      case Choices.held_genus(name, host?) do
         nil -> []
-        taxon -> [{genus, %{id: taxon.id, name: Taxa.accepted_name(taxon)}}]
+        held -> [{{genus, if(host?, do: :plant, else: :taxon)}, held}]
       end
     end)
     |> Map.new()
+  end
+
+  # A name of two words or more: its genus word in lower case, the name and
+  # whether it is a Host's.
+  defp genus_words(%{subject: subject} = item) do
+    subject = subject || %{}
+
+    case String.split(subject["name_reading"] || subject["name_as_written"] || "") do
+      [genus, _ | _] = words ->
+        [{String.downcase(genus), Enum.join(words, " "), NameDecisions.host?(item)}]
+
+      _ ->
+        []
+    end
   end
 
   defp name_item?(%QueueItem{kind: kind, statement_ref: "t" <> _, subject: subject})
@@ -1097,12 +1104,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   # The genera a batch writes in full, to expand an abbreviation.
   defp batch_genera(batch), do: Spelling.genera(List.wrap((batch.content || %{})["taxa"]))
 
-  # The plant a Host question's "Create a new plant" link starts with.
-  defp host_context(entry, %{section: %{id: :hosts}}),
-    do: Map.put(entry, :new_plant, new_plant(entry.item, entry.genera))
-
-  defp host_context(entry, _question), do: entry
-
   # A name the Source prints that no batch declares (`c8c3` item 12): the
   # taxa it names, each a plant or not (a Host or an Inducer, when stated),
   # with its Galls (those on the plant, or those it induces) to offer first.
@@ -1128,46 +1129,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
     %{id: taxon.taxon_id, name: taxon.name, plant?: plant?, galls: galls}
   end
 
-  # The plant a Host the tree doesn't hold starts as on the New Taxon page
-  # (matter f14c): the Source's name for it (`name_reading`, else
-  # `name_as_written`), an abbreviated genus written out with the one genus
-  # of that initial the batch writes in full (as
-  # `Gallformers.Import.NameDecisions` writes it out with the plant's); its
-  # rank by its name; under its genus when the tree holds it. A Host named
-  # only by a common name starts with no name.
-  defp new_plant(%QueueItem{status: :open, subject: subject}, genera) do
-    name =
-      if subject["common_name"] != true,
-        do:
-          Spelling.written_out(
-            subject["name_reading"] || subject["name_as_written"] || "",
-            genera
-          )
-
-    case name do
-      blank when blank in [nil, ""] ->
-        %{name: nil, rank: :species, parent_id: nil}
-
-      name ->
-        %{
-          name: name,
-          rank: Import.wcvp_rank(%{taxon_name: name}),
-          parent_id: plant_genus(name)
-        }
-    end
-  end
-
-  defp new_plant(_item, _genera), do: nil
-
-  defp plant_genus(name) do
-    with [genus, _ | _] <- String.split(name),
-         %{} = taxon <- Taxa.holder(genus, rank: :genus, kingdom: "Plantae") do
-      taxon.id
-    else
-      _ -> nil
-    end
-  end
-
   defp entry(item, question, batch, quotes) do
     accept = accept(item, question)
 
@@ -1178,7 +1139,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
       decided: nil,
       comparison: [],
       genera: [],
-      new_plant: nil,
       holds: item.status == :open and Import.blocking?(item, batch && batch.batch_type),
       rejected: rejected?(item),
       accept: accept,

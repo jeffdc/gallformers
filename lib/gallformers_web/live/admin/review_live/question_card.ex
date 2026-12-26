@@ -5,12 +5,13 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
 
   A question's answers are `review_option`s with `use`: one click on "Use
   this" decides; an answer that needs input first ("Search…" for a name,
-  "Choose…" for a value) opens it
+  "Choose…" for a value, "Add it…" for a taxon added by hand) opens it
   (`GallformersWeb.Admin.ReviewLive.Answer.picker/1`), and its own "Use
   this" decides once the input is complete. The suggested answer is marked
-  "Suggested" (a firm proposal) or "Best guess" (a weak one). A Host
-  nothing matches also offers "Add a new plant" (the New Taxon page, in a
-  new tab) before leaving it out. An undescribed Gall lists the Galls it
+  "Suggested" (a firm proposal) or "Best guess" (a weak one). A question
+  about a name we don't hold lists its suggestions, then Find it…, Add it
+  by hand… (in place: a plant at species rank or below draws its range on
+  the page's map, `range`) and Leave it out. An undescribed Gall lists the Galls it
   could be first ("Is it one of these Galls we already have?"), then "If
   not:" and the rest. A candidate Gall says in a sentence how it compares
   with what the Source says ("Agrees on 2 of 3: Host and where on the
@@ -37,7 +38,7 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
   (`GallformersWeb.ReviewComponents.review_wcvp_panel/1`, `line`), read in
   the background, with POWO and IPNI to search when WCVP has nothing.
 
-  "Another plant…" and "Another taxon…" search iNaturalist too: "Look at
+  "Find it…" searches iNaturalist too: "Look at
   it" on one of its taxa asks the page to open the import panel on it
   (`GallformersWeb.Admin.InatTaxonPanel`, matter `cb28`), and the taxon
   chosen there answers the question (`send_update/3` with `inat_chosen:
@@ -97,15 +98,25 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
     {:ok,
      assign(socket,
        choices: Answer.visible_choices(entry),
-       quotes: card_quotes(entry, socket.assigns.document)
+       quotes: card_quotes(entry, socket.assigns.document),
+       range: own_range(socket.assigns[:range], entry)
      )}
   end
+
+  # The page's range is this card's once it adds a plant by hand.
+  defp own_range(%{item_id: id} = range, %{item: %{id: id}}), do: range
+  defp own_range(_range, _entry), do: nil
 
   # -- events ----------------------------------------------------------------------
 
   @impl true
   def handle_event("use", params, socket) do
     {:noreply, socket} = Answer.handle_event("pick", params, socket)
+
+    # A plant added by hand draws its range on the page's map.
+    if match?(%{picker: {:new, :plant}}, Answer.chosen(socket.assigns)),
+      do: send(self(), {__MODULE__, {:range, socket.assigns.entry.item.id}})
+
     if params["use"] == "1", do: decide(socket), else: {:noreply, socket}
   end
 
@@ -347,9 +358,9 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
         :document,
         :myself,
         :trait,
+        :range,
         :q
       ])
-      |> Map.put(:add_plant, add_plant(assigns))
 
   attr :ctx, :map, required: true
 
@@ -397,18 +408,6 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
 
     ~H"""
     <ReviewComponents.review_option
-      :if={@ctx.add_plant && leave_host?(@c)}
-      use
-      id={"#{@id}-add-plant"}
-      name={@id}
-      value="add"
-      label="Add a new plant"
-      summary="Not in Gallformers or WCVP? Add it, then search for it here."
-      href={@ctx.add_plant}
-      open_label="Add… ↗"
-      on_pick="use"
-    />
-    <ReviewComponents.review_option
       use
       id={"#{@id}-c#{@i}"}
       name={@id}
@@ -448,6 +447,7 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
           definitions={@ctx.definitions}
           choice={@c}
           entry={@ctx.entry}
+          range={@ctx.range}
           target={@myself}
         />
         <div class="flex flex-wrap items-center gap-3">
@@ -472,26 +472,13 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
   # choice among values (a generation, a section, a reason…).
   defp open_label(picker) when picker in [:plant, :taxon, :gall, :place], do: "Search…"
   defp open_label({:reading, _}), do: "Search…"
-  # A new taxon: its place in the tree is searched for, or left for later.
-  defp open_label({:parent, _}), do: "Add it…"
+  # A taxon added by hand: its name, rank, parent (and range) filled in.
+  defp open_label({:new, _}), do: "Add it…"
   defp open_label(_picker), do: "Choose…"
 
   defp gall_choice?(%{base: %{"gall_id" => _}}), do: true
   defp gall_choice?(%{decision: %{"gall_id" => _}}), do: true
   defp gall_choice?(_choice), do: false
-
-  defp leave_host?(%{label: "Leave this Host out"}), do: true
-  defp leave_host?(_choice), do: false
-
-  # The New Taxon page for a Host nothing matches, started with its name.
-  defp add_plant(%{q: %{section: %{id: :hosts}}, entry: entry}) do
-    case Answer.new_plant(entry) do
-      nil -> nil
-      prefill -> ReviewComponents.new_plant_href(prefill)
-    end
-  end
-
-  defp add_plant(_assigns), do: nil
 
   # A weak suggestion is a best guess; a candidate's own tags follow.
   defp answer_tags(c, firm?) do

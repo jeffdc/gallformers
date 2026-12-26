@@ -57,16 +57,12 @@ defmodule GallformersWeb.Admin.ReviewLive.ItemRow do
   what the Source says, tagged as the best match or with what it conflicts
   on. A Host's row, once opened, reads what WCVP holds for its name
   (`Gallformers.Import.ReviewContext.host/2`, in the background: it runs the
-  Host suggestions) and shows it above the options. A Host neither
-  Gallformers nor WCVP holds links to the New Taxon page in a new tab,
-  started with the Source's name for it (beside the WCVP panel when WCVP
-  has nothing, and under "Another plant…"'s search, which searches the tree
-  live, so it then finds the plant created there; matter f14c). Follow-ups: what a
+  Host suggestions) and shows it above the options. Follow-ups: what a
   synonym becomes when the Source is right (a species of its own again, or
   a synonym of a taxon picked); a new Gall's generation; a
-  new taxon's parent (a new species' genus, when the tree holds it, picked
-  to start with; else searched among the ranks above it; none picked, it
-  is added unplaced). The
+  taxon added by hand (its name, rank and parent; a plant at species rank
+  or below is added from the Source's review, where its range is drawn).
+  The
   search of a question with more candidates than it offers lists those
   first.
 
@@ -347,7 +343,6 @@ defmodule GallformersWeb.Admin.ReviewLive.ItemRow do
               id={"item-#{@item.id}-wcvp"}
               written={@q.written}
               host={if is_map(@host), do: @host}
-              new_plant={new_plant(@entry)}
             />
             <.review_comparison
               :if={@entry.comparison != []}
@@ -424,11 +419,6 @@ defmodule GallformersWeb.Admin.ReviewLive.ItemRow do
                     definitions={@definitions}
                     target={@myself}
                     choice={choice}
-                  />
-                  <.review_new_plant
-                    :if={choice.picker == :plant and new_plant(@entry) != nil}
-                    id={"item-#{@item.id}-new-plant"}
-                    prefill={new_plant(@entry)}
                   />
                 </:follow>
               </.review_option>

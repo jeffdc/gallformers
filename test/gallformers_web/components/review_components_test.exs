@@ -191,25 +191,6 @@ defmodule GallformersWeb.ReviewComponentsTest do
       assert text(open, "[data-role=follow]") =~ "The search"
     end
 
-    test "with use and href, the option is a link that opens in a new tab" do
-      html =
-        render_component(&ReviewComponents.review_option/1,
-          id: "o",
-          name: "q",
-          value: "add",
-          label: "Add a new plant",
-          summary: "Not in Gallformers or WCVP? Add it, then search for it here.",
-          use: true,
-          href: "/admin/taxonomy/new?name=R.+ursinus",
-          open_label: "Add… ↗",
-          on_pick: "pick"
-        )
-
-      assert has?(html, "a[href='/admin/taxonomy/new?name=R.+ursinus'][target=_blank]")
-      assert text(html, "a[target=_blank]") =~ "Add… ↗"
-      refute has?(html, "button")
-    end
-
     test "with use and tags, a weak suggestion is a Best guess, not the primary answer" do
       html =
         render_component(&ReviewComponents.review_option/1,

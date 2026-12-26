@@ -639,16 +639,11 @@ defmodule GallformersWeb.ReviewComponents do
   What WCVP holds for a Host name (`Gallformers.Import.ReviewContext.host/2`):
   the name as written or its nearest spelling, its status and accepted name,
   and whether Gallformers holds that plant; with nothing in WCVP, links to
-  search POWO and IPNI in a new tab, and (given `new_plant`) to create the
-  plant (`review_new_plant/1`). `host` is nil while it is read.
+  search POWO and IPNI in a new tab. `host` is nil while it is read.
   """
   attr :id, :string, required: true
   attr :written, :string, required: true
   attr :host, :map, default: nil
-
-  attr :new_plant, :map,
-    default: nil,
-    doc: "the plant to create when WCVP has nothing (`review_new_plant/1`'s `prefill`)"
 
   attr :line, :boolean,
     default: false,
@@ -713,7 +708,6 @@ defmodule GallformersWeb.ReviewComponents do
           >
             IPNI ↗
           </a>
-          <.review_new_plant :if={@new_plant} id={"#{@id}-new-plant"} prefill={@new_plant} />
         <% true -> %>
           {wcvp_text(@host, @written)}
           <a
@@ -727,42 +721,6 @@ defmodule GallformersWeb.ReviewComponents do
       <% end %>
     </.notice>
     """
-  end
-
-  @doc """
-  A Host neither Gallformers nor WCVP holds: a link to the taxonomy
-  admin's New Taxon page, in a new tab, started with the plant `prefill`
-  (`%{name, rank, parent_id}`, any nil; always Plantae). The question's
-  plant search then finds the plant created there.
-  """
-  attr :id, :string, required: true
-  attr :prefill, :map, required: true
-
-  def review_new_plant(assigns) do
-    ~H"""
-    <p id={@id} data-role="new-plant" class="text-ui text-ink-2">
-      Not in Gallformers or WCVP?
-      <a href={new_plant_href(@prefill)} target="_blank" rel="noopener">
-        Create a new plant ↗
-      </a>
-      (opens in a new tab), then search for it here.
-    </p>
-    """
-  end
-
-  @doc "The New Taxon page started with the plant `prefill` (`review_new_plant/1`)."
-  def new_plant_href(prefill) do
-    query =
-      for {key, value} <- [
-            name: prefill[:name],
-            rank: prefill[:rank],
-            kingdom: "Plantae",
-            parent_id: prefill[:parent_id]
-          ],
-          value not in [nil, ""],
-          do: {key, value}
-
-    ~p"/admin/taxonomy/new?#{query}"
   end
 
   defp wcvp_text(host, written) do
@@ -1765,8 +1723,7 @@ defmodule GallformersWeb.ReviewComponents do
   `follow` shows "Use this", sending `on_pick` with `phx-value-use="1"`
   (decide now); one with a `follow` shows `open_label` ("Search…"),
   sending `on_pick` without it, which picks the option and opens its
-  `follow`; one with an `href` is a link to it, opened in a new tab ("Add
-  a new plant": `open_label` "Add… ↗"). The recommended option is marked
+  `follow`. The recommended option is marked
   "Suggested" and its button is the primary one.
   """
   attr :id, :string, required: true
@@ -1790,10 +1747,6 @@ defmodule GallformersWeb.ReviewComponents do
   attr :open_label, :string,
     default: "Search…",
     doc: "with `use`, the button of an option that needs input first"
-
-  attr :href, :string,
-    default: nil,
-    doc: "with `use`, a page that answers it elsewhere, opened in a new tab by `open_label`"
 
   slot :extra, doc: "what it shows besides, under it whether chosen or not (a comparison)"
   slot :follow, doc: "the input the option needs, shown once chosen"
@@ -1830,11 +1783,7 @@ defmodule GallformersWeb.ReviewComponents do
           <span :if={@tally} data-role="tally" class="text-meta text-muted">{@tally}</span>
           <span :if={!@tally and @recommended and @by} class="text-meta text-muted">{@by}</span>
         </div>
-        <.button :if={@href} class="shrink-0" href={@href} target="_blank" rel="noopener">
-          {@open_label}
-        </.button>
         <.button
-          :if={!@href}
           variant={if @recommended, do: "primary", else: "default"}
           class="shrink-0"
           phx-click={@on_pick}

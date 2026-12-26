@@ -26,7 +26,7 @@ Part of the [component catalog](../components.md): what each component is for an
 | `review_voices`, `review_definitions`, `review_term_gall` | The checker's and producer's cases ("Why it was flagged", "Why it was kept"); the values in play; one Gall a Trait term covers. |
 | `review_comparison`, `review_gall_comparison` | A name several species hold, compared; a candidate Gall against the Source. |
 | `review_identity`, `review_alias` | A taxon answer's identity line; whether it holds the Source's name. |
-| `review_wcvp_panel`, `review_new_plant` | What WCVP holds for a Host name; creating a plant nobody holds. |
+| `review_wcvp_panel` | What WCVP holds for a Host name. |
 | `review_segmented` | A small row of radio choices for a follow-up. |
 | `review_stat`, `review_tag`, `review_progress` | A count in a Source's summary; a neutral `chip`; a segmented `progress_bar`. |
 | `review_disclosure`, `review_technical` | Details behind a summary line; refs and codes, for debugging. |

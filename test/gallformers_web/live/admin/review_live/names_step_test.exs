@@ -98,25 +98,6 @@ defmodule GallformersWeb.Admin.ReviewLive.NamesStepTest do
     view |> element("##{id}") |> render_click()
   end
 
-  # The query of the "Create a new plant" link in `selector`, which opens
-  # the New Taxon page in a new tab.
-  defp new_plant_query(view, selector) do
-    link = "#{selector} a[target=_blank][rel=noopener]"
-    assert has_element?(view, link, "Create a new plant ↗")
-
-    uri =
-      view
-      |> element(link, "Create a new plant")
-      |> render()
-      |> LazyHTML.from_fragment()
-      |> LazyHTML.attribute("href")
-      |> List.first()
-      |> URI.parse()
-
-    assert uri.path == "/admin/taxonomy/new"
-    URI.decode_query(uri.query)
-  end
-
   defp item(package, name) do
     Enum.find(Import.list_queue_items(package), &(&1.subject["name_as_written"] == name))
   end
@@ -282,17 +263,21 @@ defmodule GallformersWeb.Admin.ReviewLive.NamesStepTest do
       item = item(package, "Fixtnovandricus novus")
       {:ok, view, _html} = step(conn, package)
       open_row(view, item)
-      choose(view, item, "It's new: create Fixtnovandricus novus")
+      choose(view, item, "Add it by hand…")
 
+      assert has_element?(
+               view,
+               "#item-#{item.id}-picker-name[value='Fixtnovandricus novus']"
+             )
+
+      assert has_element?(view, "#item-#{item.id}-picker-rank option[value=species][selected]")
       assert has_element?(view, "#item-#{item.id}-picker-selected", "Fixtnovandricus")
 
       assert has_element?(
                view,
                "#item-#{item.id}-effect",
-               "Adds a new species to the tree. It goes under Fixtnovandricus."
+               "Adds this species under Fixtnovandricus."
              )
-
-      refute has_element?(view, "#item-#{item.id}-effect", "taxonomy admin")
 
       view |> element("#item-#{item.id}-decide") |> render_click()
       assert render(view) =~ "Decision recorded."
@@ -303,12 +288,6 @@ defmodule GallformersWeb.Admin.ReviewLive.NamesStepTest do
                Import.get_queue_item!(item.id).decision
 
       assert Gallformers.Taxa.get_taxon!(id).parent_id == parent_id
-
-      assert has_element?(
-               view,
-               "#item-#{item.id}-row [data-role=answer]",
-               "Created under Fixtnovandricus"
-             )
     end
 
     test "under the genus of that name, though another genus has it as a synonym",
@@ -320,14 +299,57 @@ defmodule GallformersWeb.Admin.ReviewLive.NamesStepTest do
       item = item(package, "Fixtnovandricus novus")
       {:ok, view, _html} = step(conn, package)
       open_row(view, item)
-      choose(view, item, "It's new: create Fixtnovandricus novus")
+      choose(view, item, "Add it by hand…")
       assert has_element?(view, "#item-#{item.id}-picker-selected", "Fixtnovandricus")
 
       view |> element("#item-#{item.id}-decide") |> render_click()
       assert Import.get_queue_item!(item.id).decision["parent_id"] == genus.id
     end
 
-    test "a new genus's place is searched among the ranks above it; none picked, unplaced",
+    test "a genus we don't hold is added with it, under the taxon found", %{conn: conn} do
+      family = taxon_fixture(name: "Fixtnovidae", rank: :family, kingdom: "Animalia")
+      package = new_name_package!("Fixtunheldus novus")
+      item = item(package, "Fixtunheldus novus")
+      {:ok, view, _html} = step(conn, package)
+      open_row(view, item)
+      choose(view, item, "Add it by hand…")
+
+      assert has_element?(
+               view,
+               "#item-#{item.id}-picker-hand [data-role=adds-genus]",
+               "Fixtunheldus"
+             )
+
+      assert has_element?(
+               view,
+               "#item-#{item.id}-effect",
+               "Find where Fixtunheldus goes: the taxon it is placed under."
+             )
+
+      view
+      |> with_target("#item-row-#{item.id}")
+      |> render_hook("search_parent", %{"value" => "Fixtnov"})
+
+      view |> element("#item-#{item.id}-picker-results button", "Fixtnovidae") |> render_click()
+
+      assert has_element?(
+               view,
+               "#item-#{item.id}-effect",
+               "Adds the genus Fixtunheldus under Fixtnovidae, and this species in it."
+             )
+
+      view |> element("#item-#{item.id}-decide") |> render_click()
+
+      assert %{"genus" => %{"parent_id" => parent_id}, "taxon_id" => id} =
+               Import.get_queue_item!(item.id).decision
+
+      assert parent_id == family.id
+      new_genus = Taxa.get_taxon!(Taxa.get_taxon!(id).parent_id)
+      assert Taxa.accepted_name(new_genus) == "Fixtunheldus"
+      assert new_genus.parent_id == family.id
+    end
+
+    test "a new genus's place is searched among the ranks above it, and needed",
          %{conn: conn} do
       family = taxon_fixture(name: "Fixtorymidae", rank: :family, kingdom: "Animalia")
       _genus = taxon_fixture(name: "Fixtorymella", rank: :genus, kingdom: "Animalia")
@@ -335,16 +357,11 @@ defmodule GallformersWeb.Admin.ReviewLive.NamesStepTest do
       torymus = item(package, "Torymus")
       {:ok, view, _html} = step(conn, package)
       open_row(view, torymus)
-      choose(view, torymus, "It's new: create Torymus")
+      choose(view, torymus, "Add it by hand…")
 
       refute has_element?(view, "#item-#{torymus.id}-picker-selected")
-      refute has_element?(view, "#item-#{torymus.id}-decide[disabled]")
-
-      assert has_element?(
-               view,
-               "#item-#{torymus.id}-effect",
-               "so it is added unplaced: place it in the tree from the taxonomy admin after."
-             )
+      assert has_element?(view, "#item-#{torymus.id}-decide[disabled]")
+      assert has_element?(view, "#item-#{torymus.id}-effect", "Find the taxon it goes under.")
 
       view
       |> with_target("#item-row-#{torymus.id}")
@@ -355,7 +372,12 @@ defmodule GallformersWeb.Admin.ReviewLive.NamesStepTest do
       refute has_element?(view, "#{results} button", "Fixtorymella")
 
       view |> element("#{results} button", "Fixtorymidae") |> render_click()
-      assert has_element?(view, "#item-#{torymus.id}-effect", "It goes under Fixtorymidae.")
+
+      assert has_element?(
+               view,
+               "#item-#{torymus.id}-effect",
+               "Adds this genus under Fixtorymidae."
+             )
 
       view |> element("#item-#{torymus.id}-decide") |> render_click()
       assert render(view) =~ "Decision recorded."
@@ -413,10 +435,10 @@ defmodule GallformersWeb.Admin.ReviewLive.NamesStepTest do
       assert has_element?(
                view,
                "#item-#{item.id}-more",
-               "1 more possible match: choose “Another taxon” to see them all"
+               "1 more possible match: choose “Find it…” to see them all"
              )
 
-      choose(view, item, "Another taxon…")
+      choose(view, item, "Find it…")
 
       assert has_element?(view, "#item-#{item.id}-picker-results button", "Candidus delta")
     end
@@ -507,9 +529,10 @@ defmodule GallformersWeb.Admin.ReviewLive.NamesStepTest do
 
       assert labels == [
                "A section of Quercus",
-               "Another plant…",
                "Only the genus: Quercus",
-               "Leave this Host out"
+               "Find it…",
+               "Add it by hand…",
+               "Leave it out"
              ]
 
       choose(view, host, "A section of Quercus")
@@ -555,7 +578,7 @@ defmodule GallformersWeb.Admin.ReviewLive.NamesStepTest do
       assert Import.get_queue_item!(host.id).decision == %{"taxon_id" => genus.id}
     end
 
-    test "in neither Gallformers nor WCVP: a link to create the plant in a new tab, prefilled",
+    test "in neither Gallformers nor WCVP: added by hand from the Source's review, prefilled",
          %{conn: conn} do
       genus = plant_fixture(name: "Fixtrubus#{System.unique_integer([:positive])}", rank: :genus)
       # Another genus's synonym of the same name doesn't put it in doubt.
@@ -568,33 +591,32 @@ defmodule GallformersWeb.Admin.ReviewLive.NamesStepTest do
       open_row(view, host)
       render_async(view)
 
-      panel = "#item-#{host.id}-wcvp"
-      assert has_element?(view, panel, "Not in Gallformers or WCVP?")
+      refute has_element?(view, "#item-#{host.id}-wcvp a", "Create a new plant")
+      choose(view, host, "Add it by hand…")
 
-      expected = %{
-        "name" => written,
-        "rank" => "variety",
-        "kingdom" => "Plantae",
-        "parent_id" => "#{genus.id}"
-      }
+      picker = "#item-#{host.id}-picker"
+      assert has_element?(view, "#{picker}-name[value='#{written}']")
+      assert has_element?(view, "#{picker}-rank option[value=variety][selected]")
+      assert has_element?(view, "#{picker}-selected", Taxa.accepted_name(genus))
 
-      assert new_plant_query(view, panel) == expected
+      # This page has no map to draw its range on.
+      assert has_element?(view, "#item-#{host.id}-decide[disabled]")
 
-      choose(view, host, "Another plant…")
-      follow = "#item-#{host.id}-choices [data-role=new-plant]"
-      assert has_element?(view, follow, "(opens in a new tab), then search for it here.")
-      assert new_plant_query(view, follow) == expected
+      assert has_element?(
+               view,
+               "#item-#{host.id}-effect",
+               "Add it from the Source's review, where its range can be drawn."
+             )
     end
 
-    test "the link writes out an abbreviated genus with the batch's", %{conn: conn} do
+    test "adding it by hand writes out an abbreviated genus with the batch's", %{conn: conn} do
       %{package: package} = gall_package!("A. fixtlobata")
       host = item(package, "A. fixtlobata")
       {:ok, view, _html} = step(conn, package)
       open_row(view, host)
-      render_async(view)
+      choose(view, host, "Add it by hand…")
 
-      assert %{"name" => "Andricus fixtlobata", "rank" => "species"} =
-               new_plant_query(view, "#item-#{host.id}-wcvp")
+      assert has_element?(view, "#item-#{host.id}-picker-name[value='Andricus fixtlobata']")
     end
 
     test "the plant search finds a plant created after the page opened", %{conn: conn} do
@@ -602,7 +624,7 @@ defmodule GallformersWeb.Admin.ReviewLive.NamesStepTest do
       host = item(package, "Fixtrubus villosus var. frondosus")
       {:ok, view, _html} = step(conn, package)
       open_row(view, host)
-      choose(view, host, "Another plant…")
+      choose(view, host, "Find it…")
 
       plant = plant_fixture(name: "Fixtrubus frondosus")
 

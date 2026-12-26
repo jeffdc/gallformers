@@ -191,8 +191,8 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
   end
 
   # The one-click answer labelled `label` on the current card.
-  defp use_answer(view, label) do
-    id = current_id(view)
+  defp use_answer(view, label, id \\ nil) do
+    id = id || current_id(view)
 
     option =
       view
@@ -274,7 +274,7 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
       package = awaiting!()
       {:ok, view, _html} = review(conn, package)
 
-      id = use_answer(view, "Leave this Host out")
+      id = use_answer(view, "Leave it out")
 
       assert Import.get_queue_item!(String.to_integer(id)).status == :decided
       assert has_element?(view, "#saved", "Saved:")
@@ -619,32 +619,113 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
     end
   end
 
-  describe "a name we don't have" do
-    test "adding it as new says Add it…, what it does said once", %{conn: conn} do
+  describe "adding a name by hand" do
+    test "a taxon: its name and rank in place, Use this waiting for where it goes",
+         %{conn: conn} do
+      family = taxon_fixture(name: "Fixtorymidae", rank: :family, kingdom: "Animalia")
       package = awaiting!()
-      item = Enum.find(open_items(package), &(&1.kind == :unresolved_name))
+      item = Enum.find(open_items(package), &(&1.subject["name_as_written"] == "Torymus"))
       {:ok, view, _html} = review(conn, package, "?view=all")
       view |> element("#row-#{item.id} button") |> render_click()
-
       card = "#q-#{item.id}"
 
-      option =
-        view
-        |> render()
-        |> LazyHTML.from_fragment()
-        |> LazyHTML.query("#{card} [id^='q-#{item.id}-c']")
-        |> Enum.filter(&(&1 |> LazyHTML.attribute("id") |> hd() |> String.match?(~r/-c\d+$/)))
-        |> Enum.find(&(LazyHTML.text(&1) =~ "It's new"))
+      assert has_element?(view, "#{card} button", "Add it…")
+      use_answer(view, "Add it by hand…", item.id)
 
-      [choice] = option |> LazyHTML.query("button") |> LazyHTML.attribute("phx-value-choice")
-      button = "#{card} button[phx-value-choice='#{choice}']"
-      assert has_element?(view, button, "Add it…")
+      assert has_element?(view, "#{card} input[name=name][value=Torymus]")
+      assert has_element?(view, "#{card} select[name=rank] option[value=genus][selected]")
+      assert has_element?(view, "#{card} [data-role=effect]", "Find the taxon it goes under.")
+      assert has_element?(view, "#{card} button[phx-click=decide][disabled]")
 
-      view |> element(button) |> render_click()
-      # What it does is said once, under Use this, not also above the search.
+      view |> with_target(card) |> render_hook("search_parent", %{"value" => "Fixtorym"})
+
+      view
+      |> element("#{card} [data-typeahead-results] button", "Fixtorymidae")
+      |> render_click()
+
+      # What it does is said once, under Use this.
       follow = view |> element("#{card} [data-role=follow]") |> render()
-      assert length(String.split(follow, "Adds a new species to the tree.")) == 2
-      refute follow =~ ~s(data-role="note")
+      assert length(String.split(follow, "Adds this genus under Fixtorymidae.")) == 2
+
+      view |> element("#{card} button[phx-click=decide]") |> render_click()
+
+      parent_id = family.id
+
+      assert %{"new" => true, "rank" => "genus", "parent_id" => ^parent_id, "taxon_id" => id} =
+               Import.get_queue_item!(item.id).decision
+
+      assert Gallformers.Taxa.get_taxon!(id).parent_id == parent_id
+    end
+
+    test "a family waits for where it goes too: nothing is added unplaced", %{conn: conn} do
+      order = taxon_fixture(name: "Fixtdiptera", rank: :order, kingdom: "Animalia")
+      package = awaiting!()
+      item = Enum.find(open_items(package), &(&1.subject["name_as_written"] == "Torymus"))
+
+      {:ok, _} =
+        item
+        |> Ecto.Changeset.change(
+          subject: %{item.subject | "name_as_written" => "Fixtsyrphidae", "rank" => "family"}
+        )
+        |> Repo.update()
+
+      {:ok, view, _html} = review(conn, package, "?view=all")
+      view |> element("#row-#{item.id} button") |> render_click()
+      card = "#q-#{item.id}"
+      use_answer(view, "Add it by hand…", item.id)
+
+      assert has_element?(view, "#{card} select[name=rank] option[value=family][selected]")
+      assert has_element?(view, "#{card} [data-role=effect]", "Find the taxon it goes under.")
+      assert has_element?(view, "#{card} button[phx-click=decide][disabled]")
+
+      view |> with_target(card) |> render_hook("search_parent", %{"value" => "Fixtdipt"})
+      view |> element("#{card} [data-typeahead-results] button", "Fixtdiptera") |> render_click()
+      view |> element("#{card} button[phx-click=decide]") |> render_click()
+
+      parent_id = order.id
+
+      assert %{"rank" => "family", "parent_id" => ^parent_id} =
+               Import.get_queue_item!(item.id).decision
+    end
+
+    test "a Host: its range drawn on the map, under the genus its name gives", %{conn: conn} do
+      genus =
+        plant_fixture(name: "Fixtquercus#{System.unique_integer([:positive])}", rank: :genus)
+
+      name = "#{Gallformers.Taxa.accepted_name(genus)} lobata"
+      package = awaiting!()
+      host = Enum.find(open_items(package), &(&1.kind == :unresolved_host))
+      {:ok, view, _html} = review(conn, package)
+      card = "#q-#{host.id}"
+
+      use_answer(view, "Add it by hand…", host.id)
+      assert has_element?(view, "#{card} input[name=name][value='Q. lobata']")
+      assert has_element?(view, "#{card} #host-range-map")
+
+      view
+      |> element("#{card} form[phx-change=new_change]")
+      |> render_change(%{"name" => name, "rank" => "species"})
+
+      assert has_element?(view, "#{card} [data-role=effect]", "Draw its range on the map.")
+
+      render_click(view, "toggle_region", %{"code" => "US-CA"})
+
+      assert has_element?(
+               view,
+               "#{card} [data-role=effect]",
+               "Adds this species under #{Gallformers.Taxa.accepted_name(genus)}, with a range of 1 place."
+             )
+
+      view |> element("#{card} button[phx-click=decide]") |> render_click()
+
+      assert %{"new" => true, "name" => ^name, "taxon_id" => id} =
+               Import.get_queue_item!(host.id).decision
+
+      plant = Gallformers.Taxa.get_taxon!(id)
+      assert plant.parent_id == genus.id
+
+      assert [%{code: "US-CA"}] =
+               Gallformers.Ranges.get_places_for_taxon_with_precision(plant.id)
     end
   end
 

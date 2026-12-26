@@ -13,13 +13,12 @@
   "test/gallformers/catalog/gall_page_test.exs + test/gallformers/catalog/identify_test.exs": 2,
   "test/gallformers/catalog/pending_terms_test.exs + test/gallformers/catalog/term_usage_test.exs": 2,
   "test/gallformers/import/fact_edits_test.exs + test/gallformers/import/proposals_test.exs": 2,
-  "test/gallformers/import/name_decisions_test.exs + test/gallformers/import/undo_test.exs": 2,
   "test/gallformers/import/host_suggestions_test.exs + test/gallformers/import/review_context_test.exs": 2,
   "test/gallformers/import/intake_test.exs + test/gallformers/import/worker_test.exs": 2,
+  "test/gallformers/import/name_decisions_test.exs + test/gallformers/import/undo_test.exs": 2,
   "test/gallformers/import/split_questions_test.exs + test/gallformers/import/undo_questions_test.exs + test/gallformers/taxa/sync_test.exs": 3,
   "test/gallformers/import/undo_questions_test.exs + test/gallformers_web/live/admin/review_live/undo_test.exs": 2,
   "test/gallformers_web/live/admin/review_live/disputes_step_test.exs + test/gallformers_web/live/admin/review_live/galls_step_test.exs + test/gallformers_web/live/admin/review_live/names_step_test.exs + test/gallformers_web/live/admin/review_live/question_test.exs + test/gallformers_web/live/admin/review_live/trait_terms_test.exs": 5,
   "test/gallformers_web/live/admin/review_live/galls_step_test.exs + test/gallformers_web/live/admin/review_live/question_card_test.exs": 6,
-  "test/gallformers_web/live/admin/review_live/question_card_test.exs + test/gallformers_web/live/admin/review_live/review_test.exs": 2,
   "test/gallformers_web/live/admin/review_live/review_test.exs + test/gallformers_web/live/admin/review_live/step_test.exs": 2
 }

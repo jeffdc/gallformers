@@ -1,7 +1,7 @@
 defmodule GallformersWeb.Admin.ReviewLive.InatTest do
   @moduledoc """
   A review question answered with a taxon from iNaturalist (matter `cb28`
-  Task 6): the question's own search ("Another plant…", "Another taxon…")
+  Task 6): the question's own search ("Find it…", "Find it…")
   lists iNaturalist's taxa beside ours (and, for a Host, WCVP's), a Host's
   Gallformers group lists genera and sections too; "Look at it" opens the
   import panel in the rail's place; bringing the taxon in answers the
@@ -70,7 +70,7 @@ defmodule GallformersWeb.Admin.ReviewLive.InatTest do
     view
   end
 
-  # Opens the card's answer labelled `label` ("Another plant…").
+  # Opens the card's answer labelled `label` ("Find it…").
   defp choose(view, item, label) do
     value =
       view
@@ -109,7 +109,7 @@ defmodule GallformersWeb.Admin.ReviewLive.InatTest do
 
   # The Host question's search, and the panel open on Arguti.
   defp look_at_arguti(view, host) do
-    choose(view, host, "Another plant…")
+    choose(view, host, "Find it…")
     search(view, host, "plant", "Rubus pensilvanicus")
 
     view
@@ -120,7 +120,7 @@ defmodule GallformersWeb.Admin.ReviewLive.InatTest do
   end
 
   describe "a Host question" do
-    test "“Another plant…” searches Gallformers, WCVP and iNaturalist; sections and genera are ours too",
+    test "“Find it…” searches Gallformers, WCVP and iNaturalist; sections and genera are ours too",
          %{conn: conn} do
       %{rubus: rubus} = rubus_tree()
       section = plant_fixture(rank: :section, name: "Rubus", parent: rubus)
@@ -129,7 +129,7 @@ defmodule GallformersWeb.Admin.ReviewLive.InatTest do
       view = open(conn, package, host)
 
       assert render(view) =~ "Search Gallformers, WCVP and iNaturalist by name."
-      choose(view, host, "Another plant…")
+      choose(view, host, "Find it…")
       assert has_element?(view, "#q-#{host.id} label", "Find a plant by name")
 
       search(view, host, "plant", "Rubus pensilvanicus")
@@ -160,7 +160,7 @@ defmodule GallformersWeb.Admin.ReviewLive.InatTest do
       package = delivered!()
       host = item(package, :unresolved_host, "Rubus villosus var. frondosus")
       view = open(conn, package, host)
-      choose(view, host, "Another plant…")
+      choose(view, host, "Find it…")
 
       search(view, host, "plant", "Wcvptestus")
       texts = result_texts(view, host)
@@ -185,7 +185,7 @@ defmodule GallformersWeb.Admin.ReviewLive.InatTest do
       package = delivered!()
       host = item(package, :unresolved_host, "Rubus villosus var. frondosus")
       view = open(conn, package, host)
-      choose(view, host, "Another plant…")
+      choose(view, host, "Find it…")
       search(view, host, "plant", "R. ursinus")
 
       assert has_element?(
@@ -200,7 +200,7 @@ defmodule GallformersWeb.Admin.ReviewLive.InatTest do
       package = delivered!()
       host = item(package, :unresolved_host, "Rubus villosus var. frondosus")
       view = open(conn, package, host)
-      choose(view, host, "Another plant…")
+      choose(view, host, "Find it…")
 
       stub_inat_down()
       search(view, host, "plant", "Rubus")
@@ -221,7 +221,7 @@ defmodule GallformersWeb.Admin.ReviewLive.InatTest do
       view = open(conn, package, host)
 
       assert has_element?(view, "[data-role=answered]")
-      choose(view, host, "Another plant…")
+      choose(view, host, "Find it…")
       search(view, host, "plant", "Rubus pensilvanicus")
 
       view
@@ -315,7 +315,7 @@ defmodule GallformersWeb.Admin.ReviewLive.InatTest do
       host = item(package, :unresolved_host, "Rubus villosus var. frondosus")
       view = open(conn, package, host)
 
-      choose(view, host, "Another plant…")
+      choose(view, host, "Find it…")
       search(view, host, "plant", "Rubus pensilvanicus")
 
       view
@@ -336,14 +336,14 @@ defmodule GallformersWeb.Admin.ReviewLive.InatTest do
   end
 
   describe "a name we don't have" do
-    test "“Another taxon…” searches Gallformers and iNaturalist; Add answers it with the taxon",
+    test "“Find it…” searches Gallformers and iNaturalist; Add answers it with the taxon",
          %{conn: conn} do
       package = delivered!()
       torymus = item(package, :unresolved_name, "Torymus")
       view = open(conn, package, torymus)
 
       assert render(view) =~ "Search Gallformers and iNaturalist by name."
-      choose(view, torymus, "Another taxon…")
+      choose(view, torymus, "Find it…")
       search(view, torymus, "taxon", "Syrphidae")
 
       assert result_texts(view, torymus) =~

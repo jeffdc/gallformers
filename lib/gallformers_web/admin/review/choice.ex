@@ -13,8 +13,9 @@ defmodule GallformersWeb.Admin.Review.Choice do
       when the Source is right, `:generation`: the generation of a Gall to create, `:reason`: why a
       taxonomic statement is declined (a reason, required), `{:trait_values,
       trait}`: several values of a Trait, `:keep_galls`: which Galls a
-      group of identical disputes is kept for, `{:parent, rank}`: the
-      taxon a new taxon of `rank` goes under, or none, `{:reading, name}`: the
+      group of identical disputes is kept for, `{:new, kind}`: a
+      taxon added by hand (`:plant` or `:taxon`), its name, rank, parent
+      and a plant's range, `{:reading, name}`: the
       plant a Host dispute's Host name means, kept so, `:section`: one of
       `sections`, for a Host named by a common name) and
       `Questions.picked_decision/2` builds the map from the pick; `as` is
@@ -41,8 +42,8 @@ defmodule GallformersWeb.Admin.Review.Choice do
     * `pending` — the backend doesn't take this decision yet (`6611`
       Task 3): hide it until it does.
     * `inat` — a `:plant` or `:taxon` choice whose search also lists
-      iNaturalist's taxa, to bring one in and answer with it ("Another
-      plant…", "Another taxon…", matter `cb28`).
+      iNaturalist's taxa, to bring one in and answer with it ("Find it…",
+      matter `cb28`).
 
     * `only` — what a `:taxon` choice's search is kept to (options of
       `GallformersWeb.Choices.taxa/2`: "Only the genus…" finds plant genera).
@@ -59,8 +60,11 @@ defmodule GallformersWeb.Admin.Review.Choice do
       description: {source_text, gall_text}, meta, quoted_in, path}`.
     * `tags` — short labels beside it (`%{text, kind: :best | :conflict}`).
     * `generations` — for a `:generation` choice, `%{value, held}` each.
-    * `prefill` — for a `{:parent, rank}` choice, the taxon picked to
-      start with (`%{id, name}`: the tree's genus of a new species).
+    * `prefill` — for a `{:new, kind}` choice, what its form starts with:
+      `%{name, written, rank, parent}`, `name` the Source's spelling written
+      out (nil for a common name, whose scientific name is written by
+      hand), `written` the Source's words, `parent` the genus the tree
+      holds by the name's first word (`%{id, name}`, or nil).
     * `note` — a line under the follow-up once chosen (where a new taxon
       goes in the tree).
     * `effects` — for a `:tree` choice, what each pick does (`:split`,
@@ -107,7 +111,7 @@ defmodule GallformersWeb.Admin.Review.Choice do
           | {:trait_value, String.t()}
           | {:trait_values, String.t()}
           | :missed_statement
-          | {:parent, Gallformers.Taxa.Rank.t()}
+          | {:new, :plant | :taxon}
           | {:reading, String.t()}
           | :section
 
@@ -124,7 +128,14 @@ defmodule GallformersWeb.Admin.Review.Choice do
           note: String.t() | nil,
           tally: String.t() | nil,
           effect: String.t() | nil,
-          prefill: %{id: integer(), name: String.t()} | nil,
+          prefill:
+            %{
+              name: String.t() | nil,
+              written: String.t() | nil,
+              rank: Gallformers.Taxa.Rank.t(),
+              parent: %{id: integer(), name: String.t()} | nil
+            }
+            | nil,
           values: [String.t()],
           effects: %{optional(atom()) => String.t()},
           tags: [%{text: String.t(), kind: :best | :conflict}],

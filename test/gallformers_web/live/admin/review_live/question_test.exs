@@ -174,7 +174,7 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionTest do
       open_row(view, item)
       refute has_element?(view, "#item-#{item.id}-picker")
 
-      choose(view, item, "Another taxon…")
+      choose(view, item, "Find it…")
 
       assert has_element?(
                view,
@@ -230,7 +230,7 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionTest do
       assert has_element?(view, "#section-which_taxon #item-#{item.id}", "Torymus")
 
       open_row(view, item)
-      choose(view, item, "Another taxon…")
+      choose(view, item, "Find it…")
 
       assert has_element?(view, "#item-#{item.id}-decide[disabled]")
       assert has_element?(view, "#item-#{item.id}-effect", "Pick a taxon from the search.")
@@ -259,7 +259,7 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionTest do
       {:ok, view, _html} = step(conn, package, "names")
 
       open_row(view, host)
-      choose(view, host, "Another plant…")
+      choose(view, host, "Find it…")
 
       view
       |> with_target("#item-row-#{host.id}")

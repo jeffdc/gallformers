@@ -33,7 +33,9 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   use GallformersWeb, :live_view
 
   alias Gallformers.Import
+  alias GallformersWeb.Admin.CountryDrillDown
   alias GallformersWeb.Admin.InatTaxonPanel
+  alias GallformersWeb.Admin.PowoDiffReview
   alias GallformersWeb.Admin.Review.Questions
   alias GallformersWeb.Admin.Review.Steps
   alias GallformersWeb.Admin.Review.Units
@@ -42,6 +44,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   alias GallformersWeb.Admin.ReviewLive.Loader
   alias GallformersWeb.Admin.ReviewLive.QuestionCard
   alias GallformersWeb.Admin.ReviewLive.SourcePage
+  alias GallformersWeb.Admin.TaxonomyLive.RangeEditor
   alias GallformersWeb.ReviewComponents
 
   import GallformersWeb.FactsComponents, only: [facts_view: 1]
@@ -72,7 +75,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
          open_missed: nil,
          deny_form: nil,
          preview: nil,
-         inat: nil
+         inat: nil,
+         range_item: nil
        )
        |> SourcePage.load()
        |> taxonomy_open()
@@ -241,6 +245,13 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   def handle_event("reader_" <> _ = event, params, socket),
     do: {:noreply, Document.handle_event(event, params, socket)}
 
+  # The range of a plant added by hand, drawn on the map in its card.
+  def handle_event(event, params, socket) when event in ~w(toggle_region toggle_country) do
+    if socket.assigns.range_item,
+      do: {:noreply, RangeEditor.handle_event(event, params, socket)},
+      else: {:noreply, socket}
+  end
+
   @impl true
   # A question's iNaturalist taxon: the import panel opens on it.
   def handle_info({Answer, {:inat_open, item_id, inat_id, matched}}, socket),
@@ -257,6 +268,17 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   # A second press of Add, once the first has answered the question.
   def handle_info({InatTaxonPanel, {:chosen, _chosen}}, socket), do: {:noreply, socket}
 
+  # A card adding a plant by hand: the map starts empty for it (the page
+  # holds one range at a time, the editor's ids being fixed).
+  def handle_info({QuestionCard, {:range, item_id}}, socket) do
+    socket =
+      if Map.has_key?(socket.assigns, :all_places), do: socket, else: RangeEditor.init(socket)
+
+    if socket.assigns.range_item == item_id,
+      do: {:noreply, socket},
+      else: {:noreply, socket |> RangeEditor.load([]) |> assign(range_item: item_id)}
+  end
+
   def handle_info({QuestionCard, {:inat_refused, reason}}, socket) do
     send_update(InatTaxonPanel, id: "inat-taxon", refused: reason)
     {:noreply, socket}
@@ -269,9 +291,30 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
     {:noreply,
      socket
      |> assign(saved: saved(entry, items), inat: nil)
-     |> assign(open_row: nil, open_hedge: nil, open_missed: nil)
+     |> assign(open_row: nil, open_hedge: nil, open_missed: nil, range_item: nil)
      |> SourcePage.load()
      |> preview()}
+  end
+
+  # The map's country drill-down, in a card adding a plant by hand.
+  def handle_info({module, _} = message, socket)
+      when module in [CountryDrillDown, PowoDiffReview] do
+    if socket.assigns.range_item,
+      do: {:noreply, RangeEditor.handle_info(message, socket)},
+      else: {:noreply, socket}
+  end
+
+  # The range the card adding a plant by hand draws: the editor's assigns,
+  # and its places as `Gallformers.Import.Queue` takes them.
+  defp card_range(%{range_item: nil}), do: nil
+
+  defp card_range(assigns) do
+    socket = %Phoenix.LiveView.Socket{assigns: assigns}
+
+    assigns
+    |> Map.take(~w(range_taxon_name range_entries all_places place_by_code in_range
+                   inherited_range introduced_range range_bounds)a)
+    |> Map.merge(%{item_id: assigns.range_item, entries: RangeEditor.entries_for_save(socket)})
   end
 
   @impl true
@@ -587,6 +630,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
               open_hedge={@open_hedge}
               open_missed={@open_missed}
               missed={@tally.missed}
+              range={card_range(assigns)}
             />
           <% else %>
             <.everything
@@ -597,6 +641,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
               definitions={@definitions}
               name={@name}
               documents={@documents}
+              range={card_range(assigns)}
             />
           <% end %>
         </div>
@@ -676,6 +721,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   attr :open_hedge, :any, default: nil
   attr :open_missed, :any, default: nil
   attr :missed, :integer, default: 0
+  attr :range, :map, default: nil, doc: "the range a card adding a plant by hand draws"
 
   defp unit(%{current: :hedges} = assigns) do
     assigns =
@@ -696,6 +742,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
       affects={[]}
       skip_key={nil}
       document={Document.for_item(@documents, @hedge.item)}
+      range={@range}
     />
     <ReviewComponents.review_card
       id="unit"
@@ -742,6 +789,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
       affects={[]}
       skip_key={nil}
       document={Document.for_item(@documents, @open.item)}
+      range={@range}
     />
     <ReviewComponents.review_card
       id="unit"
@@ -819,6 +867,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
       affects={affects(@preview, @entry.item.id)}
       skip_key={Units.key(@current)}
       document={Document.for_item(@documents, @entry.item)}
+      range={@range}
     />
     """
   end
@@ -838,6 +887,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   attr :definitions, :map, required: true
   attr :name, :string, required: true
   attr :documents, :map, required: true
+  attr :range, :map, default: nil, doc: "the range a card adding a plant by hand draws"
 
   defp everything(assigns) do
     assigns = assign(assigns, sections: open_sections(assigns.entries))
@@ -874,6 +924,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
               affects={affects(@preview, e.item.id)}
               skip_key={Units.key({:one, e.question.section, e})}
               document={Document.for_item(@documents, e.item)}
+              range={@range}
             />
           </:detail>
           <div :if={suggestion(e) != nil} class="flex justify-end pb-2">

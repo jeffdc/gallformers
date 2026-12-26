@@ -9,7 +9,8 @@ defmodule GallformersWeb.Choices do
     * Gallformers: `hosts/3` (the plants a Gall's Host may be: species and
       below, then genera, subgenera and sections), `plants/2` (species and
       below), `taxa/2` (of any rank and kingdom, or of some), `parents/3`
-      (what a taxon may go under), `galls/2`, and `places/3`. By accepted
+      (what a taxon may go under), `held_genus/2` (the genus a new
+      species' name starts with), `galls/2`, and `places/3`. By accepted
       name, synonym or common name, from two letters. `meta` is the rank and
       up to three aliases ("species · also Quercus borealis"), `id` the
       record's own, and a taxon has its `rank`;
@@ -113,6 +114,26 @@ defmodule GallformersWeb.Choices do
     ranks = Enum.filter(Rank.all(), fn rank -> Enum.all?(below, &Rank.below?(&1, rank)) end)
     taxa(query, Keyword.put(opts, :ranks, ranks))
   end
+
+  @doc """
+  The genus the tree holds by `name`'s first word (a name of two words or
+  more), as a parent to start a new taxon of that name under: `%{id,
+  name}`, or nil. `plant?` keeps it to plants.
+  """
+  @spec held_genus(String.t() | nil, boolean()) :: %{id: integer(), name: String.t()} | nil
+  def held_genus(name, plant?) when is_binary(name) do
+    with [genus, _ | _] <- String.split(name),
+         %{} = taxon <- Taxa.holder(genus, held_opts(plant?)) do
+      %{id: taxon.id, name: Taxa.accepted_name(taxon)}
+    else
+      _ -> nil
+    end
+  end
+
+  def held_genus(_name, _plant?), do: nil
+
+  defp held_opts(true), do: [rank: :genus, kingdom: "Plantae"]
+  defp held_opts(false), do: [rank: :genus]
 
   @doc """
   The Galls matching `query` by name, Inducer or Host. Options: `:limit`
