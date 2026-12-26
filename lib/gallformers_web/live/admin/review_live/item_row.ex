@@ -360,8 +360,8 @@ defmodule GallformersWeb.Admin.ReviewLive.ItemRow do
               id={"item-#{@item.id}-sides"}
               producer={@q.sides.producer}
               checker={@q.sides.checker}
-              producer_title="The producer kept it"
-              checker_title="A checker questioned it"
+              checker_title="Why it was flagged"
+              producer_title="Why it was kept"
             />
 
             <div

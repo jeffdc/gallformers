@@ -380,9 +380,9 @@ defmodule GallformersWeb.Admin.ReviewLive.DisputesStepTest do
     open_row(view, first)
 
     sides = "#item-#{first.id}-sides"
-    assert has_element?(view, sides, "The producer kept it")
+    assert has_element?(view, sides, "Why it was kept")
     assert has_element?(view, sides, "Ashmead uses oak for the genus.")
-    assert has_element?(view, sides, "A checker questioned it")
+    assert has_element?(view, sides, "Why it was flagged")
     assert has_element?(view, sides, "An unnamed oak is never paired with a scientific name.")
     refute has_element?(view, sides, "The red oak pairing is about another Gall.")
 

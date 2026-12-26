@@ -8,7 +8,7 @@ Part of the [component catalog](../components.md): what each component is for an
 
 | Component | Job |
 |---|---|
-| `review_card` | One unit of review, the one thing on the page: what it affects, the question, the Source's words, the answers. Kinds: question, batch, trait, hedges, facts. |
+| `review_card` | One unit of review, the one thing on the page: what it affects, the question, what to look for in the Source's words (`why`: a dispute's two sides), the Source's words, the answers. Kinds: question, batch, trait, hedges, facts. |
 | `review_rail` | Beside it: the Source, progress, stages, what's next, Approve and Deny. |
 | `review_option` | One answer as a `radio_card`; with `use`, taken in one click. Also "Based on which Source?". |
 | `review_value_list` | A Trait's values with their definitions, to choose from. |
@@ -23,7 +23,7 @@ Part of the [component catalog](../components.md): what each component is for an
 | `review_decide_bar`, `review_decided` | Decide; what was decided, and by whom. |
 | `review_notes`, `review_note_list` | A question's notes and the box to add one. |
 | `review_chips` | What a Gallformers note adds and set aside. |
-| `review_voices`, `review_definitions`, `review_term_gall` | The producer's and checker's cases; the values in play; one Gall a Trait term covers. |
+| `review_voices`, `review_definitions`, `review_term_gall` | The checker's and producer's cases ("Why it was flagged", "Why it was kept"); the values in play; one Gall a Trait term covers. |
 | `review_comparison`, `review_gall_comparison` | A name several species hold, compared; a candidate Gall against the Source. |
 | `review_identity`, `review_alias` | A taxon answer's identity line; whether it holds the Source's name. |
 | `review_wcvp_panel`, `review_new_plant` | What WCVP holds for a Host name; creating a plant nobody holds. |

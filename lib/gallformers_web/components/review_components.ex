@@ -388,9 +388,9 @@ defmodule GallformersWeb.ReviewComponents do
   end
 
   @doc """
-  The producer's and the checker's cases, side by side: each one's
-  position in a sentence (titled "The producer kept it", "A checker
-  questioned it"), or the full arguments.
+  The checker's and the producer's cases, side by side, the checker's
+  first since the producer answers it: each one's position in a sentence
+  (titled "Why it was flagged", "Why it was kept"), or the full arguments.
   """
   attr :id, :string, default: nil
   attr :checker, :list, default: []
@@ -403,14 +403,14 @@ defmodule GallformersWeb.ReviewComponents do
     <div :if={@checker != [] or @producer != []} id={@id} class="grid md:grid-cols-2 gap-3">
       <.panel>
         <div class="text-ui text-ink-2">
-          <h4 class="mb-1 text-meta font-semibold text-muted">{@producer_title}</h4>
-          <p :for={text <- @producer}>{text}</p>
+          <h4 class="mb-1 text-meta font-semibold text-muted">{@checker_title}</h4>
+          <p :for={text <- @checker}>{text}</p>
         </div>
       </.panel>
       <.panel>
         <div class="text-ui text-ink-2">
-          <h4 class="mb-1 text-meta font-semibold text-muted">{@checker_title}</h4>
-          <p :for={text <- @checker}>{text}</p>
+          <h4 class="mb-1 text-meta font-semibold text-muted">{@producer_title}</h4>
+          <p :for={text <- @producer}>{text}</p>
         </div>
       </.panel>
     </div>
@@ -1487,7 +1487,8 @@ defmodule GallformersWeb.ReviewComponents do
     * `:question` and `:trait`: the kind of question (`section`, with
       "needed before you can approve" when it `holds`), **Affects** (`affects`:
       `%{name, undescribed, what}`), the question (`heading`, `scope`), the
-      Source's words (`quotes`: `%{text, where}`, two at most, each a
+      Source's words (`quotes`: `%{text, where}`, two at most, after what to
+      look for in them, the `why` slot, each a
       `review_quote` with the `excerpt`, `passage` and `item` it carries, its
       passage showing when `open`), earlier
       `notes`, the answers (the inner block) and a footer: Add a note…
@@ -1535,6 +1536,9 @@ defmodule GallformersWeb.ReviewComponents do
   attr :class, :any, default: nil, doc: "layout only"
   slot :inner_block
   slot :note, doc: "the open note box, under the footer; (`:facts`) a line under the heading"
+
+  slot :why,
+    doc: "(`:question`) what to look for in the quotes, before them (a dispute's two sides)"
 
   def review_card(%{kind: :batch} = assigns) do
     ticked = Enum.reject(assigns.rows, &(&1.id in assigns.unticked))
@@ -1684,6 +1688,7 @@ defmodule GallformersWeb.ReviewComponents do
 
       <h2 class="font-brand text-section text-ink text-wrap">{@heading}</h2>
       <p :if={@scope} class="text-body text-ink-2">{@scope}</p>
+      <div :if={@why != []} data-role="why" class="flex flex-col gap-2">{render_slot(@why)}</div>
       <.review_quote
         :for={quote <- Enum.take(@quotes, 2)}
         text={quote.text}

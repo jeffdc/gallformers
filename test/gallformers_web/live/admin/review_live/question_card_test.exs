@@ -148,6 +148,77 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCardTest do
     assert decided.decision["generation"] == "agamic"
   end
 
+  describe "a disputed statement" do
+    # g1's Host (f2) disputed: the checker's case and the producer's answer,
+    # each with a one-sentence summary.
+    defp host_dispute!(summaries? \\ true) do
+      finding =
+        %{
+          "batch" => "gall.json",
+          "id" => "f2",
+          "problem" => "unsupported",
+          "reason" => "The Host is only an unknown oak. The pairing is about another Gall.",
+          "suggestion" => "drop the Host",
+          "response" => %{
+            "decision" => "disagree",
+            "reason" => "The author uses oak for the genus throughout. He pairs it with Quercus."
+          }
+        }
+        |> then(fn f ->
+          if summaries?,
+            do:
+              f
+              |> Map.put("summary", "An unnamed oak is never paired with a scientific name.")
+              |> put_in(["response", "summary"], "The author uses oak for the genus."),
+            else: f
+        end)
+
+      gall =
+        batch()
+        |> unique_batch_id()
+        |> put_in(["taxa", Access.at(1), "name_as_written"], "Quercus lobata")
+
+      package = package(gall: gall) |> with_review([finding], responded: true) |> deliver!()
+      [dispute] = Import.list_queue_items(package, kind: :dispute)
+      {package, dispute}
+    end
+
+    test "why it was flagged and why it was kept come before the quotes, the full arguments below",
+         %{conn: conn} do
+      {package, dispute} = host_dispute!()
+      {:ok, view, _html} = review(conn, package, "?stage=disputes")
+      card = "#q-#{dispute.id}"
+      why = "#{card} [data-role=why]"
+
+      assert has_element?(view, "#{why} h4", "Why it was flagged")
+      assert has_element?(view, why, "An unnamed oak is never paired with a scientific name.")
+      assert has_element?(view, "#{why} h4", "Why it was kept")
+      assert has_element?(view, why, "The author uses oak for the genus.")
+
+      # The full arguments, in their own words, behind a disclosure.
+      assert has_element?(view, "#{why} details summary", "The full arguments")
+      assert has_element?(view, "#{why} details", "The pairing is about another Gall.")
+      assert has_element?(view, "#{why} details", "It suggests: drop the Host.")
+      assert has_element?(view, "#{why} details", "He pairs it with Quercus.")
+
+      # Flagged before kept, and both before the quotes.
+      text = view |> element(card) |> render() |> LazyHTML.from_fragment() |> LazyHTML.text()
+      {flagged, _} = :binary.match(text, "Why it was flagged")
+      {kept, _} = :binary.match(text, "Why it was kept")
+      {quote, _} = :binary.match(text, "Common on Q. lobata")
+      assert flagged < kept and kept < quote
+    end
+
+    test "with no summaries, each side's first sentence", %{conn: conn} do
+      {package, dispute} = host_dispute!(false)
+      {:ok, view, _html} = review(conn, package, "?stage=disputes")
+      why = "#q-#{dispute.id} [data-role=why]"
+
+      assert has_element?(view, why, "The Host is only an unknown oak.")
+      assert has_element?(view, why, "The author uses oak for the genus throughout.")
+    end
+  end
+
   describe "a dispute about a Trait term" do
     @words "The galls are ovoid and globular, attached by a small point."
 

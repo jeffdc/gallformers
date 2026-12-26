@@ -17,6 +17,11 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
   plant. Conflicts on generation and season."), the side-by-side behind
   "Compare".
 
+  A disputed statement says, before its quotes, why it was flagged (each
+  checker's position in a sentence) and why it was kept (the producer's
+  answer), so the curator knows what to look for in them; the full
+  arguments open below the two.
+
   A Trait term, or a dispute about one, is answered Gall by Gall: for each
   Gall, the Source's words, what the import pipeline made of them, and two
   choices, "Keep “…” as text" or "Map it to <trait> values", which opens
@@ -280,6 +285,22 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
           host={if is_map(@host), do: @host}
           line
         />
+        <:why :if={!@trait? and @q.sides}>
+          <ReviewComponents.review_voices
+            id={"#{@id}-sides"}
+            checker={@q.sides.checker}
+            producer={@q.sides.producer}
+            checker_title="Why it was flagged"
+            producer_title="Why it was kept"
+          />
+          <ReviewComponents.review_disclosure
+            :if={@q.voices && (@q.voices.checker != [] or @q.voices.producer != [])}
+            id={"#{@id}-arguments"}
+            summary="The full arguments"
+          >
+            <ReviewComponents.review_voices checker={@q.voices.checker} producer={@q.voices.producer} />
+          </ReviewComponents.review_disclosure>
+        </:why>
         <.trait_answers :if={@trait?} ctx={ctx(assigns)} />
         <.answers :if={!@trait?} ctx={ctx(assigns)} />
         <.notice :if={@error} kind={:danger}>{@error}</.notice>
