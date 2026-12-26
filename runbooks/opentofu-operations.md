@@ -97,7 +97,7 @@ tofu state list
 **Show details for a specific resource**:
 ```bash
 tofu state show aws_s3_bucket.images
-tofu state show aws_iam_user.litestream_gallformers   # name is historical
+tofu state show aws_iam_role.gallformers_backup
 ```
 
 **Show all outputs**:
@@ -229,7 +229,7 @@ infra/
 | `variables.tf` | Shared variables used across resources (region, project name, account ID, downdetector alert email, maintenance mode) |
 | `outputs.tf` | Values to expose after apply: the site distribution's domain, the ACM certificate ARN and validation records, the Route53 nameservers |
 | `s3.tf` | S3 bucket resources with versioning, policies, CORS, public access controls |
-| `iam.tf` | IAM users (`litestream-gallformers` (historical name), `s3-upload`) and policies |
+| `iam.tf` | IAM users (`s3-upload`, and `litestream-gallformers`, unused), the GitHub OIDC provider and the snapshot workflow's `gallformers-backup` role, and policies |
 | `cloudfront.tf` | CloudFront CDN for images with Origin Access Control |
 | `cloudfront_v2.tf` | The site's CloudFront distribution (resource name `v2`) in front of Fly, with its ACM certificate, cached `/assets/*` and `/tiles/*`, and the maintenance and outage pages |
 | `dns.tf` | Route53 hosted zones and records for gallformers.org and gallformers.com, and ACM validation records |

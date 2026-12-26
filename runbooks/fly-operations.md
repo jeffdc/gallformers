@@ -111,14 +111,16 @@ printf 'AUTH0_CLIENT_SECRET=%s\n' "$(<read> ...)" | fly secrets import --stage -
 fly secrets deploy -a gallformers   # apply staged secrets now, rather than at the next deploy
 ```
 
-**GitHub Actions secrets**, set in the repository's settings:
+**GitHub Actions secrets** belong in an environment, never in the repository: a workflow on any branch can read a repository secret, but only the refs an environment allows can read its secrets.
 
-| Secret | Used by |
-|---|---|
-| `FLY_API_TOKEN` | `deploy.yml`, to deploy and smoke-test |
-| `PG_DBNAME`, `PG_USERNAME`, `PG_PASSWORD` | `db-snapshot.yml`, to dump the production database |
-| `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` | `db-snapshot.yml`, to upload the snapshots to S3 (named for the SQLite days) |
-| `DISCORD_WEBHOOK_URL` | `discord-release.yml`, to post releases |
+| Secret | Environment | Used by |
+|---|---|---|
+| `FLY_API_TOKEN` | `production` (`main` only) | `deploy.yml`, to deploy and smoke-test |
+| `FLY_DB_BACKUP` | `production` | `db-snapshot.yml`, to reach the database through `fly proxy` |
+| `PG_DBNAME`, `PG_USERNAME`, `PG_PASSWORD` | `production` | `db-snapshot.yml`, to dump the production database |
+| `DISCORD_WEBHOOK_URL` | `release` (`v*` tags and `main`) | `discord-release.yml`, to post releases |
+
+`db-snapshot.yml` uploads to S3 with no stored key: it assumes the `gallformers-backup` role with its GitHub OIDC token ([infra/README.md](../infra/README.md), IAM).
 
 The WCVP data lives in a separate Postgres database and needs no secret.
 

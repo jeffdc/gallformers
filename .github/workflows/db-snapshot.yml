@@ -12,8 +12,14 @@ permissions:
 jobs:
   snapshot:
     runs-on: ubuntu-latest
-    # The backup's Fly token is a secret of this environment, which only main may use.
+    # The backup's secrets are in this environment, which only main may use, and
+    # only a job in it can assume the AWS role below.
     environment: production
+    # id-token lets the job ask GitHub for the OIDC token the AWS role trusts. A
+    # job's permissions replace the workflow's, so contents is repeated.
+    permissions:
+      contents: read
+      id-token: write
 
     # A scratch PostgreSQL to build and restore-test the public snapshot in.
     services:
@@ -80,11 +86,16 @@ jobs:
           fi
           echo "Database validated: $SPECIES_COUNT species"
 
+      # Short-lived credentials for the gallformers-backup role (infra/iam.tf),
+      # in exchange for this job's GitHub OIDC token, so no AWS key is stored. The
+      # role can only upload the two snapshots.
+      - name: AWS credentials for the backup role
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::885187511538:role/gallformers-backup
+          aws-region: us-east-1
+
       - name: Upload full backup
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.LITESTREAM_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.LITESTREAM_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: us-east-1
         run: |
           aws s3 cp gallformers-full.dump \
             s3://gallformers-full-backups/$(date +%Y-%m-%d)/gallformers.dump
@@ -164,10 +175,6 @@ jobs:
           echo "Public snapshot restores on its own: $SPECIES_COUNT species, $NOTES_COUNT Gallformers notes"
 
       - name: Upload public snapshot
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.LITESTREAM_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.LITESTREAM_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: us-east-1
         run: |
           aws s3 cp gallformers-public.dump \
             s3://gallformers-backups/public/gallformers.dump

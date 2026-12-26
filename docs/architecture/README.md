@@ -124,7 +124,7 @@ In outline (`mix xref graph` has the detail):
 - **Logs**: JSON to stdout, collected by Fly, and in production a rotating file on the volume.
 - **Metrics**: Telemetry metrics shown in LiveDashboard; nothing reports them elsewhere. **Errors**: no error tracking service.
 - **Health**: `GET /health` runs `SELECT 1` for Fly's check; the downdetector Lambda requests the home page on a schedule and emails on failure.
-- **Backups**: a daily GitHub workflow dumps production to a private bucket, then builds a public snapshot without the audit schema and the private tables (`priv/snapshot/tables.txt`, failing closed on an unknown table). The images bucket is versioned.
+- **Backups**: a daily GitHub workflow dumps production to a private bucket, uploading with an AWS role it assumes through GitHub's OIDC (upload only, no stored key), then builds a public snapshot without the audit schema and the private tables (`priv/snapshot/tables.txt`, failing closed on an unknown table). The images bucket is versioned.
 
 ## Rules
 
