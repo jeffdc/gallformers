@@ -7,10 +7,9 @@ Every `aws`, `tofu apply`, `fly` and secret-value step is Jeff's: he runs it him
 ## Where it starts
 
 - On both `main` and `taxogall`, `db-snapshot.yml` gets its AWS credentials by assuming the `gallformers-backup` role with its GitHub OIDC token (`infra/README.md`, IAM).
-- The old `litestream-gallformers` user's access key is inactive. The user, its policy attachment and the policy `LitestreamGallformersBackup` are still in AWS and in `infra/iam.tf`.
+- The old `litestream-gallformers` user has no access key, and `infra/iam.tf` no longer has the user, its policy attachment or the policy `LitestreamGallformersBackup`. They stay in AWS until the apply below.
 - The repository still holds `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` and `DISCORD_WEBHOOK_URL`. The `release` environment holds no secrets yet.
 - `taxogall`'s `discord-release.yml` runs in `release`. `main`'s doesn't, so a release from `main` reads the repository's webhook.
-- Preview's Fly secrets still include the Litestream keys (`docs/taxogall/preview.md`).
 
 ## Rules
 
@@ -19,17 +18,9 @@ Every `aws`, `tofu apply`, `fly` and secret-value step is Jeff's: he runs it him
 
 ## Retire the old backup user
 
-1. **Check a scheduled snapshot.** The first scheduled `db-snapshot.yml` run after the key was deactivated must pass (`gh run list -R jeffdc/gallformers --workflow db-snapshot.yml --limit 3`). If a run fails on AWS, set the key back to `Active` (`aws iam update-access-key --status Active`) and find what still used it.
-2. **Clear the key from Fly.** List the secrets with `fly secrets list -a gallformers` and `fly secrets list -a gallformers-preview`. Remove any `LITESTREAM_*` with `fly secrets unset LITESTREAM_ACCESS_KEY_ID LITESTREAM_SECRET_ACCESS_KEY --stage -a <app>`. `--stage` keeps production from restarting: the change takes effect at the next deploy.
-3. **Delete the key.** Get its ID with `aws iam list-access-keys --user-name litestream-gallformers`, then run `aws iam delete-access-key --user-name litestream-gallformers --access-key-id <id>`. This must come before step 4, because AWS won't delete a user that still has a key.
-4. **Remove the user through OpenTofu.** Open a PR into `taxogall` that:
-   - removes `aws_iam_user.litestream_gallformers`, `aws_iam_user_policy_attachment.litestream_gallformers_backup` and `aws_iam_policy.litestream_gallformers_backup` from `infra/iam.tf`
-   - removes them from `iam.tf`'s header comment, `infra/README.md` (IAM), and `runbooks/opentofu-operations.md` (the `iam.tf` row)
-   - deletes this step from this plan
-
-   Once it's merged, run `tofu plan` from `taxogall`. It must show 3 to destroy and nothing else; then apply it.
-5. **Delete the repository secrets:** `gh secret delete LITESTREAM_ACCESS_KEY_ID -R jeffdc/gallformers` and `gh secret delete LITESTREAM_SECRET_ACCESS_KEY -R jeffdc/gallformers`.
-6. **Archive the Litestream items in 1Password.**
+1. **Apply the removal.** From an up-to-date `taxogall`, run `tofu plan -out=<file>` in `infra/`. It must show 3 to destroy (`aws_iam_user.litestream_gallformers`, `aws_iam_policy.litestream_gallformers_backup` and `aws_iam_user_policy_attachment.litestream_gallformers_backup`) and nothing else; then apply that file.
+2. **Delete the repository secrets:** `gh secret delete LITESTREAM_ACCESS_KEY_ID -R jeffdc/gallformers` and `gh secret delete LITESTREAM_SECRET_ACCESS_KEY -R jeffdc/gallformers`.
+3. **Archive the Litestream items in 1Password.**
 
 ## Move the Discord webhook into `release`
 
