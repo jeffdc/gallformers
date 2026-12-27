@@ -309,12 +309,10 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   defp card_range(%{range_item: nil}), do: nil
 
   defp card_range(assigns) do
-    socket = %Phoenix.LiveView.Socket{assigns: assigns}
-
     assigns
     |> Map.take(~w(range_taxon_name range_entries all_places place_by_code in_range
                    inherited_range introduced_range range_bounds)a)
-    |> Map.merge(%{item_id: assigns.range_item, entries: RangeEditor.entries_for_save(socket)})
+    |> Map.merge(%{item_id: assigns.range_item, entries: RangeEditor.entries_for_save(assigns)})
   end
 
   @impl true
