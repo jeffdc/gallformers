@@ -12,7 +12,7 @@ Drafted 2026-12-22. The steps run in order unless a step says otherwise; each is
 2. **Make the paper easy to read** (Adam's first visual priority). Done.
 3. **One way to decide a name.** Done. Applying a whole package in one transaction stays with One write path.
 4. **One name search.** Done.
-5. **A question that explains itself.** One answer list with "Add it by hand…" in place; what already matched, shown with what's missing; every candidate with why it matches and its evidence; why a dispute was flagged and kept, above the quotes; Adam's wording. Starts with a mockup for Jeff.
+5. **A question that explains itself.** Done. What the mockup proposed and isn't built yet is in the backlog below.
 6. **Retire the old pages.** The Facts edits and Undo of older answers move to the review first, then the step and Facts pages go, then `ItemRow` once the notes, taxonomy and renames pages use the question card.
 7. **Fewer questions.** Literature leads and automatic genus transfers, as decided below.
 8. **Finish the edges.** What approving added, the Sources list, reaching the taxonomy queue, the stuck rename proposal, the iNat helpers, the design-system fixes, one count everywhere, and the tests' shared fixtures and "client exited" errors.
