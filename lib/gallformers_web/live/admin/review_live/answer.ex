@@ -99,6 +99,76 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
 
   # -- events --------------------------------------------------------------------
 
+  @doc """
+  The question's suggestion set aside (`event` "reject",
+  `Gallformers.Import.reject_proposal/2`) or put back ("restore",
+  `restore_proposal/2`): the page is told (`{module, {:proposal, item}}`),
+  since a rejected one is no longer marked nor accepted with others; a
+  refusal shows in words.
+  """
+  @spec mark_proposal(Phoenix.LiveView.Socket.t(), String.t(), module()) ::
+          {:noreply, Phoenix.LiveView.Socket.t()}
+  def mark_proposal(socket, event, module) when event in ~w(reject restore) do
+    %{actor: actor, entry: entry} = socket.assigns
+
+    result =
+      if event == "reject",
+        do: Import.reject_proposal(actor, entry.item),
+        else: Import.restore_proposal(actor, entry.item)
+
+    case result do
+      {:ok, item} ->
+        send(self(), {module, {:proposal, item}})
+        {:noreply, assign(socket, error: nil)}
+
+      {:error, reason} ->
+        {:noreply, assign(socket, error: refusal(reason))}
+    end
+  end
+
+  @doc """
+  "Not right? Reject …" under a question's answers while it has a
+  suggestion (`rejectable`), "You rejected … Undo" once rejected: the
+  buttons `<id>-reject` and `<id>-restore` send "reject" and "restore" to
+  `target`. `stays` says where a rejected one stays out of.
+  """
+  attr :id, :string, required: true
+  attr :rejectable, :boolean, required: true
+  attr :rejected, :boolean, required: true
+  attr :what, :string, default: "the suggestion"
+  attr :stays, :string, required: true
+  attr :target, :any, required: true
+
+  def reject_line(assigns) do
+    ~H"""
+    <p :if={@rejectable} class="flex flex-wrap items-center gap-2 text-meta text-muted">
+      Not right?
+      <.button
+        id={"#{@id}-reject"}
+        size="sm"
+        variant="ghost"
+        phx-click="reject"
+        phx-target={@target}
+      >
+        Reject {@what}
+      </.button>
+      It stays open, out of {@stays}.
+    </p>
+    <p :if={@rejected} class="flex flex-wrap items-center gap-2 text-meta text-muted">
+      You rejected {@what}.
+      <.button
+        id={"#{@id}-restore"}
+        size="sm"
+        variant="ghost"
+        phx-click="restore"
+        phx-target={@target}
+      >
+        Undo
+      </.button>
+    </p>
+    """
+  end
+
   @doc ~S|Picking, searching, ticking and noting, for the events in `events/0`.|
   def handle_event("pick", params, socket) do
     choice =

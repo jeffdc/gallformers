@@ -173,6 +173,12 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
     {:noreply, assign(socket, unticked: unticked)}
   end
 
+  # A group of hedged statements left out, each as suggested.
+  def handle_event("leave_rest", %{"ids" => ids}, socket) do
+    ids = ids |> String.split(",", trim: true) |> Enum.map(&String.to_integer/1)
+    accept(socket, Enum.filter(socket.assigns.entries, &(&1.item.id in ids)), &left_text/1)
+  end
+
   def handle_event("accept_batch", %{"ids" => ids}, socket) do
     ids = ids |> String.split(",", trim: true) |> Enum.map(&String.to_integer/1)
     accept(socket, Enum.filter(socket.assigns.entries, &(&1.item.id in ids)))
@@ -317,6 +323,10 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
       else: {:noreply, socket |> RangeEditor.load([]) |> assign(range_item: item_id)}
   end
 
+  # A suggestion rejected or restored: no longer marked, or marked again.
+  def handle_info({QuestionCard, {:proposal, _item}}, socket),
+    do: {:noreply, socket |> SourcePage.load() |> preview()}
+
   def handle_info({QuestionCard, {:inat_refused, reason}}, socket) do
     send_update(InatTaxonPanel, id: "inat-taxon", refused: reason)
     {:noreply, socket}
@@ -371,7 +381,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   # majority, worked out for the page (`Questions`), not a proposal the back
   # end stores, so `Import.accept_proposals/2` would take none of them. One
   # refused comes up on its own, as an unticked one does.
-  defp accept(socket, entries) do
+  defp accept(socket, entries, text \\ &accepted_text/1) do
     %{actor: actor} = socket.assigns
 
     {decided, refused} =
@@ -398,7 +408,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
     saved =
       if decided != [],
         do: %{
-          text: accepted_text(length(decided)),
+          text: text.(length(decided)),
           items: decided |> Enum.reverse() |> List.flatten(),
           refusal: nil
         }
@@ -407,13 +417,16 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
 
     {:noreply,
      socket
-     |> assign(saved: saved, unticked: unticked, open_row: nil)
+     |> assign(saved: saved, unticked: unticked, open_row: nil, open_hedge: nil, open_missed: nil)
      |> SourcePage.load()
      |> preview()}
   end
 
   defp accepted_text(1), do: "Accepted 1 suggested answer."
   defp accepted_text(n), do: "Accepted #{n} suggested answers."
+
+  defp left_text(1), do: "Left 1 hedged statement out."
+  defp left_text(n), do: "Left #{n} hedged statements out."
 
   # The items a decision settled: a group of identical disputes all at once.
   defp decided_items(%{members: [_ | _] = members}, _item), do: Enum.map(members, & &1.item)
@@ -526,7 +539,14 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
     |> Enum.group_by(& &1.question.section.title)
     |> Enum.map(fn {title, entries} ->
       {title,
-       Enum.map(entries, &%{id: &1.item.id, text: &1.question.written || &1.question.question})}
+       Enum.map(
+         entries,
+         &%{
+           id: &1.item.id,
+           text: &1.question.written || &1.question.question,
+           leave: suggestion(&1) != nil
+         }
+       )}
     end)
   end
 
@@ -828,6 +848,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
       kind={:hedges}
       groups={@groups}
       on_add="add_hedge"
+      on_leave="leave_rest"
       on_back="hedges"
     />
     """

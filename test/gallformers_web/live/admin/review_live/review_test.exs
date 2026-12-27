@@ -19,6 +19,7 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
   import Gallformers.TaxaFixtures
   import GallformersWeb.AdminLiveHelpers
 
+  alias Gallformers.Catalog
   alias Gallformers.DoclingFixtures
   alias Gallformers.Import
   alias Gallformers.Import.Package
@@ -337,6 +338,47 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
       assert has_element?(view, "#q-#{hedge.id}-card [data-role=label]", "Leave it out")
     end
 
+    test "a group's Leave the rest out leaves its open hedged statements out, with Undo",
+         %{conn: conn} do
+      package = awaiting!()
+      hedge = Enum.find(open_items(package), &(&1.subject["term"] == "lignified"))
+      {:ok, view, _html} = review(conn, package, "?hedges")
+
+      view |> element("#unit li[data-id='#{hedge.id}'] button", "Add it…") |> render_click()
+      view |> element("#unit button", "Leave the rest out (1)") |> render_click()
+
+      assert Import.get_queue_item!(hedge.id).status == :decided
+      refute has_element?(view, "#q-#{hedge.id}-card")
+      assert has_element?(view, "#saved", "Left 1 hedged statement out.")
+      refute has_element?(view, "#unit li[data-id='#{hedge.id}']")
+
+      view |> element("#saved button", "Undo") |> render_click()
+      assert Import.get_queue_item!(hedge.id).status == :open
+    end
+
+    test "a suggestion can be rejected, keeping its question open; Undo restores it",
+         %{conn: conn} do
+      package = awaiting!()
+      hedge = Enum.find(open_items(package), &(&1.subject["term"] == "lignified"))
+      {:ok, view, _html} = review(conn, package, "?hedges")
+      view |> element("#unit li[data-id='#{hedge.id}'] button", "Add it…") |> render_click()
+      card = "#q-#{hedge.id}"
+
+      view |> element("#{card}-reject", "Reject the suggestion") |> render_click()
+
+      assert %{status: :open, proposal_rejected_at: %DateTime{}} =
+               Import.get_queue_item!(hedge.id)
+
+      assert has_element?(view, card, "You rejected the suggestion.")
+      refute has_element?(view, "#{card}-reject")
+      refute has_element?(view, "#{card} [data-role=recommended]")
+      refute has_element?(view, "#{card} [data-role=tag-best]")
+
+      view |> element("#{card}-restore", "Undo") |> render_click()
+      assert %{proposal_rejected_at: nil} = Import.get_queue_item!(hedge.id)
+      assert has_element?(view, "#{card}-reject")
+    end
+
     test "with nothing left, it shows what approving will add, and Approve applies",
          %{conn: conn} do
       package = settled!()
@@ -442,6 +484,78 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
       view |> element("#{card} button[phx-click=trait_save]") |> render_click()
 
       assert Import.get_queue_item!(item.id).status == :decided
+    end
+
+    test "a reader's value places the term for every Source, in one click", %{conn: conn} do
+      %{package: package, item: item} = delivered!()
+      {:ok, view, _html} = review(conn, package, "?stage=traits")
+
+      assert has_element?(
+               view,
+               "#q-#{item.id} p",
+               "What “pale tan” means, here and in every Source from now on"
+             )
+
+      use_answer(view, "tan", item.id)
+
+      assert Import.get_queue_item!(item.id).decision == %{"place" => "tan"}
+      assert %{status: :placed, categories: ["tan"]} = Catalog.get_term("color", "pale tan")
+    end
+
+    test "another value, searched", %{conn: conn} do
+      %{package: package, item: item} = delivered!()
+      {:ok, view, _html} = review(conn, package, "?stage=traits")
+      card = "#q-#{item.id}"
+
+      use_answer(view, "Another color", item.id)
+
+      assert has_element?(
+               view,
+               "#{card} [data-role=effect]",
+               "Choose a color value from the list."
+             )
+
+      view |> element("#{card} form[phx-change=filter_values]") |> render_change(%{"q" => "bro"})
+      pick = "#{card} [id^='q-#{item.id}-pick-']"
+      refute has_element?(view, "#{pick} input[value=red]")
+      view |> element("#{pick} input[value=brown]") |> render_click()
+
+      assert has_element?(view, "#{card} [data-role=effect]", "The 2 Galls here get brown.")
+      view |> element("#{card} button[phx-click=decide]") |> render_click()
+
+      assert Import.get_queue_item!(item.id).decision == %{"place" => "brown"}
+
+      assert %{status: :placed, categories: ["brown"], placed_by: :curator} =
+               Catalog.get_term("color", "pale tan")
+    end
+
+    test "more than one value: the readers' ticked first, at least two", %{conn: conn} do
+      %{package: package, item: item} = delivered!()
+      {:ok, view, _html} = review(conn, package, "?stage=traits")
+      card = "#q-#{item.id}"
+
+      use_answer(view, "More than one color", item.id)
+      pick = "#{card} [id^='q-#{item.id}-pick-']"
+      assert has_element?(view, "#{pick} input[value=tan][checked]")
+      assert has_element?(view, "#{pick} input[value=white][checked]")
+
+      view |> element("#{pick} input[value=white]") |> render_click()
+      assert has_element?(view, "#{card} button[phx-click=decide][disabled]")
+      view |> element("#{pick} input[value=brown]") |> render_click()
+      view |> element("#{card} button[phx-click=decide]") |> render_click()
+
+      assert %{"place" => placed} = Import.get_queue_item!(item.id).decision
+      assert Enum.sort(placed) == ["brown", "tan"]
+    end
+
+    test "a term that fits no value goes to the superadmins", %{conn: conn} do
+      %{package: package, item: item} = delivered!()
+      {:ok, view, _html} = review(conn, package, "?stage=traits")
+
+      use_answer(view, "Fits no color", item.id)
+
+      assert Import.get_queue_item!(item.id).decision == %{"no_fit" => true}
+      assert %{status: :no_fit} = Catalog.get_term("color", "pale tan")
     end
   end
 

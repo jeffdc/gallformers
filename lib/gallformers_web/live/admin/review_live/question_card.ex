@@ -23,8 +23,14 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
   answer), so the curator knows what to look for in them; the full
   arguments open below the two.
 
-  A Trait term, or a dispute about one, is answered Gall by Gall: for each
-  Gall, the Source's words, what the import pipeline made of them, and two
+  A Trait term is answered for all its Galls at once, or Gall by Gall. At
+  once: what its words mean here and in every Source from now on (a value
+  the readers chose, another picked from the Trait's values, or several
+  ticked: `place`), or else that it fits none of them (`no_fit`, which puts
+  it on the superadmins' list) or stays text here (`keep`). A term used in
+  more than one sense offers only "Keep as text" at once; a dispute about
+  one is answered only Gall by Gall. Gall by Gall: for each Gall, the
+  Source's words, what the import pipeline made of them, and two
   choices, "Keep “…” as text" or "Map it to <trait> values", which opens
   every value of the Trait as checkboxes, each value a reader chose marked
   and what most chose ticked to start with. "Use this for the other N
@@ -33,6 +39,12 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
   nil}}`; a dispute (one Gall) is kept as text (`skip`), kept as the
   producer placed it (`keep`, exactly the producer's values), or decided as
   the values ticked (`values`, `c8c3` item 11).
+
+  A suggestion can be rejected ("Not right? Reject the suggestion",
+  `Gallformers.Import.reject_proposal/2`): its question stays open, no
+  longer marked and out of the answers accepted together, until Undo
+  restores it (`restore_proposal/2`); the page is told
+  (`{__MODULE__, {:proposal, item}}`) and loads again.
 
   A Host named by its own name says in a line what WCVP has for it
   (`GallformersWeb.ReviewComponents.review_wcvp_panel/1`, `line`), read in
@@ -170,6 +182,9 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
 
   def handle_event("search_" <> _what = event, params, socket),
     do: Answer.handle_event(event, params, socket)
+
+  def handle_event(event, _params, socket) when event in ~w(reject restore),
+    do: Answer.mark_proposal(socket, event, __MODULE__)
 
   def handle_event("save_note", params, socket) do
     {:noreply, socket} = Answer.handle_event("save_note", params, socket)
@@ -318,6 +333,14 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
         </:why>
         <.trait_answers :if={@trait?} ctx={ctx(assigns)} />
         <.answers :if={!@trait?} ctx={ctx(assigns)} />
+        <Answer.reject_line
+          :if={!@trait?}
+          id={@id}
+          rejectable={@entry.accept != nil}
+          rejected={@entry.rejected}
+          stays="the answers accepted together"
+          target={@myself}
+        />
         <.notice :if={@error} kind={:danger}>{@error}</.notice>
         <:note :if={@noting}>
           <.form
@@ -416,6 +439,9 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
 
   defp answer(assigns) do
     %{c: c, ctx: ctx} = assigns
+    # A rejected suggestion is no longer marked.
+    c = if ctx.entry.rejected, do: %{c | proposed: false}, else: c
+    assigns = assign(assigns, c: c)
     needs_input? = not is_map(c.decision)
 
     assigns =
@@ -520,8 +546,22 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
     trait = q.trait
     n = length(q.galls)
 
+    # A term's answers for all its Galls at once: what it means in every
+    # Source (a value, another, several), or not (fits none, kept as text).
+    {everywhere, once} =
+      if dispute?(entry),
+        do: {[], []},
+        else:
+          ctx.choices
+          |> Enum.with_index()
+          |> Enum.reject(fn {c, _i} -> c.picker == :galls end)
+          |> Enum.split_with(fn {c, _i} -> places?(c) end)
+
     assigns =
       assign(assigns,
+        everywhere: everywhere,
+        once: once,
+        firm?: match?(%{firm: true}, q.proposal),
         id: ctx.id,
         myself: ctx.myself,
         q: q,
@@ -537,6 +577,15 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
       )
 
     ~H"""
+    <p :if={@everywhere != []} class="text-body text-ink">
+      What “{@term}” means, here and in every Source from now on:
+    </p>
+    <.answer :for={{c, i} <- @everywhere} c={c} i={i} firm?={@firm?} ctx={@ctx} />
+    <p :if={@everywhere != [] and @once != []} class="text-body text-ink">Or:</p>
+    <.answer :for={{c, i} <- @once} c={c} i={i} firm?={@firm?} ctx={@ctx} />
+    <p :if={@everywhere != [] or @once != []} class="text-body text-ink">
+      Or it depends on the Gall: choose for each one.
+    </p>
     <div
       :for={g <- @q.galls}
       id={"#{@id}-gall-#{g.ref}"}
@@ -622,6 +671,11 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
     </div>
     """
   end
+
+  # An answer that places the term for every Source.
+  defp places?(%{decision: %{"place" => _}}), do: true
+  defp places?(%{as: "place"}), do: true
+  defp places?(_choice), do: false
 
   # What the card quotes, placed in the document: a Trait term's by Gall
   # (`ref`), one each; the first place a name we didn't read appears, its

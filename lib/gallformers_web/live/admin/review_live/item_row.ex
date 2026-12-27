@@ -161,31 +161,8 @@ defmodule GallformersWeb.Admin.ReviewLive.ItemRow do
     {:noreply, read_host(socket)}
   end
 
-  def handle_event("reject", _params, socket) do
-    %{actor: actor, entry: entry} = socket.assigns
-
-    case Import.reject_proposal(actor, entry.item) do
-      {:ok, item} ->
-        send(self(), {__MODULE__, {:proposal, item}})
-        {:noreply, assign(socket, error: nil)}
-
-      {:error, reason} ->
-        {:noreply, assign(socket, error: refusal(reason))}
-    end
-  end
-
-  def handle_event("restore", _params, socket) do
-    %{actor: actor, entry: entry} = socket.assigns
-
-    case Import.restore_proposal(actor, entry.item) do
-      {:ok, item} ->
-        send(self(), {__MODULE__, {:proposal, item}})
-        {:noreply, assign(socket, error: nil)}
-
-      {:error, reason} ->
-        {:noreply, assign(socket, error: refusal(reason))}
-    end
-  end
+  def handle_event(event, _params, socket) when event in ~w(reject restore),
+    do: Answer.mark_proposal(socket, event, __MODULE__)
 
   # Undo of a decided question (matter `f14c`): refused with why, inline.
   def handle_event("undo", _params, socket) do
@@ -427,34 +404,14 @@ defmodule GallformersWeb.Admin.ReviewLive.ItemRow do
               {@q.more}
             </p>
 
-            <p
-              :if={@accept != nil and @q.section.id != :trait_terms}
-              class="flex flex-wrap items-center gap-2 text-meta text-muted"
-            >
-              Not right?
-              <.button
-                id={"item-#{@item.id}-reject"}
-                phx-click="reject"
-                phx-target={@myself}
-                size="sm"
-                variant="ghost"
-              >
-                Reject the recommendation
-              </.button>
-              It stays open, out of “{bulk_action(@q.section.id)}”.
-            </p>
-            <p :if={@entry.rejected} class="flex flex-wrap items-center gap-2 text-meta text-muted">
-              You rejected the recommendation.
-              <.button
-                id={"item-#{@item.id}-restore"}
-                phx-click="restore"
-                phx-target={@myself}
-                size="sm"
-                variant="ghost"
-              >
-                Undo
-              </.button>
-            </p>
+            <Answer.reject_line
+              id={"item-#{@item.id}"}
+              rejectable={@accept != nil and @q.section.id != :trait_terms}
+              rejected={@entry.rejected}
+              what="the recommendation"
+              stays={"“#{bulk_action(@q.section.id)}”"}
+              target={@myself}
+            />
 
             <.review_decide_bar
               id={"item-#{@item.id}"}

@@ -1499,6 +1499,11 @@ defmodule GallformersWeb.ReviewComponents do
   attr :on_add, :any, default: nil
   attr :on_back, :any, default: nil
   attr :add_label, :string, default: "Add it…", doc: "(`:hedges`) each row's action"
+
+  attr :on_leave, :any,
+    default: nil,
+    doc: "(`:hedges`) a group's \"Leave the rest out\", sent with `ids`: its rows marked `leave`"
+
   attr :intro, :string, default: nil, doc: "(`:hedges`) the line under the heading"
   attr :loading, :boolean, default: false
   attr :class, :any, default: nil, doc: "layout only"
@@ -1594,9 +1599,24 @@ defmodule GallformersWeb.ReviewComponents do
       </div>
       <p class="text-body text-ink-2">{@intro}</p>
       <div :for={{title, statements} <- @groups} class="flex flex-col">
-        <h3 :if={title} class="border-b border-line pb-1 text-meta font-semibold text-muted">
-          {title} <span class="font-normal tabular-nums">{length(statements)}</span>
-        </h3>
+        <% leave = for s <- statements, s[:leave], do: s.id %>
+        <div
+          :if={title}
+          class="flex flex-wrap items-baseline justify-between gap-3 border-b border-line pb-1"
+        >
+          <h3 class="text-meta font-semibold text-muted">
+            {title} <span class="font-normal tabular-nums">{length(statements)}</span>
+          </h3>
+          <button
+            :if={@on_leave && leave != []}
+            type="button"
+            class="text-meta text-link hover:underline"
+            phx-click={@on_leave}
+            phx-value-ids={Enum.join(leave, ",")}
+          >
+            Leave the rest out ({length(leave)})
+          </button>
+        </div>
         <ul class="flex flex-col">
           <li
             :for={statement <- statements}
