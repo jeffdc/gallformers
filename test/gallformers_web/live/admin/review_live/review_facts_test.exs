@@ -1,12 +1,12 @@
-defmodule GallformersWeb.Admin.ReviewLive.FactsTest do
+defmodule GallformersWeb.Admin.ReviewLive.ReviewFactsTest do
   @moduledoc """
-  A Source's Facts page (matter `f14c`, item 4): what approving writes,
-  given the answers so far (`Gallformers.Import.preview_package/2`),
-  grouped by Gall and category, each Fact marked new, held, in conflict,
-  waiting on a question (a link to it) or dropped; whether the Source is
-  ready to approve; edits (drop, change a Host, change a Trait's values, a
-  note) and their undo. An approved package shows the Source's applied
-  Facts, read-only.
+  What approving will add, the review's last step (`?facts`): what
+  approving writes, given the answers so far
+  (`Gallformers.Import.preview_package/2`), grouped by Gall and category,
+  each Fact marked new, held, in conflict, waiting on a question or
+  dropped, with the counts as filter chips; edits (drop, change a Host,
+  change a Trait's values, a note) and their undo. An approved package
+  points to its Source's page, where its applied Facts are.
 
   Not async: packages create Sources (unique titles) and the Catalog
   vocabularies are loaded.
@@ -110,22 +110,8 @@ defmodule GallformersWeb.Admin.ReviewLive.FactsTest do
     Map.put(tree, :package, package)
   end
 
-  # A package whose names wait in Names: nothing in the tree.
-  defp waiting! do
-    load_vocab!()
-
-    gall =
-      batch()
-      |> unique_batch_id()
-      |> put_in(["source", "title"], "Galls of the oaks")
-      |> put_in(["source", "authors"], ["Ashmead, W. H."])
-      |> put_in(["source", "authored"], %{"date" => "1897", "as_written" => "1897"})
-
-    package(gall: gall) |> with_review() |> deliver!()
-  end
-
   defp facts(conn, package) do
-    {:ok, view, _html} = live(conn, ~p"/admin/review/packages/#{package.id}/facts")
+    {:ok, view, _html} = live(conn, ~p"/admin/review/packages/#{package.id}?facts")
     render_async(view)
     view
   end
@@ -138,73 +124,6 @@ defmodule GallformersWeb.Admin.ReviewLive.FactsTest do
   defp open_editor(view, row, kind) do
     view |> element("#{row}-edit-#{kind}") |> render_click()
     assert has_element?(view, "#fact-editor")
-  end
-
-  # -- the page --------------------------------------------------------------------
-
-  describe "the page" do
-    test "is a step of the Source's review, in the bar", %{conn: conn} do
-      %{package: package} = ready!()
-      base = "/admin/review/packages/#{package.id}"
-
-      view = facts(conn, package)
-      assert has_element?(view, "h1", "Facts")
-
-      assert has_element?(
-               view,
-               "nav[aria-label=Breadcrumb] a[href='/admin/review']",
-               "Sources to review"
-             )
-
-      assert has_element?(view, "nav[aria-label=Breadcrumb] a[href='#{base}']")
-      assert has_element?(view, "#step-bar-facts[aria-current=page]", "Facts")
-      assert has_element?(view, "#step-bar-facts", "optional")
-
-      {:ok, step, _html} = live(conn, "#{base}/names")
-      assert has_element?(step, "#step-bar-facts[href='#{base}/facts']")
-    end
-
-    test "a Source's page has its Facts at its own path", %{conn: conn} do
-      %{package: package} = ready!()
-      {:ok, view, _html} = live(conn, ~p"/admin/review/sources/#{package.source_id}/facts")
-      render_async(view)
-      assert has_element?(view, "#facts")
-      assert has_element?(view, "#step-bar-facts[aria-current=page]")
-    end
-  end
-
-  describe "the readiness line" do
-    test "ready: this is what approving writes", %{conn: conn} do
-      %{package: package} = ready!()
-      view = facts(conn, package)
-
-      assert has_element?(
-               view,
-               "#facts-readiness",
-               "Ready to approve: this is what approving writes."
-             )
-    end
-
-    test "not ready: the questions that hold it, by step, each linking to it", %{conn: conn} do
-      package = waiting!()
-      {:ok, preview} = Import.preview_package(package, test_actor())
-      n = preview.blocking.count
-      assert n > 0
-
-      view = facts(conn, package)
-
-      assert has_element?(
-               view,
-               "#facts-readiness",
-               "Not ready to approve: #{n} questions still hold it"
-             )
-
-      assert has_element?(
-               view,
-               "#facts-readiness a[href='/admin/review/packages/#{package.id}/names']",
-               "Names"
-             )
-    end
   end
 
   describe "the Facts" do
@@ -273,20 +192,6 @@ defmodule GallformersWeb.Admin.ReviewLive.FactsTest do
       assert has_element?(view, row(package, "f7"), "genus")
       assert has_element?(view, row(package, "f7"), "a swelling on the leaf")
     end
-
-    test "a waiting Fact links to its question on its step page", %{conn: conn} do
-      package = waiting!()
-      host = Enum.find(Import.list_queue_items(package), &(&1.kind == :unresolved_host))
-
-      view = facts(conn, package)
-
-      assert has_element?(view, "#{row(package, "f2")}[data-status=waiting]")
-
-      assert has_element?(
-               view,
-               "#{row(package, "f2")} a[href='/admin/review/packages/#{package.id}/names#item-row-#{host.id}']"
-             )
-    end
   end
 
   # -- edits -------------------------------------------------------------------------
@@ -327,7 +232,7 @@ defmodule GallformersWeb.Admin.ReviewLive.FactsTest do
       open_editor(view, f2, "host")
 
       view
-      |> element("#fact-editor-plant")
+      |> with_target("#fact-edits")
       |> render_hook("search_plant", %{"value" => "Quercus doug"})
 
       view
@@ -392,36 +297,54 @@ defmodule GallformersWeb.Admin.ReviewLive.FactsTest do
   end
 
   describe "an approved package" do
-    test "shows the Source's applied Facts, read-only", %{conn: conn} do
+    test "approving from the last step takes the edits away at once", %{conn: conn} do
       %{package: package} = ready!()
-      {:ok, _} = Import.approve_package(test_actor(), package)
-
       view = facts(conn, package)
+      assert has_element?(view, "[data-role=fact-menu]")
+
+      view |> element("button[phx-click=approve]") |> render_click()
+      render_async(view)
 
       assert has_element?(view, "#facts-applied", "approved")
-      assert has_element?(view, "[data-category=hosts]", "Quercus lobata")
       refute has_element?(view, "[data-role=fact-menu]")
-      refute has_element?(view, "#facts-readiness")
     end
 
-    test "shows its taxonomic statements with their marks", %{conn: conn} do
+    test "a preview still being worked out when approving doesn't bring the edits back",
+         %{conn: conn} do
+      %{package: package} = ready!()
+      view = facts(conn, package)
+      f1 = row(package, "f1")
+
+      open_editor(view, f1, "note")
+      view |> form("#fact-editor", %{"note" => "Check the generation"}) |> render_submit()
+      view |> element("button[phx-click=approve]") |> render_click()
+      render_async(view)
+
+      assert has_element?(view, "#facts-applied", "approved")
+      refute has_element?(view, "[data-role=fact-menu]")
+    end
+
+    test "points to the Source's page, where its applied Facts are", %{conn: conn} do
       %{package: package} = ready!()
       {:ok, _} = Import.approve_package(test_actor(), package)
       source_id = Import.get_package!(package.id).source_id
-      family = taxon_fixture(name: "Factidae", rank: :family, kingdom: "Animalia")
-      genus = taxon_fixture(name: "Facta", rank: :genus, kingdom: "Animalia")
-
-      {:ok, _} =
-        Taxa.assert_placement(
-          test_actor(),
-          %{taxon_id: genus.id, parent_id: family.id},
-          confirm(Gallformers.Sources.get_source(source_id))
-        )
 
       view = facts(conn, package)
 
-      assert has_element?(view, "#facts-taxonomy [data-decision=awaiting]", "Factidae")
-      assert has_element?(view, "#facts-taxonomy [data-decision=awaiting]", "awaiting a curator")
+      assert has_element?(view, "#facts-applied a[href='/admin/sources/#{source_id}']")
+      refute has_element?(view, "[data-role=fact-menu]")
+    end
+  end
+
+  describe "the old Facts page's URLs" do
+    test "go to the review's Facts", %{conn: conn} do
+      %{package: package} = ready!()
+
+      assert redirected_to(get(conn, "/admin/review/packages/#{package.id}/facts"), 301) ==
+               "/admin/review/packages/#{package.id}?facts"
+
+      assert redirected_to(get(conn, "/admin/review/sources/#{package.source_id}/facts"), 301) ==
+               "/admin/review/sources/#{package.source_id}?facts"
     end
   end
 end

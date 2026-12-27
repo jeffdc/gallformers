@@ -11,7 +11,10 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   suggested answers to accept together, one question
   (`GallformersWeb.Admin.ReviewLive.QuestionCard`), or, once nothing is
   left, what approving will add (the approval's dry run,
-  `Gallformers.Import.preview_package/2`, computed in the background). The
+  `SourcePage.preview/2`, computed in the background and again after each
+  answer or edit, what it showed staying meanwhile), each Fact with its
+  edits (`GallformersWeb.Admin.ReviewLive.FactEdits`); once approved, a
+  link to the Source's page and its applied Facts. The
   `review_rail` beside it says how far along the review is, moves between
   stages, opens the hedged statements, lists what comes next, and holds
   Approve (`SourcePage.approval/3`) and Deny. After each decision the page
@@ -44,13 +47,12 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   alias GallformersWeb.Admin.Review.Units
   alias GallformersWeb.Admin.ReviewLive.Answer
   alias GallformersWeb.Admin.ReviewLive.Document
+  alias GallformersWeb.Admin.ReviewLive.FactEdits
   alias GallformersWeb.Admin.ReviewLive.Loader
   alias GallformersWeb.Admin.ReviewLive.QuestionCard
   alias GallformersWeb.Admin.ReviewLive.SourcePage
   alias GallformersWeb.Admin.TaxonomyLive.RangeEditor
   alias GallformersWeb.ReviewComponents
-
-  import GallformersWeb.FactsComponents, only: [facts_view: 1]
 
   @deniable [:received, :invalid, :validated, :resolving, :awaiting_review]
 
@@ -79,6 +81,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
          open_missed: nil,
          deny_form: nil,
          preview: nil,
+         updating: false,
          inat: nil,
          range_item: nil
        )
@@ -231,7 +234,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   end
 
   def handle_event("approve", _params, socket),
-    do: {:noreply, socket |> SourcePage.approve() |> SourcePage.load()}
+    do: {:noreply, socket |> SourcePage.approve() |> SourcePage.load() |> preview()}
 
   def handle_event("deny_open", _params, socket),
     do: {:noreply, assign(socket, deny_form: deny_form())}
@@ -258,7 +261,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
          socket
          |> assign(deny_form: nil)
          |> put_flash(:info, "The Source was denied. Nothing of it is applied.")
-         |> SourcePage.load()}
+         |> SourcePage.load()
+         |> preview()}
 
       {:error, %Ecto.Changeset{errors: errors}} ->
         errors = for {:denied_reason, error} <- errors, do: {:reason, error}
@@ -289,6 +293,9 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
     do: {:noreply, assign(socket, inat: %{item_id: item_id, start: {:taxon, inat_id, matched}})}
 
   def handle_info({InatTaxonPanel, :close}, socket), do: {:noreply, assign(socket, inat: nil)}
+
+  # A Fact edited, or an edit undone: what approving will add changes.
+  def handle_info({FactEdits, :edited}, socket), do: {:noreply, preview(socket)}
 
   # Chosen: its question is answered with it, which brings it in.
   def handle_info({InatTaxonPanel, {:chosen, chosen}}, %{assigns: %{inat: %{}}} = socket) do
@@ -347,12 +354,17 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   end
 
   @impl true
-  def handle_async(:preview, {:ok, {:ok, previews}}, socket),
-    do: {:noreply, assign(socket, preview: previews)}
+  # Worked out before the Source was approved or denied: nothing is left
+  # awaiting review, so there is nothing to show.
+  def handle_async(:preview, _result, %{assigns: %{preview: :none}} = socket),
+    do: {:noreply, assign(socket, updating: false)}
+
+  def handle_async(:preview, {:ok, {:ok, preview}}, socket),
+    do: {:noreply, assign(socket, preview: preview, updating: false)}
 
   # A package's files couldn't be read, or the task died.
   def handle_async(:preview, _failed, socket),
-    do: {:noreply, assign(socket, preview: :failed)}
+    do: {:noreply, assign(socket, preview: :failed, updating: false)}
 
   # The suggested answers of `entries`, each decided as the page shows it
   # (`Answer.settle/3`). A Trait term's suggestion is the readers'
@@ -417,22 +429,34 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
     }
 
   # What approving will add, worked out in the background once the review
-  # reaches it (every package awaiting review).
+  # reaches it (every package awaiting review; none once approved). What
+  # it showed stays while it is worked out again, so the page keeps its
+  # place.
   defp preview(socket) do
-    if facts_now?(socket.assigns) do
-      %{actor: actor, packages: packages} = socket.assigns
-      awaiting = for p <- packages, p.package.status == :awaiting_review, do: p.package
+    %{actor: actor} = socket.assigns
 
-      socket
-      |> assign(preview: nil)
-      |> start_async(:preview, fn -> SourcePage.previews(awaiting, actor) end)
-    else
-      socket
+    case facts_now?(socket.assigns) && awaiting(socket.assigns) do
+      false ->
+        socket
+
+      [] ->
+        assign(socket, preview: :none, updating: false)
+
+      # A package that came to await review since, past `:none`, which
+      # would drop the result.
+      awaiting ->
+        socket
+        |> assign(updating: true)
+        |> update(:preview, &if(&1 == :none, do: nil, else: &1))
+        |> start_async(:preview, fn -> SourcePage.preview(awaiting, actor) end)
     end
   end
 
+  defp awaiting(assigns),
+    do: for(p <- assigns.packages, p.package.status == :awaiting_review, do: p.package)
+
   # A batch the preview could not apply leaves its Facts out.
-  defp incomplete?(preview), do: is_list(preview) and Enum.any?(preview, &(&1.errors != []))
+  defp incomplete?(preview), do: is_map(preview) and preview.errors != []
 
   defp facts_now?(%{facts?: true}), do: true
 
@@ -525,9 +549,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
 
   # The Galls (and their Facts) a question settles, from the dry run, when
   # there is one.
-  defp affects(preview, item_id) when is_list(preview) do
-    for p <- preview,
-        g <- p.galls,
+  defp affects(preview, item_id) when is_map(preview) do
+    for g <- preview.galls,
         facts = waiting_on(g, item_id),
         match?(%{id: ^item_id}, g.question) or facts != [] do
       %{
@@ -677,6 +700,10 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
               open_hedge={@open_hedge}
               open_missed={@open_missed}
               missed={@tally.missed}
+              updating={@updating}
+              packages={@packages}
+              approval={@approval}
+              source_id={@source_id}
               range={card_range(assigns)}
             />
           <% else %>
@@ -770,6 +797,10 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   attr :open_missed, :any, default: nil
   attr :missed, :integer, default: 0
   attr :range, :map, default: nil, doc: "the range a card adding a plant by hand draws"
+  attr :updating, :boolean, default: false, doc: "what approving will add, being worked out again"
+  attr :packages, :list, default: []
+  attr :approval, :any, default: nil
+  attr :source_id, :integer, default: nil
 
   defp unit(%{current: :hedges} = assigns) do
     assigns =
@@ -866,14 +897,34 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
       <p :if={@preview == :failed} class="text-body text-ink-2">
         What approving will add couldn't be worked out. Reload to try again.
       </p>
+      <p :if={@updating and is_map(@preview)} id="facts-updating" class="text-caption text-muted">
+        <.loading_spinner size="sm" label="Updating" /> Updating…
+      </p>
       <.notice :if={incomplete?(@preview)} id="facts-incomplete" kind={:danger}>
         Part of this Source couldn't be worked out, so this isn't everything approving will add.
       </.notice>
-      <.facts_view
-        :if={is_list(@preview)}
-        id="facts"
-        galls={Enum.flat_map(@preview, & &1.galls)}
-        mode={:preview}
+      <.notice :if={@preview == :none} id="facts-applied" kind={:ok}>
+        <%= if @approval == :approved and @source_id do %>
+          This Source is approved: its Facts in Gallformers are on <.link
+            navigate={~p"/admin/sources/#{@source_id}"}
+            class="text-link hover:underline"
+          >
+            the Source's page
+          </.link>.
+        <% else %>
+          Nothing here is awaiting review.
+        <% end %>
+      </.notice>
+      <.live_component
+        :if={is_map(@preview)}
+        module={FactEdits}
+        id="fact-edits"
+        preview={@preview}
+        packages={for p <- @packages, p.package.status == :awaiting_review, do: p.package}
+        actor={@actor}
+        definitions={@definitions}
+        documents={@documents}
+        batch_package={for p <- @packages, b <- p.batches, into: %{}, do: {b.id, p.package.id}}
         empty={if !incomplete?(@preview), do: "Approving adds nothing new."}
       />
     </ReviewComponents.review_card>

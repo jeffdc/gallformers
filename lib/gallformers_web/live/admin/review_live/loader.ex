@@ -35,9 +35,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
       the genera the batch names (`genera`) to expand an abbreviation.
       Disputes about the same statement are one entry, every one of them
       its `members` (matter `d213`, Disputes step).
-    * `host_choices/2` — the plants a Fact's Host may be, for the Change
-      Host search of the review Facts page and the admin Source page's
-      corrections (`GallformersWeb.FactsComponents.fact_editor/1`).
 
   Nothing here writes.
   """

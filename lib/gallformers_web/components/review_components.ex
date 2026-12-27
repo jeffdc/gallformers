@@ -232,7 +232,7 @@ defmodule GallformersWeb.ReviewComponents do
   quote with no excerpt has no place there, so no such action.
 
   Where reading the passage is costly, the page can load it on request
-  instead (the Facts page): with `on_passage` and no `passage`, "Show the
+  instead (the review's Facts): with `on_passage` and no `passage`, "Show the
   passage" sends `on_passage` with `phx-value-key` set to `passage_key`;
   given the passage then, with `passage_open`, it shows open.
   """
@@ -1465,7 +1465,7 @@ defmodule GallformersWeb.ReviewComponents do
       text}]}`), each with Add it… (`on_add`), and Back to the questions
       (`on_back`); `heading`, `intro` and `add_label` make it another such
       list (the other names mentioned in the Source: "Look at it…").
-    * `:facts`: what approving will add (the inner block, a `facts_view`),
+    * `:facts`: what approving will add (the inner block: `ReviewLive.FactEdits`),
       a spinner while `loading`.
   """
   attr :id, :string, required: true

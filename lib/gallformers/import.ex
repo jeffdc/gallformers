@@ -2527,7 +2527,7 @@ defmodule Gallformers.Import do
   defdelegate list_fact_edits(package), to: FactEdits, as: :list
 
   @doc """
-  What Source `source_id` states (its attributions), as the Facts page
+  What Source `source_id` states (its attributions), as the Facts view
   shows it (`Gallformers.Import.FactsView`): `galls`, its gall Facts
   grouped by Gall and category, each entry with the Fact's `standing`; and
   `taxonomy`, `%{new_taxa: [], acts}`, its taxonomic statements

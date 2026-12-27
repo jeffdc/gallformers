@@ -3,7 +3,6 @@
   "lib/gallformers/curation/statements.ex + lib/gallformers/curation/taxonomic_reading.ex": 2,
   "lib/gallformers/import/split_questions.ex + lib/gallformers/import/taxonomy_queue.ex": 2,
   "lib/gallformers_web/components/form_components.ex + lib/gallformers_web/live/admin/powo_diff_review.ex": 2,
-  "lib/gallformers_web/live/admin/review_live/facts.ex + lib/gallformers_web/live/admin/source_live/facts.ex": 2,
   "lib/gallformers_web/live/admin/review_live/review.ex + lib/gallformers_web/live/admin/review_live/source.ex": 2,
   "lib/gallformers_web/live/admin/review_live/source.ex + lib/gallformers_web/live/admin/review_live/step.ex + lib/gallformers_web/live/admin/review_live/taxonomy.ex": 3,
   "lib/gallformers_web/live/gall_live.ex + lib/gallformers_web/live/host_live.ex": 2,

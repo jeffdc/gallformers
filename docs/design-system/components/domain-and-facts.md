@@ -24,9 +24,9 @@ Part of the [component catalog](../components.md): what each component is for an
 
 - **`fact_ref`**: a Fact-backed value on a page (an Inducer, a Host, a Trait value, a range place, a common name), dotted-underlined, opening the `fact_inspector`. Nothing else draws a dotted underline. A page with them shows readers a dismissible hint once ("Underlined values show the Sources that state them"); `proposed` marks a value an open action would add.
 - **`fact_inspector`**: who says so about one Fact: its kind, value, standing, one block per Source (Gallformers first, then newest first) and its history; in Edit mode each block holds its actions. Placed by `gf-sheet`, in the rail's place on wide screens and a bottom sheet on phones. Also the new-Fact and from-observation forms.
-- **`facts_view`**: a Source's Facts (or one Gall's) by Gall and category, one row each with its mark and quotes: the review's Facts page, the Source pages, and the Gall page's full record.
+- **`facts_view`**: a Source's Facts (or one Gall's) by Gall and category, one row each with its mark and quotes: the review's last step, the Source pages, and the Gall page's full record.
 - **`facts_taxonomy`**: the taxonomy changes a Source's approval creates, each act with its decision, beside `facts_view`.
-- **`facts_filter`** and **`facts_readiness`**: the Facts page's counts as filter chips, and its line saying whether the Source is ready to approve.
+- **`facts_filter`**: what approving will add, its counts as filter chips (the review's last step).
 - **`fact_editor`**: the form of an edit open on one Fact, under it: what the edit does, a taxon search or the Trait's values as needed, the note, Save and Cancel.
 - **`taxonomic_position`**: where a taxon stands in the Sources (placement and name, each with the deciding Source, and the papers that disagree), on the species page.
 

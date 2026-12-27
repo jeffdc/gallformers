@@ -77,16 +77,41 @@ defmodule GallformersWeb.Admin.ReviewLive.SourcePage do
   end
 
   @doc """
-  What approving each of `packages` would add (`Import.preview_package/2`),
-  or the first error when one's files can't be read. Each preview runs as
-  `actor`, in an audited transaction rolled back after.
+  What approving `packages` would add (`Import.preview_package/2`, each
+  run as `actor`, in an audited transaction rolled back after), the
+  packages' previews merged as one, or the first error when one's files
+  can't be read.
   """
-  @spec previews([Import.Package.t()], Actor.t()) :: {:ok, [map()]} | {:error, term()}
-  def previews(packages, actor) do
+  @spec preview([Import.Package.t()], Actor.t()) :: {:ok, map()} | {:error, term()}
+  def preview(packages, actor) do
     results = Enum.map(packages, &Import.preview_package(&1, actor))
 
     with nil <- Enum.find(results, &match?({:error, _}, &1)),
-         do: {:ok, Enum.map(results, &elem(&1, 1))}
+         do: {:ok, results |> Enum.map(&elem(&1, 1)) |> merge()}
+  end
+
+  defp merge([one]), do: one
+
+  defp merge(previews) do
+    sum = fn maps -> Enum.reduce(maps, %{}, &Map.merge(&2, &1, fn _k, a, b -> a + b end)) end
+
+    %{
+      ready?: Enum.all?(previews, & &1.ready?),
+      galls: Enum.flat_map(previews, & &1.galls),
+      taxonomy: %{
+        new_taxa: Enum.flat_map(previews, & &1.taxonomy.new_taxa),
+        acts: Enum.flat_map(previews, & &1.taxonomy.acts)
+      },
+      counts: sum.(Enum.map(previews, & &1.counts)),
+      blocking: %{
+        count: previews |> Enum.map(& &1.blocking.count) |> Enum.sum(),
+        by_kind: sum.(Enum.map(previews, & &1.blocking.by_kind)),
+        items: Enum.flat_map(previews, & &1.blocking.items),
+        blocked_batches: Enum.flat_map(previews, & &1.blocking.blocked_batches)
+      },
+      errors: Enum.flat_map(previews, & &1.errors),
+      applied: Enum.flat_map(previews, & &1.applied)
+    }
   end
 
   @doc "What the pages call the Source: its short name, else its title."

@@ -4,14 +4,14 @@ defmodule GallformersWeb.FactsComponents do
   item 4; the shape is `Gallformers.Import.FactsView`'s), one view for
   three uses:
 
-    * `:preview` — the review's Facts page
-      (`GallformersWeb.Admin.ReviewLive.Facts`): what approving would
+    * `:preview` — the review's last step
+      (`GallformersWeb.Admin.ReviewLive.FactEdits`): what approving would
       write, each Fact marked new, held, in conflict, waiting on a question
-      (a link to it) or dropped, with the curator's edits and, when
-      `editable`, a small menu of edits on each;
-    * `:applied` — the same page once the Source is approved: its applied
-      Facts, read-only, each Fact's standing marked when not current; and,
-      with `corrections`, the admin Source page
+      (a link to it, given one) or dropped, with the curator's edits and,
+      when `editable`, a small menu of edits on each;
+    * `:applied` — a Source's applied Facts, read-only, each Fact's
+      standing marked when not current; with `corrections`, the admin
+      Source page
       (`GallformersWeb.Admin.SourceLive.Facts`): a small menu of
       corrections on each Fact that can be corrected (withdraw the
       Source's statement, or move it to another Host, Trait value, parent
@@ -29,9 +29,8 @@ defmodule GallformersWeb.FactsComponents do
   categories sit in two columns on a wide screen.
 
   Also here: a Fact-backed value on a page (`fact_ref/1`) and who says so
-  about it (`fact_inspector/1`; matter `87a1`); the line saying whether the
-  Source is ready to approve
-  (`facts_readiness/1`), the counts as filter chips (`facts_filter/1`),
+  about it (`fact_inspector/1`; matter `87a1`); the counts as filter
+  chips (`facts_filter/1`),
   the taxonomy changes (`facts_taxonomy/1`): once applied, each
   taxonomic statement with the curator's mark (accepted, declined with the
   reason, or awaiting a curator; matter `f923`), and the form of an edit
@@ -131,49 +130,7 @@ defmodule GallformersWeb.FactsComponents do
   defp flatten(list) when is_list(list), do: list
   defp flatten(by_trait) when is_map(by_trait), do: by_trait |> Map.values() |> List.flatten()
 
-  # -- the readiness line and the counts ---------------------------------------------
-
-  @doc """
-  Whether the Source is ready to approve: "Ready to approve: this is what
-  approving writes." or "Not ready to approve: N questions still hold it",
-  with the steps they are in (`steps`: `%{title, path, n}`), each a link.
-  """
-  attr :id, :string, default: "facts-readiness"
-  attr :ready, :boolean, required: true
-  attr :count, :integer, default: 0, doc: "the questions holding approval"
-  attr :steps, :list, default: [], doc: "`%{title, path, n}`: where those questions are"
-  attr :blocked, :list, default: [], doc: "batches held by an unsettled Host name"
-
-  def facts_readiness(assigns) do
-    ~H"""
-    <div
-      id={@id}
-      class={[
-        "mt-4 rounded-ctl border px-3 py-2 text-meta",
-        if(@ready,
-          do: "border-line bg-ok-bg text-ok",
-          else: "border-line bg-warn-bg text-warn"
-        )
-      ]}
-    >
-      <%= if @ready do %>
-        <span class="font-semibold">Ready to approve:</span> this is what approving writes.
-      <% else %>
-        <span class="font-semibold">Not ready to approve:</span>
-        {questions_text(@count)} still {if @count == 1, do: "holds", else: "hold"} it<span :if={
-          @steps != []
-        }>
-          (<span :for={{s, i} <- Enum.with_index(@steps)}><span :if={i > 0}>, </span><.link
-              navigate={s.path}
-              class="underline hover:text-brand"
-            >{s.title} {s.n}</.link></span>)</span>. What waits on them is marked waiting.
-      <% end %>
-    </div>
-    """
-  end
-
-  defp questions_text(1), do: "1 question"
-  defp questions_text(n), do: "#{n} questions"
+  # -- the counts ---------------------------------------------------------------------
 
   @doc """
   The counts (`%{new, held, conflict, waiting, dropped}`) as filter chips,
@@ -693,7 +650,7 @@ defmodule GallformersWeb.FactsComponents do
 
   @doc """
   The form of an edit open on a Fact, in the `editor` slot of
-  `facts_view/1` and `facts_taxonomy/1`: the review Facts page's edits
+  `facts_view/1` and `facts_taxonomy/1`: the review's Fact edits
   (Drop, Change Host, Change value, Note) and the admin Source page's
   corrections (Withdraw, Change Host, value, parent, accepted taxon). Its
   title says what the edit does; then, as the edit needs, a taxon search
@@ -787,6 +744,13 @@ defmodule GallformersWeb.FactsComponents do
       </div>
     </.form>
     """
+  end
+
+  @doc "`fact_editor`'s pick with `value` ticked, or unticked when it was."
+  @spec toggle_pick_value(map(), String.t()) :: map()
+  def toggle_pick_value(%{values: values} = pick, value) do
+    values = if value in values, do: List.delete(values, value), else: values ++ [value]
+    %{pick | values: values}
   end
 
   # -- a taxon's position ----------------------------------------------------------------
@@ -1026,6 +990,7 @@ defmodule GallformersWeb.FactsComponents do
             type="button"
             phx-click="edit_undo"
             phx-value-id={edit.id}
+            phx-target={@target}
             class="text-brand hover:underline"
           >
             Undo

@@ -2,7 +2,7 @@ defmodule GallformersWeb.Admin.SourceLive.Facts do
   @moduledoc """
   The admin Source page's Facts (matter `f14c`, "The Source's Facts after
   approval"): the Source's applied Facts (`Gallformers.Import.facts_for_source/2`)
-  in the Facts view the review's Facts page and the public Source page use
+  in the Facts view the review's last step and the public Source page use
   (`GallformersWeb.FactsComponents`), in its corrections mode, for errors
   made in the original ingestion.
 
@@ -29,7 +29,7 @@ defmodule GallformersWeb.Admin.SourceLive.Facts do
   (the page subscribes, `Gallformers.Audit.ChangeLog`): a reading fix's
   package is applied by the import job a moment after it is submitted.
 
-  The correction's form is the review Facts page's edit form
+  The correction's form is the review's Fact edit form
   (`GallformersWeb.FactsComponents.fact_editor/1`), with its plant search
   (`GallformersWeb.Choices.hosts/2`), its edits
   being for packages before approval.
@@ -201,11 +201,10 @@ defmodule GallformersWeb.Admin.SourceLive.Facts do
   def handle_event("clear_taxon", _params, socket),
     do: {:noreply, update(socket, :pick, &%{&1 | selected: nil, query: "", results: []})}
 
-  def handle_event("toggle_value", %{"value" => value}, socket) do
-    values = socket.assigns.pick.values
-    values = if value in values, do: List.delete(values, value), else: values ++ [value]
-    {:noreply, socket |> update(:pick, &%{&1 | values: values}) |> assign(edit_error: nil)}
-  end
+  def handle_event("toggle_value", %{"value" => value}, socket),
+    do:
+      {:noreply,
+       socket |> update(:pick, &toggle_pick_value(&1, value)) |> assign(edit_error: nil)}
 
   def handle_event("correct", params, socket) do
     %{editing: key, edit_kind: kind, pick: pick, source: source} = socket.assigns
