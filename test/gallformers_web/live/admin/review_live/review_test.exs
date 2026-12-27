@@ -13,7 +13,8 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
   import Phoenix.LiveViewTest
 
   import Gallformers.CatalogFixtures
-  import Gallformers.DataCase, only: [audit_test_metadata: 1]
+  import Gallformers.AuditFixtures, only: [curator_change: 4]
+  import Gallformers.DataCase, only: [audit_test_metadata: 1, test_actor: 0]
   import Gallformers.ImportFixtures
   import Gallformers.TaxaFixtures
   import GallformersWeb.AdminLiveHelpers
@@ -807,6 +808,71 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
 
       view |> element("#row-#{item.id} button") |> render_click()
       assert has_element?(view, "#q-#{item.id}-card")
+    end
+  end
+
+  describe "undoing an older answer" do
+    setup do
+      load_vocab!()
+      quercus = plant_fixture(name: "Quercus", rank: :genus)
+      lobata = plant_fixture(name: "Quercus lobata", parent: quercus)
+
+      gall =
+        batch()
+        |> unique_batch_id()
+        |> put_in(["taxa", Access.at(1), "name_as_written"], "Quercus lobatus")
+
+      package = package(gall: gall) |> with_review() |> deliver!()
+      host = Enum.find(Import.list_queue_items(package), &(&1.statement_ref == "t2"))
+
+      {:ok, _} =
+        Import.decide_queue_item(test_actor(), host, %{
+          "taxon_id" => lobata.id,
+          "add_synonym" => true
+        })
+
+      %{package: package, host: host, lobata: lobata}
+    end
+
+    test "an answered question is listed under its section; its Undo opens it again",
+         %{conn: conn} = ctx do
+      {:ok, view, _html} = review(conn, ctx.package, "?view=all")
+      row = "#row-#{ctx.host.id}"
+
+      assert has_element?(view, "#all-hosts #{row} [data-role=answer]", "Quercus lobata")
+      refute has_element?(view, "#{row}-undo")
+
+      view |> element("#{row} button") |> render_click()
+      assert has_element?(view, "#{row}-decided", "Rita Reviewer")
+      view |> element("#{row}-undo") |> render_click()
+
+      assert %QueueItem{status: :open} = Repo.get!(QueueItem, ctx.host.id)
+      assert Gallformers.Taxa.list_synonyms(ctx.lobata) == []
+      refute has_element?(view, "#{row}-decided")
+      refute has_element?(view, "#{row} [data-role=answer] .ph-check")
+
+      # A second press, or another tab's, names a question no longer on the page.
+      render_click(view, "undo_row", %{"id" => "0"})
+      assert has_element?(view, row)
+    end
+
+    test "a refused Undo says why, and links to the record to change instead",
+         %{conn: conn} = ctx do
+      [synonym] = Gallformers.Taxa.list_synonyms(ctx.lobata)
+
+      curator_change("Bea Curator", "test.edit", -1, [
+        {"taxon_names", "update",
+         %{"id" => synonym.id, "taxon_id" => ctx.lobata.id, "name" => "Quercus lobatus"}}
+      ])
+
+      {:ok, view, _html} = review(conn, ctx.package, "?view=all")
+      row = "#row-#{ctx.host.id}"
+      view |> element("#{row} button") |> render_click()
+      view |> element("#{row}-undo") |> render_click()
+
+      assert view |> element("#{row}-undo-refusal") |> render() =~ "was edited by Bea Curator"
+      assert has_element?(view, "#{row}-undo-refusal a[href='/admin/taxonomy/#{ctx.lobata.id}']")
+      assert %QueueItem{status: :decided} = Repo.get!(QueueItem, ctx.host.id)
     end
   end
 end

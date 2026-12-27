@@ -18,8 +18,11 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   loads again and moves on; the answer just given says so above the card
   ("Saved: …"), with Undo.
 
-  **Everything** lists every open question by section, each with its
-  suggestion and Accept; opening one shows its card.
+  **Everything** lists every question by section: the open ones first, each
+  with its suggestion and Accept, opening onto its card; then the answered
+  ones, each opening onto what it was decided as, with Undo (a group of
+  disputes all together). An Undo refused says why, with the record to
+  change instead.
 
   A question's "Look at it" on an iNaturalist taxon opens the import
   panel (`GallformersWeb.Admin.InatTaxonPanel`, matter `cb28`) in the
@@ -71,6 +74,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
          unticked: MapSet.new(),
          saved: nil,
          open_row: nil,
+         undo_refused: nil,
          open_hedge: nil,
          open_missed: nil,
          deny_form: nil,
@@ -180,7 +184,34 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   def handle_event("open_row", %{"id" => id}, socket) do
     id = if is_integer(id), do: id, else: String.to_integer(id)
     open = if socket.assigns.open_row == id, do: nil, else: id
-    {:noreply, assign(socket, open_row: open, inat: nil)}
+    {:noreply, assign(socket, open_row: open, inat: nil, undo_refused: nil)}
+  end
+
+  # An answered question from the Everything list, undone: it opens again.
+  def handle_event("undo_row", %{"id" => id}, socket) do
+    id = String.to_integer(id)
+    %{actor: actor, entries: entries} = socket.assigns
+    entry = Enum.find(entries, &(&1.item.id == id))
+
+    # A second press, or another tab's, can name a question undoing replaced.
+    case entry &&
+           Import.undo_decisions(
+             actor,
+             entry |> Map.get(:members, [entry]) |> Enum.map(& &1.item)
+           ) do
+      nil ->
+        {:noreply, SourcePage.load(socket)}
+
+      {:ok, _items} ->
+        {:noreply,
+         socket
+         |> assign(saved: nil, open_row: nil, undo_refused: nil)
+         |> SourcePage.load()
+         |> preview()}
+
+      {:error, reason} ->
+        {:noreply, assign(socket, undo_refused: {id, Import.undo_refusal(reason)})}
+    end
   end
 
   # The answer just given, undone: its question opens again.
@@ -540,6 +571,24 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   defp suggestion(%{question: %{proposal: %{}}, rejected: false}), do: :guess
   defp suggestion(_entry), do: nil
 
+  # Every section with a question open or answered, in the units' order:
+  # its open questions as the units take them, then its answered ones.
+  defp sections(entries) do
+    open = Map.new(open_sections(entries), fn {section, es} -> {section.id, es} end)
+
+    answered =
+      entries
+      |> Enum.filter(&(&1.item.status == :decided))
+      |> Enum.group_by(& &1.question.section.id)
+
+    entries
+    |> Units.in_order()
+    |> Enum.map(& &1.question.section)
+    |> Enum.uniq_by(& &1.id)
+    |> Enum.filter(&(Map.has_key?(open, &1.id) or Map.has_key?(answered, &1.id)))
+    |> Enum.map(&{&1, Map.get(open, &1.id, []), Map.get(answered, &1.id, [])})
+  end
+
   defp open_sections(entries) do
     entries
     |> Enum.filter(&(&1.item.status == :open and &1.question.section.id not in @hedges))
@@ -634,6 +683,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
             <.everything
               entries={@entries}
               open_row={@open_row}
+              undo_refused={@undo_refused}
               preview={@preview}
               actor={@actor}
               definitions={@definitions}
@@ -880,6 +930,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
 
   attr :entries, :list, required: true
   attr :open_row, :any, required: true
+  attr :undo_refused, :any, default: nil, doc: "`{item_id, refusal}`: an Undo refused, and why"
   attr :preview, :any, required: true
   attr :actor, :any, required: true
   attr :definitions, :map, required: true
@@ -888,14 +939,25 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   attr :range, :map, default: nil, doc: "the range a card adding a plant by hand draws"
 
   defp everything(assigns) do
-    assigns = assign(assigns, sections: open_sections(assigns.entries))
+    sections = sections(assigns.entries)
+
+    assigns =
+      assign(assigns, sections: sections, done?: Enum.all?(sections, &(elem(&1, 1) == [])))
 
     ~H"""
     <section id="everything" class="flex flex-col gap-block">
-      <p :if={@sections == []} class="text-body text-ink-2">Nothing left to answer.</p>
-      <div :for={{section, entries} <- @sections} id={"all-#{section.id}"} class="flex flex-col">
+      <p :if={@done?} class="text-body text-ink-2">Nothing left to answer.</p>
+      <div
+        :for={{section, entries, answered} <- @sections}
+        id={"all-#{section.id}"}
+        class="flex flex-col"
+      >
         <h2 class="border-b border-line pb-1 text-meta font-semibold text-muted">
-          {section.title} <span class="font-normal tabular-nums">{length(entries)}</span>
+          {section.title}
+          <span :if={entries != []} class="font-normal tabular-nums">{length(entries)}</span>
+          <span :if={answered != []} class="font-normal tabular-nums">
+            · {length(answered)} answered
+          </span>
         </h2>
         <ReviewComponents.review_question_row
           :for={e <- entries}
@@ -929,8 +991,61 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
             <.button size="sm" phx-click="accept" phx-value-id={e.item.id}>Accept</.button>
           </div>
         </ReviewComponents.review_question_row>
+        <ReviewComponents.review_question_row
+          :for={e <- answered}
+          id={"row-#{e.item.id}"}
+          open={@open_row == e.item.id}
+          decided
+          on_toggle={JS.push("open_row", value: %{id: e.item.id})}
+        >
+          <:written>{e.question.written || e.question.question}</:written>
+          <:answer>
+            <.icon name="ph-check" class="inline size-4" /> {e.decided || "Decided"}
+          </:answer>
+          <:detail>
+            <ReviewComponents.review_decided
+              id={"row-#{e.item.id}-decided"}
+              text={e.decided || "Decided"}
+              by={e.item.decided_by_name}
+            >
+              <:action>
+                <.button
+                  id={"row-#{e.item.id}-undo"}
+                  size="sm"
+                  variant="ghost"
+                  phx-click="undo_row"
+                  phx-value-id={e.item.id}
+                >
+                  Undo
+                </.button>
+              </:action>
+            </ReviewComponents.review_decided>
+            <.undo_refusal
+              :if={match?({id, _} when id == e.item.id, @undo_refused)}
+              id={"row-#{e.item.id}-undo-refusal"}
+              refusal={elem(@undo_refused, 1)}
+            />
+          </:detail>
+        </ReviewComponents.review_question_row>
       </div>
     </section>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :refusal, :map, required: true, doc: "`Gallformers.Import.undo_refusal/1`'s"
+
+  # Why an Undo was refused, with the record to change instead.
+  defp undo_refusal(assigns) do
+    ~H"""
+    <.notice id={@id} kind={:warn}>
+      {@refusal.text}
+      <:action :if={@refusal.link}>
+        <.button size="sm" navigate={Answer.record_path(@refusal.link)}>
+          {Answer.record_label(@refusal.link)}
+        </.button>
+      </:action>
+    </.notice>
     """
   end
 end

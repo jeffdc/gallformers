@@ -83,7 +83,7 @@ defmodule GallformersWeb.Admin.Review.Units do
     units =
       entries
       |> Enum.filter(&(open?(&1) and not hedged?(&1)))
-      |> Enum.sort_by(&order/1)
+      |> in_order()
       |> Enum.chunk_by(& &1.question.section.id)
       |> Enum.flat_map(&section_units(&1, unticked))
       |> Enum.sort_by(&(stage != nil and step(&1) != stage))
@@ -106,6 +106,14 @@ defmodule GallformersWeb.Admin.Review.Units do
 
     batch ++ Enum.map(rest, &{:one, section, &1})
   end
+
+  @doc """
+  `entries` in the units' order: a question about the Source itself first,
+  then the steps in order (the Hedges step last), each step's sections in
+  order and each section's entries as given.
+  """
+  @spec in_order([map()]) :: [map()]
+  def in_order(entries), do: Enum.sort_by(entries, &order/1)
 
   @doc "The units after the current one: three by default."
   @spec next([unit()], pos_integer()) :: [unit()]

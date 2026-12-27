@@ -13,7 +13,8 @@ defmodule Gallformers.AuditFixtures do
   @doc """
   A transaction by curator `who` (or `:system`), `minutes_ago`, recording
   `changes`: `{table, op, data}` triples (`op` "insert", "update" or
-  "delete"). Returns the transaction's id.
+  "delete"), each keyed by its data's `"id"`. A negative `minutes_ago` is
+  a change made after the test's own. Returns the transaction's id.
   """
   def curator_change(who, operation, minutes_ago, changes) do
     # Carbonite's ids rise with time, and the change log orders by them, so
@@ -39,15 +40,19 @@ defmodule Gallformers.AuditFixtures do
       Repo.query!(
         """
         INSERT INTO carbonite_default.changes
-          (transaction_id, transaction_xact_id, op, table_prefix, table_name, data, changed)
-        VALUES ($1, $2::xid8, $3::text::carbonite_default.change_op, 'public', $4, $5, '{}')
+          (transaction_id, transaction_xact_id, op, table_prefix, table_name, table_pk, data, changed)
+        VALUES ($1, $2::xid8, $3::text::carbonite_default.change_op, 'public', $4, $5, $6, '{}')
         """,
-        [id, id, op, table, data]
+        [id, id, op, table, table_pk(data), data]
       )
     end
 
     id
   end
+
+  # The row's primary key, as Carbonite records it, when the data has one.
+  defp table_pk(%{"id" => id}), do: [to_string(id)]
+  defp table_pk(_data), do: nil
 
   @doc "An import package of `source`, for a change to name its Source through."
   def package_for(source) do
