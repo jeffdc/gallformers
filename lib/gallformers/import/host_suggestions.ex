@@ -270,6 +270,7 @@ defmodule Gallformers.Import.HostSuggestions do
       "name" => hit.name,
       "common_name" => hit.common_name,
       "taxon_id" => hit.taxon_id,
+      "rank" => hit.rank && to_string(hit.rank),
       "genus" => genus
     }
     |> Map.reject(fn {_key, value} -> is_nil(value) end)

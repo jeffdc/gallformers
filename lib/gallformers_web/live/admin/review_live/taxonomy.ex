@@ -8,8 +8,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Taxonomy do
   while any is open, and a Source's overview links to its own
   (`?source=<id>`).
 
-  One section per Source, the newest first, its questions in the rows a
-  Source's page has (`GallformersWeb.Admin.ReviewLive.ItemRow`): Accept
+  One section per Source, the newest first, its questions in the rows the
+  review's other pages use (`GallformersWeb.Admin.ReviewLive.ItemRow`): Accept
   (recommended) makes the tree follow the statement; Decline asks for the
   reason once chosen. A refusal from the tree shows its reason in the row.
   Beside them, the split questions of a split the Source made
@@ -30,6 +30,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Taxonomy do
 
   alias Gallformers.Catalog
   alias Gallformers.Import
+  alias GallformersWeb.Admin.Review.Section
   alias GallformersWeb.Admin.ReviewLive.ItemRow
   alias GallformersWeb.Admin.ReviewLive.Loader
 
@@ -61,14 +62,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Taxonomy do
     do: {:noreply, socket |> assign(show_decided: not socket.assigns.show_decided) |> load()}
 
   def handle_event("toggle_section", %{"section" => section}, socket) do
-    closed = socket.assigns.closed
-
-    closed =
-      if MapSet.member?(closed, section),
-        do: MapSet.delete(closed, section),
-        else: MapSet.put(closed, section)
-
-    {:noreply, assign(socket, closed: closed)}
+    {:noreply, assign(socket, closed: Section.toggle(socket.assigns.closed, section))}
   end
 
   def handle_event("preview_rest", %{"source" => source}, socket) do

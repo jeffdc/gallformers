@@ -676,7 +676,7 @@ defmodule Gallformers.Import.ResolverTest do
       # Several genera have the initial.
       refute guessed.([taxon("t5", "L. hostfixtus"), taxon("t6", "Lonefixtus", "genus")])
 
-      assert guessed.([taxon("t5", "Quercus alba"), taxon("t6", "Lostgenus hostfixtus")])
+      assert guessed.([taxon("t5", "Quercus alba"), taxon("t6", "Lostgenus hostfixtus")]) == true
     end
 
     test "not for a new plant, which no answer could add" do

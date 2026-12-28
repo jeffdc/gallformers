@@ -56,29 +56,25 @@ The review goes Source by Source: each Source's statements are checked on its ow
 
 Go to **Review** (`/admin/review`). Each Source with a package under review is one row: its title and citation, its kind, how many questions are left and how many have a proposed answer, what holds its approval, and its status. Filter to **Needs decisions** (the default), **Ready to approve** or **All**, and sort by **Closest to done**, **Most to decide** or **Oldest Source first**. Click a row to open the Source's page. A package not matched to a Source yet has a row of its own; the Gallformers notes are one row (see below). While any Gall rename proposal is open, a row **Gall rename proposals** leads to them.
 
-### A Source's page
+### A Source's review
 
-`/admin/review/sources/:id` (or `/admin/review/packages/:id` for one package) shows:
+`/admin/review/sources/:id` (or `/admin/review/packages/:id` for one package) is the Source's review. **One at a time** (the default) shows one card: a question, a section's suggested answers to accept together, the hedged statements, or — once nothing is left — what approving will add, with each Fact and its edits, before **Approve**. **Everything** lists every open question by section and then the answered ones, each opening onto the same card. The rail beside it shows progress, the stages to move between, the hedged statements, what comes next, **Approve** (with what holds it, if anything) and **Deny…** with a reason.
 
-- what the Source states: its Galls, statements about them, taxonomic acts, and the terms and statements the reader set aside;
-- progress: how many questions are decided, how many are left, and how many of those have a proposed answer;
-- **Approve**, with what holds it if anything does, and **Deny…** with a reason;
-- the questions, in sections by kind (Host names Gallformers doesn't hold, names held by several species, Galls whose generation isn't named, disputed statements, Trait terms to settle, statements set aside, and so on). Each section says what it is about and whether it holds approval.
+A question's card shows what the Source says in its own words; for a dispute, why it was flagged and why it was kept above the quotes, with the full arguments below; for a name we don't hold, what Gallformers already has and what is missing. The answers are one list: the suggestion is marked **Suggested** or **Best guess** and takes one click; a search or a choice opens in place. A name we don't hold offers its suggestions, then **Find it…** (Gallformers, WCVP for plants, and iNaturalist), **Add it by hand…** (its name, rank, parent and, for a plant at species rank or below, its range drawn on the map), and **Leave it out**. Everything added is placed under a parent. A suggestion can be rejected and restored with Undo. Holes in the Source's words read **Read the Source** beside the question. A note can be added without deciding. After an answer the page moves on and says **Saved: …** with Undo; in Everything, older answers can be undone too, and if a record changed since, the Undo says why and links to the record to change.
 
-Each question is one compact row: the Source's words, the proposed answer and **Accept**. Click anywhere on the row to open it: the question in plain words, the Source's quotes, the evidence (candidates side by side, both readers' cases, the definitions of the Trait values in play), every choice with what it does, a name search where a choice needs one (taxa with their synonyms, plants in Gallformers and WCVP, Galls), what leaving it open means, an optional note, and the technical details. **Reject** a proposal you disagree with: the row stays open for another answer (**Undo** gives the proposal back). **Accept all N proposed…** in a section's header accepts the rest at once, after a confirmation; rejected rows, suggestions to check and rows with no proposal stay open. After each decision the page updates: questions it settles go and any it calls for appear. **Show decided** lists the decided ones too.
+The hedged statements open from the rail, grouped by what they are about; **Leave the rest out** settles a group as left out, with Undo. **Which Source this is**, a disputed statement, a Gall match and its generation, a Trait term, and a taxon or Host name each have their own question card.
 
 ### Trait terms to settle
 
-A Source describes its Galls in its own words: the term ("ovoid", "pale tan", "swelling"). Gallformers keeps the term and files it under a Trait's category (globular, tan, …), the values the ID tool filters on. A term already placed, or placed alike by the producer and the checker each on their own, goes in with no question. The rest are in **Trait terms to settle**, one row per term: the term, its Trait, how many Galls use it, and the category proposed if the readers agree. The row says whether the term is a **New term** or **Used in more than one sense** (a term like "swelling" that means different categories in different Galls, so each Gall is decided on its own).
+A Source describes its Galls in its own words: the term ("ovoid", "pale tan", "swelling"). Gallformers keeps the term and files it under a Trait's category (globular, tan, …), the values the ID tool filters on. A term already placed, or placed alike by the producer and the checker each on their own, goes in with no question. The rest are a **Trait term** card: the term, its Trait, how many Galls use it, and whether it is a **New term** or **Used in more than one sense** (a term like "swelling" that means different categories in different Galls).
 
-Open a row to see each Gall it covers: the Gall's name, the quote, what the producer suggested and what the checker placed (with its reason), and a category for that Gall, chosen already where the readers agree. The candidate categories' definitions are side by side. The choices:
+The card shows each Gall it covers: the Gall's name, its quote, what the producer and each checker said, and the pipeline's reading. The choices above it decide the term for every Source:
 
-- **Place "term" under a category for every Source**: every Source's use of the term gets that category, now and from now on, and the Galls waiting on it get their Facts. Only for a new term.
-- **Use these categories for these Galls only (the term depends on the gall)**: each Gall gets the category chosen for it, or keeps the term as text. The term is then decided Gall by Gall in every Source.
-- **Fits no category (to superadmins)**: the term stays as text; superadmins see the terms that fit no category and may add one.
-- **Keep as text**: these Galls show the term without a category.
+- What the readers chose, one click; **Another <trait>** to pick a value no reader chose; **More than one <trait>** to tick several (at least two). These place the term for every Source, now and from now on.
+- **Fits no <trait>**: the term stays as text; superadmins see it on the list of terms that fit no value and may add one.
+- **Keep as text**: these Galls show the term without a value; nothing changes for other Sources.
 
-Trait terms and statements set aside never hold approval. Left alone, a Gall shows the term without a category (not used by the ID tool), and set-aside statements stay out.
+Below, each Gall can also be answered on its own: keep the term as text for it, or map it to that Trait's values. The Gall-by-Gall answers start with what most of its readers chose. A term used in more than one sense is decided only Gall by Gall. Trait terms never hold approval: left alone, a Gall shows the term without a value (not used by the ID tool).
 
 ### The Gallformers notes
 

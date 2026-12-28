@@ -463,6 +463,7 @@ defmodule Gallformers.Import.HostSuggestionsTest do
                "match" => "common_name",
                "name" => "Quercus fixtvelutina",
                "common_name" => "Fixtblack Oak",
+               "rank" => "species",
                "genus" => %{"taxon_id" => genus_id, "name" => "Quercus"}
              } = suggestion
 

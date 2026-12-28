@@ -106,8 +106,9 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
     test "offers the plant, a search and leaving it out", %{q: q} do
       assert labels(q) == [
                "Use Quercus stellata Wangenh.",
-               "Another plant…",
-               "Leave this Host out"
+               "Find it…",
+               "Add it by hand…",
+               "Leave it out"
              ]
 
       use = choice(q, "Use Quercus stellata Wangenh.")
@@ -115,7 +116,7 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
       assert use.proposed == true
       refute use.pending
 
-      another = choice(q, "Another plant…")
+      another = choice(q, "Find it…")
       assert another.picker == :plant
       assert another.decision == nil
       refute another.pending
@@ -125,7 +126,13 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
 
       assert Questions.picked_decision(another, {:wcvp, "123"}) == %{"wcvp_id" => "123"}
 
-      leave = choice(q, "Leave this Host out")
+      hand = choice(q, "Add it by hand…")
+      assert hand.picker == {:new, :plant}
+      assert hand.hint == "Give its name, rank, parent and range."
+      assert hand.prefill.name == "Q. obtusiloba"
+      assert hand.prefill.rank == :species
+
+      leave = choice(q, "Leave it out")
       assert leave.decision == %{"skip" => true}
       assert leave.hint =~ "says about the Galls still goes in."
       refute leave.pending
@@ -310,7 +317,7 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
       q = present(host(%{"candidate_ids" => [], "suggestions" => [unplaced]}))
 
       assert q.proposal == nil
-      assert labels(q) == ["Another plant…", "Leave this Host out"]
+      assert labels(q) == ["Find it…", "Add it by hand…", "Leave it out"]
     end
 
     test "with no suggestion there is no proposal" do
@@ -318,7 +325,7 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
 
       assert q.proposal == nil
       assert q.undecided.label == "No proposal"
-      assert labels(q) == ["Another plant…", "Leave this Host out"]
+      assert labels(q) == ["Find it…", "Add it by hand…", "Leave it out"]
     end
   end
 
@@ -340,6 +347,7 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
       "name" => name,
       "common_name" => common,
       "taxon_id" => id,
+      "rank" => "species",
       "genus" => %{"taxon_id" => genus_id, "name" => "Quercus"}
     }
 
@@ -360,29 +368,44 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
          %{q: q} do
       assert labels(q) == [
                "Use Quercus velutina: Gallformers' “Black Oak”",
-               "Another plant…",
                "Only the genus: Quercus",
-               "Leave this Host out"
+               "Find it…",
+               "Add it by hand…",
+               "Leave it out"
              ]
 
       use = choice(q, "Use Quercus velutina: Gallformers' “Black Oak”")
-      assert use.decision == %{"taxon_id" => 177}
-      refute use.hint =~ "synonym"
+      # A species takes the Source's words as its synonym.
+      assert use.decision == %{"taxon_id" => 177, "add_synonym" => true}
+      assert use.hint =~ "Adds “the black oak” to it as a synonym."
 
       assert choice(q, "Only the genus: Quercus").decision == %{"taxon_id" => 900}
     end
 
     test "suggests the plant only to check, never firmly", %{q: q} do
-      assert q.proposal.decision == %{"taxon_id" => 177}
+      assert q.proposal.decision == %{"taxon_id" => 177, "add_synonym" => true}
       assert q.proposal.firm == false
       assert q.proposal.why =~ "common name"
     end
 
-    test "another plant takes no synonym", %{q: q} do
-      another = choice(q, "Another plant…")
+    test "a plant found takes the common name as its synonym if a species", %{q: q} do
+      another = choice(q, "Find it…")
       assert another.picker == :plant
-      assert Questions.picked_decision(another, {:taxon, 9}) == %{"taxon_id" => 9}
+      assert another.hint =~ "A species you pick takes “the black oak” as its synonym."
+
+      assert Questions.picked_decision(another, {:taxon, 9}) ==
+               %{"taxon_id" => 9, "add_synonym" => true}
+
       assert Questions.picked_decision(another, {:wcvp, "123"}) == %{"wcvp_id" => "123"}
+    end
+
+    test "a plant of that common name above species rank takes no synonym" do
+      genus_hit = %{black_oak(178, "Quercus sect. Fixta", "Black Oaks") | "rank" => "section"}
+      q = present(common_host(%{"candidate_ids" => [178], "suggestions" => [genus_hit]}))
+      use = choice(q, "Use Quercus sect. Fixta: Gallformers' “Black Oaks”")
+
+      assert use.decision == %{"taxon_id" => 178}
+      refute use.hint =~ "synonym"
     end
   end
 
@@ -409,13 +432,14 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
       assert labels(q) == [
                "A section of Quercus",
                "Use Quercus velutina: Gallformers' “Black Oak”",
-               "Another plant…",
                "Only the genus: Quercus",
-               "Leave this Host out"
+               "Find it…",
+               "Add it by hand…",
+               "Leave it out"
              ]
 
       # The black oak is still the suggestion to check.
-      assert q.proposal.decision == %{"taxon_id" => 177}
+      assert q.proposal.decision == %{"taxon_id" => 177, "add_synonym" => true}
       assert_plain(q)
     end
 
@@ -456,9 +480,10 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
 
       assert labels(q) == [
                "A section of Quercus",
-               "Another plant…",
                "Only the genus: Quercus",
-               "Leave this Host out"
+               "Find it…",
+               "Add it by hand…",
+               "Leave it out"
              ]
 
       genus = choice(q, "Only the genus: Quercus")
@@ -483,16 +508,22 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
 
       assert labels(q) == [
                "A section of Quercus",
-               "Another plant…",
                "Only the genus: Quercus",
-               "Leave this Host out"
+               "Find it…",
+               "Add it by hand…",
+               "Leave it out"
              ]
     end
 
     test "a genus with no sections: no section choice" do
       q = present(common_host(%{"candidate_ids" => [], "genus" => @quercus}))
 
-      assert labels(q) == ["Another plant…", "Only the genus: Quercus", "Leave this Host out"]
+      assert labels(q) == [
+               "Only the genus: Quercus",
+               "Find it…",
+               "Add it by hand…",
+               "Leave it out"
+             ]
     end
   end
 
@@ -521,9 +552,10 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
     assert q.proposal == nil
 
     assert labels(q) == [
-             "Another plant…",
              "Only the genus…",
-             "Leave this Host out"
+             "Find it…",
+             "Add it by hand…",
+             "Leave it out"
            ]
   end
 
@@ -545,7 +577,7 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
         detail: %{"new_status" => "new species"}
       }
 
-      %{q: present(item, %{statement: statement})}
+      %{q: present(item, %{statement: statement}), item: item, statement: statement}
     end
 
     test "is asked in Which taxon is it", %{q: q} do
@@ -571,32 +603,55 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
       refute q.proposal.pending
     end
 
-    test "offers the taxon, a new one, a search and leaving it out", %{q: q} do
+    test "offers the taxon, a search, adding it by hand and leaving it out", %{
+      q: q,
+      item: item,
+      statement: statement
+    } do
       assert labels(q) == [
                "Use Heteroecus dasydactyli",
-               "It really is new: create Andricus dasydactyli",
-               "Another taxon…",
-               "Leave this name out"
+               "Find it…",
+               "Add it by hand…",
+               "Leave it out"
              ]
 
       assert choice(q, "Use Heteroecus dasydactyli").hint ==
                "No new taxon is created; Ashmead's name is kept as the original combination."
 
-      create = choice(q, "It really is new: create Andricus dasydactyli")
-      assert create.picker == {:parent, :species}
-      assert Questions.picked_decision(create, :unplaced) == %{"new" => true}
+      hand = choice(q, "Add it by hand…")
+      assert hand.picker == {:new, :taxon}
+      assert hand.prefill.name == "Andricus dasydactyli"
+      assert hand.prefill.rank == :species
 
-      another = choice(q, "Another taxon…")
+      new = %{name: "Andricus dasydactyli", rank: :species, parent_id: 7, range: []}
+
+      assert Questions.picked_decision(hand, {:new, new}) ==
+               %{
+                 "new" => true,
+                 "rank" => "species",
+                 "name" => "Andricus dasydactyli",
+                 "parent_id" => 7
+               }
+
+      renamed = %{new | name: "Andricus dasydactylus"}
+
+      assert Questions.picked_decision(hand, {:new, renamed})["name"] == "Andricus dasydactylus"
+
+      another = choice(q, "Find it…")
       assert another.picker == :taxon
 
       assert another.hint ==
-               "Search Gallformers and iNaturalist by name. " <>
+               "Search Gallformers by name. " <>
                  "Ashmead's “Andricus dasydactyli” is added to it as a synonym."
+
+      # Only the one-at-a-time review's search reaches iNaturalist.
+      inat = present(item, %{statement: statement, inat: true})
+      assert choice(inat, "Find it…").hint =~ "Search Gallformers and iNaturalist by name."
 
       assert Questions.picked_decision(another, {:taxon, 44}) ==
                %{"taxon_id" => 44, "add_synonym" => true}
 
-      assert choice(q, "Leave this name out").decision == %{"skip" => true}
+      assert choice(q, "Leave it out").decision == %{"skip" => true}
     end
   end
 
@@ -613,6 +668,59 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
 
     assert q.topic == :called_new
     assert q.proposal.why == "another spelling or ending of the same name"
+  end
+
+  describe "what we already have" do
+    test "a Host: the genus we hold, with its species, and the plant missing" do
+      item = %{
+        host(%{"candidate_ids" => []})
+        | subject: %{"name_as_written" => "Quercus zzlobata", "host" => true}
+      }
+
+      genera = %{{"quercus", :plant} => %{id: 900, name: "Quercus", species: 3}}
+
+      assert present(item, %{held_genera: genera}).known == %{
+               have: ["Genus Quercus, with 3 species"],
+               missing: "A plant named “Quercus zzlobata”, here or in WCVP under that name"
+             }
+
+      assert present(item).known == %{
+               have: [],
+               missing: "The genus Quercus, and any plant named “Quercus zzlobata”"
+             }
+    end
+
+    test "a common name: the genus its word points to, and which plant of it" do
+      q = present(common_host(%{"candidate_ids" => [], "genus" => @quercus}))
+      assert q.known == %{have: ["Genus Quercus, from “oak”"], missing: "Which oak"}
+
+      q = present(common_host(%{"candidate_ids" => []}))
+      assert q.known == %{have: [], missing: "Which plant “the black oak” means"}
+    end
+
+    test "a taxon we hold none of: its genus, or not" do
+      item = %QueueItem{
+        kind: :unresolved_name,
+        statement_ref: "t40",
+        subject: %{"name_as_written" => "Besbicus mirabilis", "rank" => "species"},
+        proposal: %{"candidate_ids" => []}
+      }
+
+      assert present(item).known == %{
+               have: [],
+               missing: "The genus Besbicus, and any taxon named “Besbicus mirabilis”"
+             }
+
+      genera = %{{"besbicus", :taxon} => %{id: 5, name: "Besbicus", species: 1}}
+
+      assert present(item, %{held_genera: genera}).known == %{
+               have: ["Genus Besbicus, with 1 species"],
+               missing: "A taxon named “Besbicus mirabilis”"
+             }
+
+      family = %{item | subject: %{"name_as_written" => "Syrphidae", "rank" => "family"}}
+      assert present(family).known == %{have: [], missing: "A taxon named “Syrphidae”"}
+    end
   end
 
   test "a name Gallformers doesn't hold is offered as new" do
@@ -632,8 +740,9 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
              "Which taxon does Ashmead mean by “Syrphidae”? We have none by that name."
 
     assert q.proposal == nil
-    assert choice(q, "It's new: create Syrphidae").picker == {:parent, :family}
-    assert choice(q, "It's new: create Syrphidae").hint == "Adds a new family to the tree."
+    hand = choice(q, "Add it by hand…")
+    assert hand.picker == {:new, :taxon}
+    assert hand.prefill == %{name: "Syrphidae", written: "Syrphidae", rank: :family, parent: nil}
     assert_plain(q)
   end
 
@@ -678,8 +787,8 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
       assert choice(q, "It's Heteroecus chrysolepidis").decision ==
                %{"taxon_id" => 2, "add_synonym" => true}
 
-      assert choice(q, "It really is new: create Andricus chrysolepidis")
-      assert choice(q, "Leave this name out")
+      assert choice(q, "Add it by hand…")
+      assert choice(q, "Leave it out")
     end
   end
 
@@ -738,8 +847,8 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
                "Ashmead's statements go on Diplolepis gracilis. Ashmead's name is kept as the " <>
                  "original combination."
 
-      assert choice(q, "Another taxon…").picker == :taxon
-      assert choice(q, "Leave this name out").decision == %{"skip" => true}
+      assert choice(q, "Find it…").picker == :taxon
+      assert choice(q, "Leave it out").decision == %{"skip" => true}
     end
 
     test "without a proposal the synonymy is only a suggestion to check", %{item: item} do
@@ -1880,6 +1989,9 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
 
       assert q.section.id == :taxonomy_acceptance
       refute q.holds_approval
+      assert q.scope == "Accept a change to update Gallformers' taxonomy."
+      refute q.section.explanation =~ "the tree then follows it"
+      assert q.section.explanation =~ "accepting it updates Gallformers' taxonomy"
       assert q.written == "Andricus foo under Callirhytis"
 
       assert q.question ==
@@ -2110,7 +2222,14 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
 
     test "is apart from the steps, holding nothing", %{q: q} do
       assert q.section.id == :missed_names
-      assert q.section.title == "Names we didn't read"
+      assert q.section.title == "Other names mentioned in the Source"
+
+      # Its first line says answering is optional and holds nothing up.
+      assert q.section.explanation ==
+               "These names are in Ashmead's text but not in what we're importing. Checking " <>
+                 "them is optional and doesn't hold up approval: many are only comparisons, or " <>
+                 "titles in the references. Look at any that might be a Host or a Gall we missed."
+
       assert q.holds_approval == false
       assert q.proposal == nil
     end
@@ -2130,6 +2249,12 @@ defmodule GallformersWeb.Admin.Review.QuestionsTest do
     test "Add a statement… asks for the Gall, the name's passages its evidence", %{q: q} do
       add = choice(q, "Add a statement…")
       assert add.picker == :missed_statement
+
+      # What it can add, said.
+      assert add.hint ==
+               "Adds what Ashmead says with it: that it's a Host of one of our Galls, or the " <>
+                 "Inducer of one."
+
       refute add.pending
       assert add.values == ["#/texts/3"]
 

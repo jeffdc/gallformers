@@ -1,7 +1,7 @@
 defmodule GallformersWeb.Admin.Review.Steps do
   @moduledoc """
-  A Source's review in five steps, one page each, in a fixed order (matter
-  `d213`, "Navigation within a Source"):
+  A Source's review in five stages, in a fixed order (matter `d213`,
+  "Navigation within a Source"):
 
     1. **Names**: which organisms the Source means.
     2. **Galls**: which Gall each description is.
@@ -9,17 +9,17 @@ defmodule GallformersWeb.Admin.Review.Steps do
     4. **Traits**: what the Source's words mean.
     5. **Hedges**: whether a hedged statement is stated.
 
-  Each step shows the presenter's sections
-  (`GallformersWeb.Admin.Review.Questions`) it lists, in its order; the
-  steps follow the sections, so a question shows in the step its section
-  belongs to. Names has three (Host plants; Which taxon is it; Where the
+  Each stage lists the presenter's sections
+  (`GallformersWeb.Admin.Review.Questions`) it holds, in its order; the
+  stages follow the sections, so a question belongs to the stage its
+  section is in. Names has three (Host plants; Which taxon is it; Where the
   Source and the tree differ), Galls two of its own (Galls of named
   species; Undescribed Galls) besides generations outside their group and
   Gall renames: a section shows several kinds of question together (their
   `topic`). Traits shows the disputed Trait terms with the terms; Hedges
   groups the statements set aside by what each is about (names and
-  species, the Inducer, Hosts, range, the Gall itself, other). "Which Source this is" (`:source`) belongs to no step: the
-  overview shows it as a banner, with any section no step lists.
+  species, the Inducer, Hosts, range, the Gall itself, other). "Which
+  Source this is" (`:source`) belongs to no stage.
 
   `summarize/1` counts, per step, the questions in it (`total`), the open
   ones (`left`), the open ones with a recommended answer (`recommended`) and
@@ -115,10 +115,6 @@ defmodule GallformersWeb.Admin.Review.Steps do
   @doc "The id of the step the section `section_id` belongs to, or nil."
   @spec step_of(atom()) :: atom() | nil
   def step_of(section_id), do: Map.get(@by_section, section_id)
-
-  @doc "The step before and after `step`, each nil at the ends."
-  @spec neighbours(step()) :: {step() | nil, step() | nil}
-  def neighbours(%{n: n}), do: {if(n > 1, do: Enum.at(@steps, n - 2)), Enum.at(@steps, n)}
 
   @doc "The entries whose section belongs to `step`, in the page's order."
   @spec entries([map()], step()) :: [map()]

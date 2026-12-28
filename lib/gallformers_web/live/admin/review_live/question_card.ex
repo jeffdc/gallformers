@@ -5,20 +5,32 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
 
   A question's answers are `review_option`s with `use`: one click on "Use
   this" decides; an answer that needs input first ("Search…" for a name,
-  "Choose…" for a value) opens it
+  "Choose…" for a value, "Add it…" for a taxon added by hand) opens it
   (`GallformersWeb.Admin.ReviewLive.Answer.picker/1`), and its own "Use
   this" decides once the input is complete. The suggested answer is marked
-  "Suggested" (a firm proposal) or "Best guess" (a weak one). A Host
-  nothing matches also offers "Add a new plant" (the New Taxon page, in a
-  new tab) before leaving it out. An undescribed Gall lists the Galls it
+  "Suggested" (a firm proposal) or "Best guess" (a weak one). A question
+  about a name we don't hold lists its suggestions, then Find it…, Add it
+  by hand… (in place: a plant at species rank or below draws its range on
+  the page's map, `range`) and Leave it out. An undescribed Gall lists the Galls it
   could be first ("Is it one of these Galls we already have?"), then "If
   not:" and the rest. A candidate Gall says in a sentence how it compares
   with what the Source says ("Agrees on 2 of 3: Host and where on the
   plant. Conflicts on generation and season."), the side-by-side behind
   "Compare".
 
-  A Trait term, or a dispute about one, is answered Gall by Gall: for each
-  Gall, the Source's words, what the import pipeline made of them, and two
+  A disputed statement says, before its quotes, why it was flagged (each
+  checker's position in a sentence) and why it was kept (the producer's
+  answer), so the curator knows what to look for in them; the full
+  arguments open below the two.
+
+  A Trait term is answered for all its Galls at once, or Gall by Gall. At
+  once: what its words mean here and in every Source from now on (a value
+  the readers chose, another picked from the Trait's values, or several
+  ticked: `place`), or else that it fits none of them (`no_fit`, which puts
+  it on the superadmins' list) or stays text here (`keep`). A term used in
+  more than one sense offers only "Keep as text" at once; a dispute about
+  one is answered only Gall by Gall. Gall by Gall: for each Gall, the
+  Source's words, what the import pipeline made of them, and two
   choices, "Keep “…” as text" or "Map it to <trait> values", which opens
   every value of the Trait as checkboxes, each value a reader chose marked
   and what most chose ticked to start with. "Use this for the other N
@@ -28,11 +40,17 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
   producer placed it (`keep`, exactly the producer's values), or decided as
   the values ticked (`values`, `c8c3` item 11).
 
+  A suggestion can be rejected ("Not right? Reject the suggestion",
+  `Gallformers.Import.reject_proposal/2`): its question stays open, no
+  longer marked and out of the answers accepted together, until Undo
+  restores it (`restore_proposal/2`); the page is told
+  (`{__MODULE__, {:proposal, item}}`) and loads again.
+
   A Host named by its own name says in a line what WCVP has for it
   (`GallformersWeb.ReviewComponents.review_wcvp_panel/1`, `line`), read in
   the background, with POWO and IPNI to search when WCVP has nothing.
 
-  "Another plant…" and "Another taxon…" search iNaturalist too: "Look at
+  "Find it…" searches iNaturalist too: "Look at
   it" on one of its taxa asks the page to open the import panel on it
   (`GallformersWeb.Admin.InatTaxonPanel`, matter `cb28`), and the taxon
   chosen there answers the question (`send_update/3` with `inat_chosen:
@@ -63,7 +81,7 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
     do: {:ok, assign(socket, state() ++ [trait: %{}, document: nil])}
 
   # The card's searches reach iNaturalist too (matter `cb28`).
-  defp state, do: Answer.state() ++ [noting: false, inat: true]
+  defp state, do: Answer.state() ++ [noting: false, inat: true, show_all: false]
 
   # The iNaturalist taxon chosen in the import panel answers the question.
   @impl true
@@ -92,19 +110,32 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
     {:ok,
      assign(socket,
        choices: Answer.visible_choices(entry),
-       quotes: card_quotes(entry, socket.assigns.document)
+       quotes: card_quotes(entry, socket.assigns.document),
+       range: own_range(socket.assigns[:range], entry)
      )}
   end
+
+  # The page's range is this card's once it adds a plant by hand.
+  defp own_range(%{item_id: id} = range, %{item: %{id: id}}), do: range
+  defp own_range(_range, _entry), do: nil
 
   # -- events ----------------------------------------------------------------------
 
   @impl true
   def handle_event("use", params, socket) do
     {:noreply, socket} = Answer.handle_event("pick", params, socket)
+
+    # A plant added by hand draws its range on the page's map.
+    if match?(%{picker: {:new, :plant}}, Answer.chosen(socket.assigns)),
+      do: send(self(), {__MODULE__, {:range, socket.assigns.entry.item.id}})
+
     if params["use"] == "1", do: decide(socket), else: {:noreply, socket}
   end
 
   def handle_event("decide", _params, socket), do: decide(socket)
+
+  # The candidates past the third, opened in place.
+  def handle_event("show_all", _params, socket), do: {:noreply, assign(socket, show_all: true)}
 
   def handle_event("toggle_note", _params, socket),
     do: {:noreply, assign(socket, noting: not socket.assigns.noting)}
@@ -151,6 +182,9 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
 
   def handle_event("search_" <> _what = event, params, socket),
     do: Answer.handle_event(event, params, socket)
+
+  def handle_event(event, _params, socket) when event in ~w(reject restore),
+    do: Answer.mark_proposal(socket, event, __MODULE__)
 
   def handle_event("save_note", params, socket) do
     {:noreply, socket} = Answer.handle_event("save_note", params, socket)
@@ -265,6 +299,7 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
         heading={@q.question}
         scope={if @trait?, do: nil, else: @q.scope}
         quotes={if @trait?, do: [], else: @quotes}
+        known={@q.known}
         notes={@notes}
         item_id={@item_id}
         skip_key={@skip_key}
@@ -280,8 +315,32 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
           host={if is_map(@host), do: @host}
           line
         />
+        <:why :if={!@trait? and @q.sides}>
+          <ReviewComponents.review_voices
+            id={"#{@id}-sides"}
+            checker={@q.sides.checker}
+            producer={@q.sides.producer}
+            checker_title="Why it was flagged"
+            producer_title="Why it was kept"
+          />
+          <ReviewComponents.review_disclosure
+            :if={@q.voices && (@q.voices.checker != [] or @q.voices.producer != [])}
+            id={"#{@id}-arguments"}
+            summary="The full arguments"
+          >
+            <ReviewComponents.review_voices checker={@q.voices.checker} producer={@q.voices.producer} />
+          </ReviewComponents.review_disclosure>
+        </:why>
         <.trait_answers :if={@trait?} ctx={ctx(assigns)} />
         <.answers :if={!@trait?} ctx={ctx(assigns)} />
+        <Answer.reject_line
+          :if={!@trait?}
+          id={@id}
+          rejectable={@entry.accept != nil}
+          rejected={@entry.rejected}
+          stays="the answers accepted together"
+          target={@myself}
+        />
         <.notice :if={@error} kind={:danger}>{@error}</.notice>
         <:note :if={@noting}>
           <.form
@@ -326,9 +385,10 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
         :document,
         :myself,
         :trait,
+        :range,
+        :show_all,
         :q
       ])
-      |> Map.put(:add_plant, add_plant(assigns))
 
   attr :ctx, :map, required: true
 
@@ -339,17 +399,34 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
     {galls, rest} = Enum.split_with(indexed, fn {c, _i} -> gall_choice?(c) end)
     candidates? = ctx.q.section.id == :undescribed_galls and galls != []
 
+    first = if(candidates?, do: galls, else: indexed)
+    {before, tail} = Enum.split_while(first, fn {c, _i} -> not c.later end)
+    {later, then} = Enum.split_while(tail, fn {c, _i} -> c.later end)
+
     assigns =
       assign(assigns,
         candidates?: candidates?,
-        first: if(candidates?, do: galls, else: indexed),
+        before: before,
+        later: later,
+        then: then,
         rest: if(candidates?, do: rest, else: []),
         firm?: match?(%{firm: true}, ctx.q.proposal)
       )
 
     ~H"""
     <p :if={@candidates?} class="text-body text-ink">Is it one of these Galls we already have?</p>
-    <.answer :for={{c, i} <- @first} c={c} i={i} firm?={@firm?} ctx={@ctx} />
+    <.answer :for={{c, i} <- @before} c={c} i={i} firm?={@firm?} ctx={@ctx} />
+    <.answer :for={{c, i} <- @later} :if={@ctx.show_all} c={c} i={i} firm?={@firm?} ctx={@ctx} />
+    <button
+      :if={@later != [] and not @ctx.show_all}
+      type="button"
+      class="w-fit text-ui text-link hover:underline"
+      phx-click="show_all"
+      phx-target={@ctx.myself}
+    >
+      Show the other {length(@later)}
+    </button>
+    <.answer :for={{c, i} <- @then} c={c} i={i} firm?={@firm?} ctx={@ctx} />
     <p :if={@candidates? and @rest != []} class="text-body text-ink">If not:</p>
     <.answer :for={{c, i} <- @rest} c={c} i={i} firm?={@firm?} ctx={@ctx} />
     """
@@ -362,6 +439,9 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
 
   defp answer(assigns) do
     %{c: c, ctx: ctx} = assigns
+    # A rejected suggestion is no longer marked.
+    c = if ctx.entry.rejected, do: %{c | proposed: false}, else: c
+    assigns = assign(assigns, c: c)
     needs_input? = not is_map(c.decision)
 
     assigns =
@@ -376,18 +456,6 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
 
     ~H"""
     <ReviewComponents.review_option
-      :if={@ctx.add_plant && leave_host?(@c)}
-      use
-      id={"#{@id}-add-plant"}
-      name={@id}
-      value="add"
-      label="Add a new plant"
-      summary="Not in Gallformers or WCVP? Add it, then search for it here."
-      href={@ctx.add_plant}
-      open_label="Add… ↗"
-      on_pick="use"
-    />
-    <ReviewComponents.review_option
       use
       id={"#{@id}-c#{@i}"}
       name={@id}
@@ -398,6 +466,9 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
       label={@c.label}
       summary={(@c.comparison && @c.comparison[:brief]) || @c.hint}
       tally={@c.tally}
+      why={@c.holding && @c.holding.text}
+      evidence={@c.evidence}
+      open_path={@c.identity && @c.identity.path}
       open_label={open_label(@c.picker)}
       on_pick="use"
       target={@myself}
@@ -427,6 +498,7 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
           definitions={@ctx.definitions}
           choice={@c}
           entry={@ctx.entry}
+          range={@ctx.range}
           target={@myself}
         />
         <div class="flex flex-wrap items-center gap-3">
@@ -451,26 +523,13 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
   # choice among values (a generation, a section, a reason…).
   defp open_label(picker) when picker in [:plant, :taxon, :gall, :place], do: "Search…"
   defp open_label({:reading, _}), do: "Search…"
-  # A new taxon: its place in the tree is searched for, or left for later.
-  defp open_label({:parent, _}), do: "Add it…"
+  # A taxon added by hand: its name, rank, parent (and range) filled in.
+  defp open_label({:new, _}), do: "Add it…"
   defp open_label(_picker), do: "Choose…"
 
   defp gall_choice?(%{base: %{"gall_id" => _}}), do: true
   defp gall_choice?(%{decision: %{"gall_id" => _}}), do: true
   defp gall_choice?(_choice), do: false
-
-  defp leave_host?(%{label: "Leave this Host out"}), do: true
-  defp leave_host?(_choice), do: false
-
-  # The New Taxon page for a Host nothing matches, started with its name.
-  defp add_plant(%{q: %{section: %{id: :hosts}}, entry: entry}) do
-    case Answer.new_plant(entry) do
-      nil -> nil
-      prefill -> ReviewComponents.new_plant_href(prefill)
-    end
-  end
-
-  defp add_plant(_assigns), do: nil
 
   # A weak suggestion is a best guess; a candidate's own tags follow.
   defp answer_tags(c, firm?) do
@@ -487,8 +546,25 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
     trait = q.trait
     n = length(q.galls)
 
+    # A term's answers for all its Galls at once: what it means in every
+    # Source (a value, another, several), or not (fits none, kept as text).
+    {everywhere, once} =
+      if dispute?(entry),
+        do: {[], []},
+        else:
+          ctx.choices
+          |> Enum.with_index()
+          |> Enum.reject(fn {c, _i} -> c.picker == :galls end)
+          |> Enum.split_with(fn {c, _i} -> places?(c) end)
+
+    per_gall = Enum.find(ctx.choices, &(&1.picker == :galls))
+
     assigns =
       assign(assigns,
+        everywhere: everywhere,
+        once: once,
+        per_gall: per_gall,
+        firm?: match?(%{firm: true}, q.proposal),
         id: ctx.id,
         myself: ctx.myself,
         q: q,
@@ -504,6 +580,24 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
       )
 
     ~H"""
+    <p :if={@everywhere != []} class="text-body text-ink">
+      What “{@term}” means, here and in every Source from now on:
+    </p>
+    <.answer :for={{c, i} <- @everywhere} c={c} i={i} firm?={@firm?} ctx={@ctx} />
+    <p :if={@everywhere != [] and @once != []} class="text-body text-ink">Or:</p>
+    <.answer :for={{c, i} <- @once} c={c} i={i} firm?={@firm?} ctx={@ctx} />
+    <p
+      :if={@per_gall}
+      data-role="suggested"
+      class="flex flex-wrap items-center gap-2 text-body text-ink"
+    >
+      <span>{@per_gall.label}</span>
+      <.chip :if={@per_gall.proposed} variant={:ok} size="sm">Suggested</.chip>
+      <span :if={@per_gall.tally} data-role="tally" class="text-meta text-muted">
+        {@per_gall.tally}
+      </span>
+      <span class="text-meta text-ink-2">— choose for each Gall below.</span>
+    </p>
     <div
       :for={g <- @q.galls}
       id={"#{@id}-gall-#{g.ref}"}
@@ -589,6 +683,11 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
     </div>
     """
   end
+
+  # An answer that places the term for every Source.
+  defp places?(%{decision: %{"place" => _}}), do: true
+  defp places?(%{as: "place"}), do: true
+  defp places?(_choice), do: false
 
   # What the card quotes, placed in the document: a Trait term's by Gall
   # (`ref`), one each; the first place a name we didn't read appears, its

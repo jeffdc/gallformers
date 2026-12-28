@@ -4,7 +4,7 @@ defmodule GallformersWeb.Admin.Review.NamesQuestionsTest do
   mockup): three sections (Host plants; Which taxon is it; Where the Source
   and the tree differ), every taxon answer with its identity line and
   whether it already holds the Source's name, at most three candidates,
-  what "Create" and "Leave this name out" do, and on a synonym question the
+  what "Create" and "Leave it out" do, and on a synonym question the
   choice to change the tree.
   """
   use ExUnit.Case, async: true
@@ -93,6 +93,15 @@ defmodule GallformersWeb.Admin.Review.NamesQuestionsTest do
       Questions.present(
         item,
         Map.merge(%{source: @who, names: @names, taxa_info: @info, content: @content}, context)
+      )
+
+  # The batch with t7's Gall on another Host.
+  defp with_host(name),
+    do:
+      update_in(
+        @content,
+        ["taxa"],
+        &List.replace_at(&1, 1, %{"ref" => "t2", "name_as_written" => name})
       )
 
   defp choice(question, label), do: Enum.find(question.choices, &(&1.label == label))
@@ -259,72 +268,95 @@ defmodule GallformersWeb.Admin.Review.NamesQuestionsTest do
       refute choice(q, "Use Neuroterus quercicola").hint =~ "is added"
     end
 
-    test "at most three candidates are answers; the others are listed in the search" do
+    test "a candidate says why it matches, its details marked against the Source's" do
+      q = present(called_new(), %{statement: @new, content: with_host("Quercus chrysolepis")})
+      use = choice(q, "Use Heteroecus dasydactyli")
+
+      assert use.evidence == [
+               %{label: "Galls", value: "2", mark: nil},
+               %{label: "Hosts", value: "Quercus chrysolepis", mark: :agree}
+             ]
+
+      # The Source's Host is another plant.
+      q = present(called_new(), %{statement: @new})
+      assert List.last(choice(q, "Use Heteroecus dasydactyli").evidence).mark == :differ
+    end
+
+    test "every candidate is an answer, three before the others, those sharing most first" do
       item = %QueueItem{
         kind: :ambiguous_match,
-        statement_ref: "t3",
+        statement_ref: "t7",
         subject: %{"name_as_written" => "ANDRICUS CHRYSOLEPIDIS", "rank" => "species"},
         proposal: %{"candidate_ids" => [10, 11, 12, 13, 14], "proposed" => 13}
       }
 
-      q = present(item)
+      q = present(item, %{content: with_host("Quercus lobata")})
+      candidates = Enum.filter(q.choices, &String.starts_with?(&1.label, "It's "))
 
-      assert Enum.filter(labels(q), &String.starts_with?(&1, "It's ")) == [
+      assert Enum.map(candidates, & &1.label) == [
                "It's Andricus two",
+               "It's Neuroterus quercicola",
                "It's Heteroecus dasydactyli",
-               "It's Neuroterus quercicola"
+               "It's Andricus one",
+               "It's Andricus three"
              ]
 
-      assert q.more == "2 more possible matches: choose “Another taxon” to see them all"
-      assert q.others == [%{id: 12, name: "Andricus one"}, %{id: 14, name: "Andricus three"}]
+      assert Enum.map(candidates, & &1.later) == [false, false, false, true, true]
+      assert q.others == []
+      assert q.more == nil
     end
   end
 
   describe "creating and leaving out" do
-    test "create says where the new taxon goes" do
+    test "adding it by hand starts with the Source's name and rank, placed by the deciding" do
       q = present(called_new(), %{statement: @new})
-      create = choice(q, "It really is new: create Andricus dasydactyli")
+      hand = choice(q, "Add it by hand…")
 
-      # The tree doesn't hold its genus: a search for its parent, or unplaced.
-      assert create.decision == nil
-      assert create.picker == {:parent, :species}
-      assert create.prefill == nil
+      assert hand.decision == nil
+      assert hand.picker == {:new, :taxon}
+      assert hand.hint == "Give its name, rank and parent."
 
-      assert create.note ==
-               "Ashmead 1897 places it nowhere in this Source, so it is added unplaced: " <>
-                 "place it under its genus, Andricus, from the taxonomy admin after."
+      assert hand.prefill == %{
+               name: "Andricus dasydactyli",
+               written: "ANDRICUS DASYDACTYLI",
+               rank: :species,
+               parent: nil
+             }
 
-      assert Questions.picked_decision(create, :unplaced) == %{"new" => true}
+      new = %{name: "Andricus dasydactyli", rank: :species, parent_id: 50, range: []}
 
-      assert Questions.picked_decision(create, {:taxon, 50}) ==
-               %{"new" => true, "parent_id" => 50}
+      assert Questions.picked_decision(hand, {:new, new}) ==
+               %{
+                 "new" => true,
+                 "rank" => "species",
+                 "name" => "Andricus dasydactyli",
+                 "parent_id" => 50
+               }
 
-      content =
-        Map.put(@content, "acts", [
-          %{"id" => "a1", "kind" => "placement", "taxon" => "t7", "parent" => "t8"}
-        ])
+      # Its genus added too, under the taxon picked.
+      genus = %{new | parent_id: nil} |> Map.put(:genus_parent_id, 9)
 
-      q = present(called_new(), %{statement: @new, content: content})
-      placed = choice(q, "It really is new: create Andricus dasydactyli")
-
-      assert placed.note == "It goes under Andricus, where Ashmead 1897 places it."
-      assert placed.decision == %{"new" => true}
-      assert placed.picker == nil
+      assert Questions.picked_decision(hand, {:new, genus}) == %{
+               "new" => true,
+               "rank" => "species",
+               "name" => "Andricus dasydactyli",
+               "genus" => %{"parent_id" => 9}
+             }
     end
 
-    test "create offers the genus the tree holds, named by the name's first word" do
-      genera = %{"andricus" => %{id: 50, name: "Andricus"}}
+    test "adding it by hand starts under the genus the tree holds, named by the name's first word" do
+      genera = %{{"andricus", :taxon} => %{id: 50, name: "Andricus"}}
       q = present(called_new(), %{statement: @new, held_genera: genera})
-      create = choice(q, "It really is new: create Andricus dasydactyli")
 
-      assert create.picker == {:parent, :species}
-      assert create.prefill == %{id: 50, name: "Andricus"}
+      assert choice(q, "Add it by hand…").prefill.parent == %{id: 50, name: "Andricus"}
 
-      assert Questions.picked_decision(create, {:taxon, 50}) ==
-               %{"new" => true, "parent_id" => 50}
+      # A plant genus of the same word is not an animal's.
+      plants = %{{"andricus", :plant} => %{id: 51, name: "Andricus"}}
+      q = present(called_new(), %{statement: @new, held_genera: plants})
+      assert choice(q, "Add it by hand…").prefill.parent == nil
     end
 
-    test "create of a family or higher searches for its place" do
+    test "adding a family by hand starts with its rank and no parent" do
       item = %QueueItem{
         kind: :unresolved_name,
         statement_ref: "t9",
@@ -332,23 +364,18 @@ defmodule GallformersWeb.Admin.Review.NamesQuestionsTest do
         proposal: %{"candidate_ids" => []}
       }
 
-      create = choice(present(item), "It's new: create Syrphidae")
+      hand = choice(present(item), "Add it by hand…")
+      assert hand.prefill.rank == :family
+      assert hand.prefill.parent == nil
 
-      assert create.picker == {:parent, :family}
-      assert create.prefill == nil
-
-      assert create.note ==
-               "Ashmead 1897 places it nowhere in this Source, so it is added unplaced: " <>
-                 "place it in the tree from the taxonomy admin after."
-
-      # A name with no rank can't be placed by rank: it is created as it is.
+      # A name with no rank starts as a species, its rank chosen in the form.
       no_rank = put_in(item.subject["rank"], nil)
-      assert choice(present(no_rank), "It's new: create Syrphidae").decision == %{"new" => true}
+      assert choice(present(no_rank), "Add it by hand…").prefill.rank == :species
     end
 
     test "leaving a name out says what it drops, with counts" do
       q = present(called_new(), %{statement: @new})
-      leave = choice(q, "Leave this name out")
+      leave = choice(q, "Leave it out")
 
       assert leave.decision == %{"skip" => true}
 
@@ -357,7 +384,7 @@ defmodule GallformersWeb.Admin.Review.NamesQuestionsTest do
 
       q = present(%{called_new() | statement_ref: "t99"}, %{statement: @new})
 
-      assert choice(q, "Leave this name out").hint ==
+      assert choice(q, "Leave it out").hint ==
                "No statement in this Source uses the name, so nothing is dropped."
     end
   end
@@ -398,7 +425,7 @@ defmodule GallformersWeb.Admin.Review.NamesQuestionsTest do
       assert use.identity.path == "/admin/taxonomy/176"
       assert use.identity.held == true
 
-      leave = choice(q, "Leave this Host out")
+      leave = choice(q, "Leave it out")
       assert leave.decision == %{"skip" => true}
 
       assert leave.hint ==
@@ -432,13 +459,13 @@ defmodule GallformersWeb.Admin.Review.NamesQuestionsTest do
       assert q.scope =~ "No Source is recorded for Gallformers' synonymy"
     end
 
-    test "offers following Gallformers, another taxon, changing the tree, or leaving it out",
+    test "offers following Gallformers, changing the tree, a search, or leaving it out",
          %{q: q} do
       assert labels(q) == [
                "Follow Gallformers: it's Diplolepis gracilis",
-               "Another taxon…",
                "Ashmead 1897 is right: change the tree",
-               "Leave this name out"
+               "Find it…",
+               "Leave it out"
              ]
 
       follow = choice(q, "Follow Gallformers: it's Diplolepis gracilis")

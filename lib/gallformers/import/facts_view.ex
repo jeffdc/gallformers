@@ -1,6 +1,6 @@
 defmodule Gallformers.Import.FactsView do
   @moduledoc """
-  A Source's Facts as the Facts page shows them (matter `f14c`, item 4):
+  A Source's Facts as the Facts view shows them (matter `f14c`, item 4):
   grouped by Gall, then by category, each Fact in Gallformers' terms beside
   the Source's own words.
 

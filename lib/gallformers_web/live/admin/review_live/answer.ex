@@ -1,7 +1,7 @@
 defmodule GallformersWeb.Admin.ReviewLive.Answer do
   @moduledoc """
   Answering one question of a Source's review (matter `6611`): what a
-  question's row on the old step pages (`GallformersWeb.Admin.ReviewLive.ItemRow`)
+  question's row on the other review pages (`GallformersWeb.Admin.ReviewLive.ItemRow`)
   and its card in the one-at-a-time review share. The choice picked and what
   its follow-up input holds (a name search, a value, a value per Gall, the
   Galls of identical disputes ticked); the searches; the decision that makes, or what is still missing,
@@ -15,8 +15,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   async results to `handle_event/3` and `handle_async/3`.
 
   With `inat: true` (the one-at-a-time review's card), a choice whose
-  search reaches iNaturalist (`Choice` `inat`: "Another plant…", "Another
-  taxon…", matter `cb28`) lists iNaturalist's taxa too, as "On
+  search reaches iNaturalist (`Choice` `inat`: "Find it…", matter
+  `cb28`) lists iNaturalist's taxa too, as "On
   iNaturalist", read in the background; picking one tells the page
   `{GallformersWeb.Admin.ReviewLive.Answer, {:inat_open, item_id, inat_id,
   matched}}`, which opens the import panel on it, and `decide_inat/4`
@@ -29,9 +29,12 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
 
   alias Gallformers.Import
   alias Gallformers.Import.ReviewContext
+  alias Gallformers.Taxa
+  alias Gallformers.Taxa.Rank
   alias GallformersWeb.Admin.Review.Choice
   alias GallformersWeb.Admin.Review.Questions
   alias GallformersWeb.Admin.ReviewLive.Document
+  alias GallformersWeb.Admin.TaxonomyLive.RangeEditor
   alias GallformersWeb.Choices
 
   @results 10
@@ -44,7 +47,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
 
   @events ~w(pick pick_tree note_draft save_note select_pick clear_pick pick_value
              pick_gall fill_galls filter_values toggle_value toggle_member
-             pick_missed_taxon)
+             pick_missed_taxon new_change)
 
   @doc ~S|The events `handle_event/3` takes, besides every "search_" one.|
   def events, do: @events
@@ -75,7 +78,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
       selected: nil,
       value: nil,
       values: [],
-      kind: nil
+      kind: nil,
+      genus: nil
     }
 
   defp wcvp_lookup, do: Application.get_env(:gallformers, :wcvp_lookup, Gallformers.Wcvp.Lookup)
@@ -94,6 +98,76 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   def chosen(_assigns), do: nil
 
   # -- events --------------------------------------------------------------------
+
+  @doc """
+  The question's suggestion set aside (`event` "reject",
+  `Gallformers.Import.reject_proposal/2`) or put back ("restore",
+  `restore_proposal/2`): the page is told (`{module, {:proposal, item}}`),
+  since a rejected one is no longer marked nor accepted with others; a
+  refusal shows in words.
+  """
+  @spec mark_proposal(Phoenix.LiveView.Socket.t(), String.t(), module()) ::
+          {:noreply, Phoenix.LiveView.Socket.t()}
+  def mark_proposal(socket, event, module) when event in ~w(reject restore) do
+    %{actor: actor, entry: entry} = socket.assigns
+
+    result =
+      if event == "reject",
+        do: Import.reject_proposal(actor, entry.item),
+        else: Import.restore_proposal(actor, entry.item)
+
+    case result do
+      {:ok, item} ->
+        send(self(), {module, {:proposal, item}})
+        {:noreply, assign(socket, error: nil)}
+
+      {:error, reason} ->
+        {:noreply, assign(socket, error: refusal(reason))}
+    end
+  end
+
+  @doc """
+  "Not right? Reject …" under a question's answers while it has a
+  suggestion (`rejectable`), "You rejected … Undo" once rejected: the
+  buttons `<id>-reject` and `<id>-restore` send "reject" and "restore" to
+  `target`. `stays` says where a rejected one stays out of.
+  """
+  attr :id, :string, required: true
+  attr :rejectable, :boolean, required: true
+  attr :rejected, :boolean, required: true
+  attr :what, :string, default: "the suggestion"
+  attr :stays, :string, required: true
+  attr :target, :any, required: true
+
+  def reject_line(assigns) do
+    ~H"""
+    <p :if={@rejectable} class="flex flex-wrap items-center gap-2 text-meta text-muted">
+      Not right?
+      <.button
+        id={"#{@id}-reject"}
+        size="sm"
+        variant="ghost"
+        phx-click="reject"
+        phx-target={@target}
+      >
+        Reject {@what}
+      </.button>
+      It stays open, out of {@stays}.
+    </p>
+    <p :if={@rejected} class="flex flex-wrap items-center gap-2 text-meta text-muted">
+      You rejected {@what}.
+      <.button
+        id={"#{@id}-restore"}
+        size="sm"
+        variant="ghost"
+        phx-click="restore"
+        phx-target={@target}
+      >
+        Undo
+      </.button>
+    </p>
+    """
+  end
 
   @doc ~S|Picking, searching, ticking and noting, for the events in `events/0`.|
   def handle_event("pick", params, socket) do
@@ -214,6 +288,24 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   def handle_event("pick_missed_taxon", %{"value" => id}, socket),
     do: {:noreply, assign(socket, pick: missed_pick(socket.assigns.entry, id), error: nil)}
 
+  # A taxon added by hand: its name and rank typed or chosen. A new genus
+  # word starts its parent over, with the genus the tree holds by it.
+  def handle_event("new_change", params, socket) do
+    pick = socket.assigns.pick
+    name = params["name"] || pick.value || ""
+    rank = params["rank"] || pick.kind
+    plant? = match?(%Choice{picker: {:new, :plant}}, chosen(socket.assigns))
+    genus = new_genus(name, Rank.parse(rank), plant?)
+
+    selected =
+      if genus_word(genus) == genus_word(pick.genus),
+        do: pick.selected,
+        else: genus_result(genus)
+
+    pick = %{pick | value: name, kind: rank, genus: genus, selected: selected}
+    {:noreply, assign(socket, pick: pick, error: nil)}
+  end
+
   def handle_event("toggle_member", %{"id" => id}, socket) do
     id = String.to_integer(id)
     unticked = socket.assigns.unticked
@@ -270,10 +362,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
       (item.subject || %{})["common_name"] != true and is_binary(question.written)
   end
 
-  @doc ~S|The plant a Host's "Add a new plant" link starts with (`Loader`).|
-  # The plant a Host's "Create a new plant" link starts with (`Loader`).
-  def new_plant(entry), do: Map.get(entry, :new_plant)
-
   defp join_found(pick, _name, {:ok, found}),
     do: %{pick | results: Choices.merge(pick.results, found)}
 
@@ -305,9 +393,21 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   defp first_pick(%Choice{picker: {:trait_values, _trait}, values: values}, _others),
     do: %{empty_pick() | values: values}
 
-  # A new species' genus, held by the tree, picked to start with.
-  defp first_pick(%Choice{picker: {:parent, _rank}, prefill: %{id: id, name: name}}, _others),
-    do: %{empty_pick() | selected: %{id: id, name: name, meta: nil, group: nil}}
+  # A taxon added by hand starts as the Source names it, under the genus
+  # the tree holds by its name.
+  defp first_pick(%Choice{picker: {:new, _kind}, prefill: prefill}, _others) do
+    genus =
+      with word when is_binary(word) <- genus_of(prefill.name, prefill.rank),
+           do: %{name: word, held: prefill.parent}
+
+    %{
+      empty_pick()
+      | value: prefill.name || "",
+        kind: to_string(prefill.rank),
+        genus: genus,
+        selected: genus_result(genus)
+    }
+  end
 
   defp first_pick(%Choice{picker: picker}, [_ | _] = others) when picker in [:taxon, :gall] do
     results = for c <- others, do: %{id: c.id, name: c.name, meta: "a possible match", group: nil}
@@ -359,12 +459,20 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
     {:noreply, socket |> put_results(results) |> inat_search(query)}
   end
 
-  # A new taxon's parent: the taxa ranked above it.
+  # A taxon added by hand's parent: the taxa ranked above it, or above a
+  # genus when its genus is added with it; plants for a plant.
   defp search(socket, "parent", query) do
+    pick = socket.assigns.pick
+
     results =
       case chosen(socket.assigns) do
-        %Choice{picker: {:parent, rank}} -> Choices.parents(query, rank)
-        _ -> []
+        %Choice{picker: {:new, kind}} ->
+          rank = if adds_genus?(pick.genus), do: :genus, else: Rank.parse(pick.kind) || :species
+          opts = if kind == :plant, do: [kingdom: "Plantae"], else: []
+          Choices.parents(query, rank, opts)
+
+        _ ->
+          []
       end
 
     {:noreply, put_results(socket, results)}
@@ -490,6 +598,13 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
     end
   end
 
+  defp choice_decision(%Choice{picker: {:new, _kind}} = choice, assigns) do
+    case new_taxon(choice, assigns) do
+      {:ok, new} -> {:ok, Questions.picked_decision(choice, {:new, new})}
+      {:error, _message} = error -> error
+    end
+  end
+
   defp choice_decision(%Choice{picker: :section} = choice, %{pick: pick}) do
     case Enum.find(choice.sections, &(&1.name == pick.value)) do
       nil -> {:error, missing(:section, pick)}
@@ -535,12 +650,110 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
     if String.trim(reason) == "", do: nil, else: {:reason, reason}
   end
 
-  defp picked({:parent, _rank}, %{selected: %{id: id}}) when is_integer(id), do: {:taxon, id}
-  defp picked({:parent, _rank}, _pick), do: :unplaced
-
   defp picked({:reading, _name}, %{selected: %{id: id}}), do: {:taxon, id}
 
   defp picked(_picker, _pick), do: nil
+
+  # A taxon added by hand, as `Questions.picked_decision/2` takes it, or
+  # what it still needs: a name, a parent (nothing is added unplaced), and
+  # for a plant at species rank or below its range, drawn on the page's map
+  # (`range`; the other pages' rows pass none).
+  defp new_taxon(%Choice{picker: {:new, kind}, prefill: prefill}, %{pick: pick} = assigns) do
+    rank = Rank.parse(pick.kind) || prefill.rank
+    parent_id = if pick.selected, do: pick.selected.id
+    adds_genus? = adds_genus?(pick.genus)
+
+    new = %{
+      name: String.trim(pick.value || ""),
+      rank: rank,
+      parent_id: parent_id,
+      genus: pick.genus,
+      range: new_range(kind, rank, assigns[:range])
+    }
+
+    case new_problem(new, prefill) do
+      nil ->
+        {:ok,
+         %{
+           name: new.name,
+           rank: rank,
+           parent_id: if(adds_genus?, do: nil, else: parent_id),
+           genus_parent_id: if(adds_genus?, do: parent_id),
+           range: if(is_list(new.range), do: new.range, else: [])
+         }}
+
+      message ->
+        {:error, message}
+    end
+  end
+
+  # A plant at species rank or below needs its range (`:none` on a page
+  # with no map); anything else none (`:not_needed`).
+  defp new_range(kind, rank, range) do
+    cond do
+      not Taxa.host_plant?(%{kingdom: kind_kingdom(kind), rank: rank}) -> :not_needed
+      range == nil -> :none
+      true -> range.entries
+    end
+  end
+
+  defp new_problem(%{name: ""}, %{name: nil}), do: "Write the plant's scientific name in full."
+  defp new_problem(%{name: ""}, _prefill), do: "Write its name."
+
+  defp new_problem(%{parent_id: nil} = new, _prefill), do: parent_missing(new.genus)
+
+  defp new_problem(new, _prefill), do: range_problem(new.range)
+
+  defp range_problem(:none), do: "Add it from the Source's review, where its range can be drawn."
+  defp range_problem([]), do: "Draw its range on the map."
+  defp range_problem(_range), do: nil
+
+  # The ranks a taxon added by hand can take, the Source's among them.
+  @new_ranks %{
+    plant: [:genus, :section, :species, :subspecies, :variety, :form],
+    taxon: [:genus, :subgenus, :species, :subspecies]
+  }
+
+  defp new_ranks(kind, rank) do
+    ranks = [rank | @new_ranks[kind]]
+    Enum.filter(Rank.all(), &(&1 in ranks))
+  end
+
+  defp kind_kingdom(:plant), do: "Plantae"
+  defp kind_kingdom(:taxon), do: nil
+
+  defp parent_missing(genus) do
+    if adds_genus?(genus),
+      do: "Find where #{genus.name} goes: the taxon it is placed under.",
+      else: "Find the taxon it goes under."
+  end
+
+  # The genus a taxon added by hand is named in: held by the tree, or added
+  # with it; nil for a taxon at genus rank or above, or a name of one word.
+  defp new_genus(name, rank, plant?) do
+    with word when is_binary(word) <- genus_of(name, rank),
+         do: %{name: word, held: Choices.held_genus(name, plant?)}
+  end
+
+  defp genus_of(name, rank) do
+    with true <- is_binary(name) and rank != nil and Rank.below?(rank, :genus),
+         [word, _ | _] <- String.split(name) do
+      word
+    else
+      _ -> nil
+    end
+  end
+
+  defp adds_genus?(%{held: nil}), do: true
+  defp adds_genus?(_genus), do: false
+
+  defp genus_word(%{name: name}), do: name
+  defp genus_word(_genus), do: nil
+
+  defp genus_result(%{held: %{id: id, name: name}}),
+    do: %{id: id, name: name, meta: nil, group: nil}
+
+  defp genus_result(_genus), do: nil
 
   @doc ~S|A Gall's recommended value as the per-Gall choices send it.|
   # A Gall's recommended value as the per-Gall choices send it.
@@ -653,9 +866,13 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
 
   defp effect_for(%Choice{effect: effect}, _assigns) when is_binary(effect), do: effect
 
-  # A new taxon: under the parent picked, else unplaced (the choice's note).
-  defp effect_for(%Choice{picker: {:parent, _rank}} = choice, %{pick: %{selected: %{name: name}}}),
-       do: "#{hint_or_label(choice)} It goes under #{name}."
+  # A taxon added by hand: where it goes, and its range.
+  defp effect_for(%Choice{picker: {:new, _kind}} = choice, assigns) do
+    case new_taxon(choice, assigns) do
+      {:ok, new} -> new_effect(new, assigns.pick)
+      {:error, message} -> message
+    end
+  end
 
   defp effect_for(%Choice{picker: :generation} = choice, %{pick: %{value: value}}),
     do: "#{hint_or_label(choice)} It is created as the #{value} generation."
@@ -664,6 +881,25 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
     do: effect_text(choice, assigns.pick) <> " " <> note
 
   defp effect_for(choice, assigns), do: effect_text(choice, assigns.pick)
+
+  defp new_effect(new, pick) do
+    parent = pick.selected && pick.selected.name
+    under = if parent, do: " under #{parent}", else: ""
+
+    placed =
+      if is_integer(new.genus_parent_id),
+        do: "Adds the genus #{genus_word(pick.genus)}#{under}, and this #{new.rank} in it",
+        else: "Adds this #{new.rank}#{under}"
+
+    range =
+      case length(new.range) do
+        0 -> ""
+        1 -> ", with a range of 1 place"
+        n -> ", with a range of #{n} places"
+      end
+
+    placed <> range <> "."
+  end
 
   defp effect_text(%Choice{picker: picker} = choice, %{selected: %{name: name}})
        when picker in [:taxon, :gall, :plant, :place, :statement],
@@ -811,6 +1047,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   attr :target, :any, required: true
   attr :choice, :any, default: nil, doc: "the chosen `GallformersWeb.Admin.Review.Choice`"
   attr :entry, :map, default: nil, doc: "the question's entry (a missed name's taxa)"
+  attr :range, :map, default: nil, doc: "the page's range editor, for a plant added by hand"
 
   # What a synonym becomes when the Source is right.
   def picker(%{picker: :tree} = assigns) do
@@ -915,23 +1152,79 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
     """
   end
 
-  # Another value of the Trait: searched, each defined.
-  # A new taxon's parent: the tree's genus to start with, or a search; none
-  # picked, it is added unplaced.
-  def picker(%{picker: {:parent, _rank}} = assigns) do
+  # A taxon added by hand: its name and rank, the taxon it goes under (a
+  # genus the tree doesn't hold is added under it too) and, for a plant at
+  # species rank or below, its range drawn on the page's map.
+  def picker(%{picker: {:new, kind}} = assigns) do
+    %{pick: pick, choice: choice} = assigns
+    rank = Rank.parse(pick.kind) || choice.prefill.rank
+    adds_genus = if adds_genus?(pick.genus), do: pick.genus.name
+
+    assigns =
+      assign(assigns,
+        ranks: new_ranks(kind, choice.prefill.rank),
+        common?: choice.prefill.name == nil,
+        adds_genus: adds_genus,
+        range?: Taxa.host_plant?(%{kingdom: kind_kingdom(kind), rank: rank}),
+        parent_label:
+          if(adds_genus,
+            do: "Where the genus #{adds_genus} goes: find the taxon it goes under",
+            else: "Where it goes: find the taxon it goes under"
+          )
+      )
+
     ~H"""
-    <div class="grid gap-2">
-      <.name_search
-        id={@id}
-        what="parent"
-        label="Where it goes in the tree: find the taxon it goes under"
-        pick={@pick}
-        target={@target}
+    <div id={"#{@id}-hand"} class="grid gap-2">
+      <.form
+        for={%{}}
+        id={"#{@id}-new"}
+        phx-change="new_change"
+        phx-target={@target}
+        class="flex flex-wrap gap-2"
+      >
+        <div class="grid min-w-64 flex-1 gap-1">
+          <label for={"#{@id}-name"} class="gf-label">Name</label>
+          <input
+            type="text"
+            id={"#{@id}-name"}
+            name="name"
+            value={@pick.value}
+            placeholder={if @common?, do: "Its scientific name"}
+            phx-debounce="300"
+            class="gf-input italic"
+          />
+        </div>
+        <div class="grid gap-1">
+          <label for={"#{@id}-rank"} class="gf-label">Rank</label>
+          <select id={"#{@id}-rank"} name="rank" class="gf-select">
+            <option :for={r <- @ranks} value={r} selected={@pick.kind == to_string(r)}>{r}</option>
+          </select>
+        </div>
+      </.form>
+      <p :if={@common?} class="text-meta text-ink-2">
+        The Source calls it “{@choice.prefill.written}”, a common name: write the plant's scientific name.
+      </p>
+      <.name_search id={@id} what="parent" label={@parent_label} pick={@pick} target={@target} />
+      <p :if={@adds_genus} data-role="adds-genus" class="text-meta text-ink-2">
+        Gallformers doesn't hold the genus <span class="italic">{@adds_genus}</span>: it is added too, under the taxon you find.
+      </p>
+      <RangeEditor.editor
+        :if={@range? and @range}
+        refreshable={false}
+        range_taxon_name={@pick.value}
+        range_entries={@range.range_entries}
+        all_places={@range.all_places}
+        place_by_code={@range.place_by_code}
+        in_range={@range.in_range}
+        inherited_range={@range.inherited_range}
+        introduced_range={@range.introduced_range}
+        range_bounds={@range.range_bounds}
       />
     </div>
     """
   end
 
+  # Another value of the Trait: searched, each defined.
   def picker(%{picker: {:trait_value, trait}} = assigns) do
     values =
       Choices.trait_values(assigns.definitions, trait, query: assigns.pick.query || "")

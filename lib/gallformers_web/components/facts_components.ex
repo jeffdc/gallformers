@@ -4,14 +4,14 @@ defmodule GallformersWeb.FactsComponents do
   item 4; the shape is `Gallformers.Import.FactsView`'s), one view for
   three uses:
 
-    * `:preview` — the review's Facts page
-      (`GallformersWeb.Admin.ReviewLive.Facts`): what approving would
+    * `:preview` — the review's last step
+      (`GallformersWeb.Admin.ReviewLive.FactEdits`): what approving would
       write, each Fact marked new, held, in conflict, waiting on a question
-      (a link to it) or dropped, with the curator's edits and, when
-      `editable`, a small menu of edits on each;
-    * `:applied` — the same page once the Source is approved: its applied
-      Facts, read-only, each Fact's standing marked when not current; and,
-      with `corrections`, the admin Source page
+      (a link to it, given one) or dropped, with the curator's edits and,
+      when `editable`, a small menu of edits on each;
+    * `:applied` — a Source's applied Facts, read-only, each Fact's
+      standing marked when not current; with `corrections`, the admin
+      Source page
       (`GallformersWeb.Admin.SourceLive.Facts`): a small menu of
       corrections on each Fact that can be corrected (withdraw the
       Source's statement, or move it to another Host, Trait value, parent
@@ -29,9 +29,8 @@ defmodule GallformersWeb.FactsComponents do
   categories sit in two columns on a wide screen.
 
   Also here: a Fact-backed value on a page (`fact_ref/1`) and who says so
-  about it (`fact_inspector/1`; matter `87a1`); the line saying whether the
-  Source is ready to approve
-  (`facts_readiness/1`), the counts as filter chips (`facts_filter/1`),
+  about it (`fact_inspector/1`; matter `87a1`); the counts as filter
+  chips (`facts_filter/1`),
   the taxonomy changes (`facts_taxonomy/1`): once applied, each
   taxonomic statement with the curator's mark (accepted, declined with the
   reason, or awaiting a curator; matter `f923`), and the form of an edit
@@ -50,9 +49,13 @@ defmodule GallformersWeb.FactsComponents do
     only: [review_quote: 1, review_value_list: 1]
 
   alias Gallformers.Catalog.RelationshipTypes
+  alias Gallformers.Import
+  alias GallformersWeb.Choices
   alias GallformersWeb.FactKey
   alias GallformersWeb.TaxonomyURL
   alias Phoenix.LiveView.JS
+
+  @results 10
 
   @category_titles [
     inducer: "Inducer",
@@ -131,49 +134,7 @@ defmodule GallformersWeb.FactsComponents do
   defp flatten(list) when is_list(list), do: list
   defp flatten(by_trait) when is_map(by_trait), do: by_trait |> Map.values() |> List.flatten()
 
-  # -- the readiness line and the counts ---------------------------------------------
-
-  @doc """
-  Whether the Source is ready to approve: "Ready to approve: this is what
-  approving writes." or "Not ready to approve: N questions still hold it",
-  with the steps they are in (`steps`: `%{title, path, n}`), each a link.
-  """
-  attr :id, :string, default: "facts-readiness"
-  attr :ready, :boolean, required: true
-  attr :count, :integer, default: 0, doc: "the questions holding approval"
-  attr :steps, :list, default: [], doc: "`%{title, path, n}`: where those questions are"
-  attr :blocked, :list, default: [], doc: "batches held by an unsettled Host name"
-
-  def facts_readiness(assigns) do
-    ~H"""
-    <div
-      id={@id}
-      class={[
-        "mt-4 rounded-ctl border px-3 py-2 text-meta",
-        if(@ready,
-          do: "border-line bg-ok-bg text-ok",
-          else: "border-line bg-warn-bg text-warn"
-        )
-      ]}
-    >
-      <%= if @ready do %>
-        <span class="font-semibold">Ready to approve:</span> this is what approving writes.
-      <% else %>
-        <span class="font-semibold">Not ready to approve:</span>
-        {questions_text(@count)} still {if @count == 1, do: "holds", else: "hold"} it<span :if={
-          @steps != []
-        }>
-          (<span :for={{s, i} <- Enum.with_index(@steps)}><span :if={i > 0}>, </span><.link
-              navigate={s.path}
-              class="underline hover:text-brand"
-            >{s.title} {s.n}</.link></span>)</span>. What waits on them is marked waiting.
-      <% end %>
-    </div>
-    """
-  end
-
-  defp questions_text(1), do: "1 question"
-  defp questions_text(n), do: "#{n} questions"
+  # -- the counts ---------------------------------------------------------------------
 
   @doc """
   The counts (`%{new, held, conflict, waiting, dropped}`) as filter chips,
@@ -241,8 +202,7 @@ defmodule GallformersWeb.FactsComponents do
   @doc """
   The Facts, grouped by Gall then category.
 
-  `questions` maps a question's ID to `%{title, path}` (its step and its
-  row there), for the waiting marks. `editing` is the key (`fact_key/1`)
+  `editing` is the key (`fact_key/1`)
   of the Fact whose `editor` slot shows under it. `passages` holds the
   passages loaded (`passage_key/2` to blocks), `on_passage` loads one.
   """
@@ -251,7 +211,6 @@ defmodule GallformersWeb.FactsComponents do
   attr :mode, :atom, default: :preview, values: [:preview, :applied, :public]
   attr :editable, :boolean, default: false
   attr :filter, :atom, default: nil, doc: "a status to show only"
-  attr :questions, :map, default: %{}
   attr :editing, :string, default: nil
   attr :passages, :map, default: %{}
   attr :on_passage, :any, default: nil
@@ -299,7 +258,6 @@ defmodule GallformersWeb.FactsComponents do
         gall={g}
         mode={@mode}
         editable={@editable}
-        questions={@questions}
         editing={@editing}
         passages={@passages}
         on_passage={@on_passage}
@@ -345,7 +303,6 @@ defmodule GallformersWeb.FactsComponents do
   attr :gall, :map, required: true
   attr :mode, :atom, required: true
   attr :editable, :boolean, required: true
-  attr :questions, :map, required: true
   attr :editing, :string, default: nil
   attr :passages, :map, required: true
   attr :on_passage, :any, default: nil
@@ -413,12 +370,9 @@ defmodule GallformersWeb.FactsComponents do
         </p>
         <p :if={@mode == :preview and @gall.status == :waiting} class="mt-0.5 text-caption text-warn">
           <span class="gf-mark gf-mark-waiting">waiting</span>
-          Which Gall this is waits on
-          <.question_link
-            id={"#{@id}-question"}
-            question={@gall.question}
-            questions={@questions}
-          />; its Facts wait with it.
+          Which Gall this is waits on <span id={"#{@id}-question"}>
+            a question{if @gall.question, do: " (#{humanize(@gall.question.kind)})"}
+          </span>; its Facts wait with it.
         </p>
         <p :if={@mode == :preview and @gall.status == :dropped} class="mt-0.5 text-caption text-ink-2">
           <span class="gf-mark gf-mark-dropped">dropped</span>
@@ -433,7 +387,6 @@ defmodule GallformersWeb.FactsComponents do
           list={list}
           mode={@mode}
           editable={@editable}
-          questions={@questions}
           editing={@editing}
           passages={@passages}
           on_passage={@on_passage}
@@ -457,7 +410,6 @@ defmodule GallformersWeb.FactsComponents do
             list={list}
             mode={@mode}
             editable={false}
-            questions={@questions}
             passages={@passages}
             on_passage={@on_passage}
             refs={@refs}
@@ -507,7 +459,6 @@ defmodule GallformersWeb.FactsComponents do
   attr :list, :any, required: true
   attr :mode, :atom, required: true
   attr :editable, :boolean, required: true
-  attr :questions, :map, required: true
   attr :editing, :string, default: nil
   attr :passages, :map, required: true
   attr :on_passage, :any, default: nil
@@ -539,7 +490,6 @@ defmodule GallformersWeb.FactsComponents do
               entry={e}
               mode={@mode}
               editable={@editable}
-              questions={@questions}
               editing={@editing}
               passages={@passages}
               on_passage={@on_passage}
@@ -559,7 +509,6 @@ defmodule GallformersWeb.FactsComponents do
             entry={e}
             mode={@mode}
             editable={@editable}
-            questions={@questions}
             editing={@editing}
             passages={@passages}
             on_passage={@on_passage}
@@ -598,7 +547,6 @@ defmodule GallformersWeb.FactsComponents do
   attr :mode, :atom, default: :preview
   attr :editable, :boolean, default: false
   attr :filter, :atom, default: nil
-  attr :questions, :map, default: %{}
   attr :editing, :string, default: nil
   attr :passages, :map, default: %{}
   attr :on_passage, :any, default: nil
@@ -674,7 +622,6 @@ defmodule GallformersWeb.FactsComponents do
               entry={e}
               mode={@mode}
               editable={@editable}
-              questions={@questions}
               editing={@editing}
               passages={@passages}
               on_passage={@on_passage}
@@ -693,7 +640,7 @@ defmodule GallformersWeb.FactsComponents do
 
   @doc """
   The form of an edit open on a Fact, in the `editor` slot of
-  `facts_view/1` and `facts_taxonomy/1`: the review Facts page's edits
+  `facts_view/1` and `facts_taxonomy/1`: the review's Fact edits
   (Drop, Change Host, Change value, Note) and the admin Source page's
   corrections (Withdraw, Change Host, value, parent, accepted taxon). Its
   title says what the edit does; then, as the edit needs, a taxon search
@@ -789,6 +736,57 @@ defmodule GallformersWeb.FactsComponents do
     """
   end
 
+  @doc "`fact_editor`'s pick with `value` ticked, or unticked when it was."
+  @spec toggle_pick_value(map(), String.t()) :: map()
+  def toggle_pick_value(%{values: values} = pick, value) do
+    values = if value in values, do: List.delete(values, value), else: values ++ [value]
+    %{pick | values: values}
+  end
+
+  @doc "A Fact editor's empty pick."
+  @spec empty_pick() :: map()
+  def empty_pick,
+    do: %{query: "", results: [], selected: nil, values: [], note: "", accept: false}
+
+  @doc "Closes the open Fact editor."
+  @spec close_editor(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
+  def close_editor(socket),
+    do: assign(socket, editing: nil, edit_kind: nil, pick: empty_pick(), edit_error: nil)
+
+  @doc "The Fact editor's pick after a search for `query` returning `results`."
+  @spec search_pick(Phoenix.LiveView.Socket.t(), String.t(), [map()]) ::
+          Phoenix.LiveView.Socket.t()
+  def search_pick(socket, query, results) do
+    query = String.trim(query)
+    update(socket, :pick, &%{&1 | query: query, results: results})
+  end
+
+  @doc "Selects the search result with `id` into the Fact editor's pick."
+  @spec select_pick(Phoenix.LiveView.Socket.t(), String.t()) :: Phoenix.LiveView.Socket.t()
+  def select_pick(socket, id) do
+    selected = Enum.find(socket.assigns.pick.results, &(to_string(&1.id) == id))
+
+    socket
+    |> update(:pick, &%{&1 | selected: selected, query: "", results: []})
+    |> assign(edit_error: nil)
+  end
+
+  @doc "Clears the Fact editor's selected result and search."
+  @spec clear_pick(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
+  def clear_pick(socket),
+    do: update(socket, :pick, &%{&1 | selected: nil, query: "", results: []})
+
+  @doc "The plants a Fact Host edit's search returns for `query`."
+  @spec host_choices(String.t()) :: [map()]
+  def host_choices(query), do: Choices.hosts(String.trim(query), @results)
+
+  @doc "A refused Fact edit or correction, in words."
+  @spec refusal(term()) :: String.t()
+  def refusal(reason) when is_binary(reason), do: reason
+  def refusal(%Ecto.Changeset{} = changeset), do: inspect(changeset.errors)
+  def refusal({:rejected, _listener, _reason} = reason), do: Import.taxonomy_refusal(reason)
+  def refusal(reason), do: inspect(reason)
+
   # -- a taxon's position ----------------------------------------------------------------
 
   @doc """
@@ -878,7 +876,6 @@ defmodule GallformersWeb.FactsComponents do
   attr :entry, :map, required: true
   attr :mode, :atom, required: true
   attr :editable, :boolean, required: true
-  attr :questions, :map, required: true
   attr :editing, :string, default: nil
   attr :passages, :map, required: true
   attr :on_passage, :any, default: nil
@@ -985,11 +982,9 @@ defmodule GallformersWeb.FactsComponents do
       </div>
       <p :if={@mode == :preview and @entry.status == :waiting} class="text-caption text-warn">
         Waits on
-        <.question_link
-          id={"#{@row_id}-question"}
-          question={@entry.question}
-          questions={@questions}
-        />
+        <span id={"#{@row_id}-question"}>
+          a question{if @entry.question, do: " (#{humanize(@entry.question.kind)})"}
+        </span>
       </p>
       <p
         :if={
@@ -1026,6 +1021,7 @@ defmodule GallformersWeb.FactsComponents do
             type="button"
             phx-click="edit_undo"
             phx-value-id={edit.id}
+            phx-target={@target}
             class="text-brand hover:underline"
           >
             Undo
@@ -1150,26 +1146,6 @@ defmodule GallformersWeb.FactsComponents do
 
   defp edit_text(%{kind: :note}), do: "Note"
   defp edit_text(_edit), do: "Edited"
-
-  # The link to the question a Fact or Gall waits on, on its step page.
-  attr :id, :string, required: true
-  attr :question, :map, default: nil
-  attr :questions, :map, required: true
-
-  defp question_link(assigns) do
-    assigns =
-      assign(assigns, target: assigns.question && Map.get(assigns.questions, assigns.question.id))
-
-    ~H"""
-    <%= if @target do %>
-      <.link id={@id} navigate={@target.path} class="underline hover:text-brand">
-        a question in {@target.title} →
-      </.link>
-    <% else %>
-      <span id={@id}>a question{if @question, do: " (#{humanize(@question.kind)})"}</span>
-    <% end %>
-    """
-  end
 
   # A Fact's mark: its status on the preview; its standing, when not
   # current, once applied.

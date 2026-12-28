@@ -1,7 +1,8 @@
 defmodule GallformersWeb.Admin.ReviewLive.ItemRow do
   @moduledoc """
-  One question on a Source's step page (matter `d213`, Task 16, after the
-  design's question layout): a row, a button with a chevron, the Source's
+  One question on the review's other pages (notes, taxonomy queue, Renames,
+  Merges; matter `d213`, Task 16, after the design's question layout): a
+  row, a button with a chevron, the Source's
   words and the answer (recommended or decided), that opens on a click
   (Enter or Space) into the question and its scope, the quotes it rests
   on, the evidence its kind has, and its options as radio cards
@@ -57,16 +58,12 @@ defmodule GallformersWeb.Admin.ReviewLive.ItemRow do
   what the Source says, tagged as the best match or with what it conflicts
   on. A Host's row, once opened, reads what WCVP holds for its name
   (`Gallformers.Import.ReviewContext.host/2`, in the background: it runs the
-  Host suggestions) and shows it above the options. A Host neither
-  Gallformers nor WCVP holds links to the New Taxon page in a new tab,
-  started with the Source's name for it (beside the WCVP panel when WCVP
-  has nothing, and under "Another plant…"'s search, which searches the tree
-  live, so it then finds the plant created there; matter f14c). Follow-ups: what a
+  Host suggestions) and shows it above the options. Follow-ups: what a
   synonym becomes when the Source is right (a species of its own again, or
   a synonym of a taxon picked); a new Gall's generation; a
-  new taxon's parent (a new species' genus, when the tree holds it, picked
-  to start with; else searched among the ranks above it; none picked, it
-  is added unplaced). The
+  taxon added by hand (its name, rank and parent; a plant at species rank
+  or below is added from the Source's review, where its range is drawn).
+  The
   search of a question with more candidates than it offers lists those
   first.
 
@@ -165,31 +162,8 @@ defmodule GallformersWeb.Admin.ReviewLive.ItemRow do
     {:noreply, read_host(socket)}
   end
 
-  def handle_event("reject", _params, socket) do
-    %{actor: actor, entry: entry} = socket.assigns
-
-    case Import.reject_proposal(actor, entry.item) do
-      {:ok, item} ->
-        send(self(), {__MODULE__, {:proposal, item}})
-        {:noreply, assign(socket, error: nil)}
-
-      {:error, reason} ->
-        {:noreply, assign(socket, error: refusal(reason))}
-    end
-  end
-
-  def handle_event("restore", _params, socket) do
-    %{actor: actor, entry: entry} = socket.assigns
-
-    case Import.restore_proposal(actor, entry.item) do
-      {:ok, item} ->
-        send(self(), {__MODULE__, {:proposal, item}})
-        {:noreply, assign(socket, error: nil)}
-
-      {:error, reason} ->
-        {:noreply, assign(socket, error: refusal(reason))}
-    end
-  end
+  def handle_event(event, _params, socket) when event in ~w(reject restore),
+    do: Answer.mark_proposal(socket, event, __MODULE__)
 
   # Undo of a decided question (matter `f14c`): refused with why, inline.
   def handle_event("undo", _params, socket) do
@@ -347,7 +321,6 @@ defmodule GallformersWeb.Admin.ReviewLive.ItemRow do
               id={"item-#{@item.id}-wcvp"}
               written={@q.written}
               host={if is_map(@host), do: @host}
-              new_plant={new_plant(@entry)}
             />
             <.review_comparison
               :if={@entry.comparison != []}
@@ -360,8 +333,8 @@ defmodule GallformersWeb.Admin.ReviewLive.ItemRow do
               id={"item-#{@item.id}-sides"}
               producer={@q.sides.producer}
               checker={@q.sides.checker}
-              producer_title="The producer kept it"
-              checker_title="A checker questioned it"
+              checker_title="Why it was flagged"
+              producer_title="Why it was kept"
             />
 
             <div
@@ -425,11 +398,6 @@ defmodule GallformersWeb.Admin.ReviewLive.ItemRow do
                     target={@myself}
                     choice={choice}
                   />
-                  <.review_new_plant
-                    :if={choice.picker == :plant and new_plant(@entry) != nil}
-                    id={"item-#{@item.id}-new-plant"}
-                    prefill={new_plant(@entry)}
-                  />
                 </:follow>
               </.review_option>
             </div>
@@ -437,34 +405,14 @@ defmodule GallformersWeb.Admin.ReviewLive.ItemRow do
               {@q.more}
             </p>
 
-            <p
-              :if={@accept != nil and @q.section.id != :trait_terms}
-              class="flex flex-wrap items-center gap-2 text-meta text-muted"
-            >
-              Not right?
-              <.button
-                id={"item-#{@item.id}-reject"}
-                phx-click="reject"
-                phx-target={@myself}
-                size="sm"
-                variant="ghost"
-              >
-                Reject the recommendation
-              </.button>
-              It stays open, out of “{bulk_action(@q.section.id)}”.
-            </p>
-            <p :if={@entry.rejected} class="flex flex-wrap items-center gap-2 text-meta text-muted">
-              You rejected the recommendation.
-              <.button
-                id={"item-#{@item.id}-restore"}
-                phx-click="restore"
-                phx-target={@myself}
-                size="sm"
-                variant="ghost"
-              >
-                Undo
-              </.button>
-            </p>
+            <Answer.reject_line
+              id={"item-#{@item.id}"}
+              rejectable={@accept != nil and @q.section.id != :trait_terms}
+              rejected={@entry.rejected}
+              what="the recommendation"
+              stays={"“#{bulk_action(@q.section.id)}”"}
+              target={@myself}
+            />
 
             <.review_decide_bar
               id={"item-#{@item.id}"}

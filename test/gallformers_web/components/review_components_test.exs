@@ -1,13 +1,12 @@
 defmodule GallformersWeb.ReviewComponentsTest do
   @moduledoc """
-  The review pages' step bar and question parts (matter `d213`, Tasks 15
-  and 16), in each of their states.
+  The review pages' question parts and cards (matter `d213`, Tasks 15 and
+  16), in each of their states.
   """
   use GallformersWeb.ConnCase, async: true
   import Phoenix.LiveViewTest
   import Phoenix.Component, only: [sigil_H: 2]
 
-  alias GallformersWeb.Admin.Review.Steps
   alias GallformersWeb.ReviewComponents
 
   defp has?(html, selector),
@@ -17,69 +16,6 @@ defmodule GallformersWeb.ReviewComponentsTest do
     do: html |> LazyHTML.from_fragment() |> LazyHTML.query(selector) |> LazyHTML.text()
 
   defp squish(text), do: text |> String.split() |> Enum.join(" ")
-
-  defp summaries(left_by_step) do
-    for step <- Steps.all() do
-      {left, holding} = Map.get(left_by_step, step.id, {0, 0})
-      %{step: step, total: left, left: left, recommended: 0, holding: holding}
-    end
-  end
-
-  defp bar(approval, opts \\ []) do
-    render_component(&ReviewComponents.review_step_bar/1,
-      base: "/admin/review/sources/1",
-      current: Keyword.get(opts, :current, :overview),
-      summaries: summaries(%{names: {2, 2}, traits: {3, 0}}),
-      approval: approval,
-      confirm: Keyword.get(opts, :confirm, false)
-    )
-  end
-
-  describe "review_step_bar" do
-    test "each step with what's left or a check, a dot where it holds approval" do
-      html = bar({:waiting, ["Names"]}, current: :names)
-
-      assert has?(
-               html,
-               "#step-bar-names[aria-current=page][href='/admin/review/sources/1/names']"
-             )
-
-      assert text(html, "#step-bar-names [data-role=left]") =~ "2"
-      assert has?(html, "#step-bar-names [data-role=holds]")
-      assert has?(html, "#step-bar-galls [data-role=done]")
-      refute has?(html, "#step-bar-traits [data-role=holds]")
-      refute has?(html, "#step-bar-overview[aria-current]")
-    end
-
-    test "the current step carries the class that keeps its label white over the site's link colour" do
-      html = bar({:waiting, ["Names"]}, current: :names)
-
-      assert has?(html, "#step-bar-names.gf-step-current")
-      refute has?(html, "#step-bar-galls.gf-step-current")
-    end
-
-    test "waiting, it says for what; ready, Approve; confirming, what stays open" do
-      assert text(bar({:waiting, ["Names", "Galls"]}), "#approve-wait") =~
-               "Approve appears once Names and Galls are settled"
-
-      ready = bar({:ready, ["3 trait terms", "1 hedge"]})
-      assert has?(ready, "#approve-open")
-      refute has?(ready, "#approve-confirm")
-
-      confirm =
-        text(bar({:ready, ["3 trait terms", "1 hedge"]}, confirm: true), "#approve-confirm")
-
-      assert confirm =~ "3 trait terms and 1 hedge are still open"
-      assert confirm =~ "can be settled after"
-
-      assert text(bar({:ready, ["1 hedge"]}, confirm: true), "#approve-confirm") =~
-               "1 hedge is still open"
-
-      approved = bar(:approved)
-      refute has?(approved, "#approve-open")
-      assert text(approved, "#step-bar") =~ "Approved"
-    end
-  end
 
   describe "the question's parts" do
     test "a row is a button whose chevron turns when open" do
@@ -191,23 +127,36 @@ defmodule GallformersWeb.ReviewComponentsTest do
       assert text(open, "[data-role=follow]") =~ "The search"
     end
 
-    test "with use and href, the option is a link that opens in a new tab" do
+    test "with use, a candidate says why it matches, its details marked, and opens its page" do
       html =
         render_component(&ReviewComponents.review_option/1,
           id: "o",
           name: "q",
-          value: "add",
-          label: "Add a new plant",
-          summary: "Not in Gallformers or WCVP? Add it, then search for it here.",
+          value: 0,
+          label: "Use Neuroterus niger",
           use: true,
-          href: "/admin/taxonomy/new?name=R.+ursinus",
-          open_label: "Add… ↗",
-          on_pick: "pick"
+          on_pick: "pick",
+          why: "It's the accepted name here, by the same authority.",
+          evidence: [
+            %{label: "Authority", value: "Gillette, 1888", mark: nil},
+            %{label: "Hosts", value: "Quercus macrocarpa", mark: :agree},
+            %{label: "Galls", value: "1", mark: :differ}
+          ],
+          open_path: "/admin/taxonomy/5"
         )
 
-      assert has?(html, "a[href='/admin/taxonomy/new?name=R.+ursinus'][target=_blank]")
-      assert text(html, "a[target=_blank]") =~ "Add… ↗"
-      refute has?(html, "button")
+      box = "#o [data-role=evidence]"
+      assert text(html, "#{box} p") =~ "by the same authority."
+      assert squish(text(html, "#{box} dl")) =~ "Authority Gillette, 1888"
+      assert has?(html, "#{box} dd span.text-ok[title='The same as the Source']")
+      assert has?(html, "#{box} dd span.text-warn[title='Not what the Source says']")
+
+      assert html
+             |> LazyHTML.from_fragment()
+             |> LazyHTML.query("#{box} dd span[title]")
+             |> Enum.count() == 2
+
+      assert has?(html, "#{box} a[href='/admin/taxonomy/5'][target=_blank]")
     end
 
     test "with use and tags, a weak suggestion is a Best guess, not the primary answer" do
@@ -461,9 +410,9 @@ defmodule GallformersWeb.ReviewComponentsTest do
       assert text(html, "button[phx-click=stage][phx-value-id=disputes]") =~ "done"
     end
 
-    test "the names we didn't read are a link, when there are any" do
+    test "the other names mentioned in the Source are a link, when there are any" do
       assert text(rail([]), "button[phx-click=missed]") =~
-               "4 names we didn't read. Look them over"
+               "4 other names mentioned in the Source. Look them over"
 
       refute has?(rail(tally: %{@tally | missed: 0}), "button[phx-click=missed]")
     end
@@ -489,7 +438,7 @@ defmodule GallformersWeb.ReviewComponentsTest do
       assert text(waiting, "[data-role=approve-why]") =~
                "You can approve once the 22 marked questions are answered."
 
-      ready = rail(approval: {:ready, []}, tally: %{@tally | holding: 0})
+      ready = rail(approval: :ready, tally: %{@tally | holding: 0})
       refute has?(ready, "button[phx-click=approve][disabled]")
       refute has?(ready, "[data-role=approve-why]")
       assert has?(ready, "button[phx-click=deny]")
@@ -535,6 +484,28 @@ defmodule GallformersWeb.ReviewComponentsTest do
       on_read: "read",
       on_skip: "skip"
     ]
+
+    test "a question: what we already have and what is missing, after the quotes, before the answers" do
+      known = %{have: ["Genus Rubus, with 14 species"], missing: "A plant named “Rubus villosus”"}
+      html = card(:question, Keyword.put(@question, :known, known), "the answers")
+
+      box = squish(text(html, "[data-role=known]"))
+      assert box =~ "What we already have"
+      assert box =~ "Genus Rubus, with 14 species"
+      assert box =~ "Missing: A plant named “Rubus villosus”"
+      assert has?(html, "[data-role=known] li .ph-check.text-ok")
+      assert has?(html, "[data-role=known] li .ph-x.text-danger")
+
+      order =
+        html
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("blockquote, [data-role=known], [data-role=answers]")
+
+      roles = Enum.map(order, &(&1 |> LazyHTML.attribute("data-role") |> List.first()))
+      assert roles == [nil, nil, "known", "answers"]
+
+      refute has?(card(:question, @question), "[data-role=known]")
+    end
 
     test "a question: its kind, what it affects, the question, two quotes, earlier notes, the footer" do
       html = card(:question, @question, "the answers")
@@ -639,10 +610,10 @@ defmodule GallformersWeb.ReviewComponentsTest do
       assert text(html, "button[phx-click=back]") =~ "Back to the questions"
     end
 
-    test "the hedges card's words can be another list's: the names we didn't read" do
+    test "the hedges card's words can be another list's: the other names mentioned" do
       html =
         card(:hedges,
-          heading: "Names we didn't read",
+          heading: "Other names mentioned in the Source",
           intro: "Weld prints these names.",
           add_label: "Look at it…",
           groups: [{nil, [%{id: 9, text: "Cynips quercus inanis · pp. 12, 40"}]}],
@@ -650,7 +621,7 @@ defmodule GallformersWeb.ReviewComponentsTest do
           on_back: "back"
         )
 
-      assert text(html, "h2") =~ "Names we didn't read"
+      assert text(html, "h2") =~ "Other names mentioned in the Source"
       assert text(html, "p") =~ "Weld prints these names."
       refute has?(html, "h3")
       assert text(html, "li[data-id='9'] button[phx-click=open]") =~ "Look at it…"

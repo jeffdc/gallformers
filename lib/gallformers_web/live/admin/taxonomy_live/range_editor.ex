@@ -101,13 +101,14 @@ defmodule GallformersWeb.Admin.TaxonomyLive.RangeEditor do
 
   @doc """
   The edited range as `Gallformers.Ranges.update_taxon_places/3` takes it:
-  `{place_id, precision, distribution_type}`.
+  `{place_id, precision, distribution_type}`; of the socket, or of its
+  assigns where a page renders the editor's range in another component.
   """
-  @spec entries_for_save(Socket.t()) :: [{integer(), String.t(), String.t()}]
-  def entries_for_save(socket) do
-    place_by_code = socket.assigns.place_by_code
+  @spec entries_for_save(Socket.t() | map()) :: [{integer(), String.t(), String.t()}]
+  def entries_for_save(%Socket{assigns: assigns}), do: entries_for_save(assigns)
 
-    for {code, %{precision: precision, distribution_type: dt}} <- socket.assigns.range_entries,
+  def entries_for_save(%{place_by_code: place_by_code, range_entries: range_entries}) do
+    for {code, %{precision: precision, distribution_type: dt}} <- range_entries,
         %{id: id} <- [Map.get(place_by_code, code)],
         do: {id, precision, dt}
   end

@@ -83,7 +83,7 @@ defmodule GallformersWeb.Admin.Review.Units do
     units =
       entries
       |> Enum.filter(&(open?(&1) and not hedged?(&1)))
-      |> Enum.sort_by(&order/1)
+      |> in_order()
       |> Enum.chunk_by(& &1.question.section.id)
       |> Enum.flat_map(&section_units(&1, unticked))
       |> Enum.sort_by(&(stage != nil and step(&1) != stage))
@@ -93,19 +93,28 @@ defmodule GallformersWeb.Admin.Review.Units do
   end
 
   # A section's firm suggestions as one batch (two or more, at least one
-  # still ticked), the unticked ones after it on their own, then the rest.
+  # still ticked), the unticked ones after it on their own, then the rest;
+  # otherwise its entries as given, so a lone or rejected suggestion keeps
+  # its place.
   defp section_units([first | _] = entries, unticked) do
     section = first.question.section
     {firm, rest} = Enum.split_with(entries, &batchable?/1)
     {out, ticked} = Enum.split_with(firm, &(&1.item.id in unticked))
 
-    batch =
-      if length(firm) >= 2 and ticked != [],
-        do: [{:batch, section, firm} | Enum.map(out, &{:one, section, &1})],
-        else: Enum.map(firm, &{:one, section, &1})
-
-    batch ++ Enum.map(rest, &{:one, section, &1})
+    if length(firm) >= 2 and ticked != [] do
+      [{:batch, section, firm} | Enum.map(out ++ rest, &{:one, section, &1})]
+    else
+      Enum.map(entries, &{:one, section, &1})
+    end
   end
+
+  @doc """
+  `entries` in the units' order: a question about the Source itself first,
+  then the steps in order (the Hedges step last), each step's sections in
+  order and each section's entries as given.
+  """
+  @spec in_order([map()]) :: [map()]
+  def in_order(entries), do: Enum.sort_by(entries, &order/1)
 
   @doc "The units after the current one: three by default."
   @spec next([unit()], pos_integer()) :: [unit()]

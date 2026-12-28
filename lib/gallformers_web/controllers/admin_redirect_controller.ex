@@ -3,8 +3,9 @@ defmodule GallformersWeb.AdminRedirectController do
   Permanent redirects from the URLs of the deleted old-domain admin screens
   to the screens that replaced them (matter a856), and from the item-first
   review queue's to the Source-down review (`6611`), and from the
-  vocabulary requests to the vocabulary page (`d213`). Old admin URLs with no
-  sensible new screen have no route and are not found.
+  vocabulary requests to the vocabulary page (`d213`), and from a Source's
+  old Facts page and review step pages to its review. Old admin URLs with
+  no sensible new screen have no route and are not found.
 
   Plant IDs are taxon IDs and Gall IDs are the old species IDs, so a
   species ID in an old URL finds its Gall or taxon.
@@ -12,6 +13,7 @@ defmodule GallformersWeb.AdminRedirectController do
   use GallformersWeb, :controller
 
   alias Gallformers.{Catalog, Taxa}
+  alias GallformersWeb.Admin.Review.Steps
 
   @doc "`/admin/hosts` and `/admin/section*` → the taxonomy admin."
   @spec taxonomy(Plug.Conn.t(), map()) :: Plug.Conn.t()
@@ -92,6 +94,43 @@ defmodule GallformersWeb.AdminRedirectController do
   @doc "`/admin/vocab-requests` (6611's vocabulary backlog) → the vocabulary page (`d213`)."
   @spec vocab_requests(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def vocab_requests(conn, _params), do: moved(conn, ~p"/admin/vocabulary")
+
+  @doc "A Source's or package's Facts page → its review's last step, what approving will add."
+  @spec review_facts(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def review_facts(conn, %{"id" => id}) do
+    case Integer.parse(id) do
+      {id, ""} -> moved(conn, ~p"/admin/review/sources/#{id}?facts")
+      _ -> not_found(conn)
+    end
+  end
+
+  def review_facts(conn, %{"package_id" => id}) do
+    case Integer.parse(id) do
+      {id, ""} -> moved(conn, ~p"/admin/review/packages/#{id}?facts")
+      _ -> not_found(conn)
+    end
+  end
+
+  @doc "A Source's or package's old review step page → its review at that stage (or its hedged statements)."
+  @spec review_step(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def review_step(conn, %{"id" => id, "step" => step}),
+    do: review_step(conn, "/admin/review/sources", id, step)
+
+  def review_step(conn, %{"package_id" => id, "step" => step}),
+    do: review_step(conn, "/admin/review/packages", id, step)
+
+  defp review_step(conn, base, id, step) do
+    case Integer.parse(id) do
+      {id, ""} -> moved(conn, step_path("#{base}/#{id}", step))
+      _ -> not_found(conn)
+    end
+  end
+
+  defp step_path(base, "hedges"), do: "#{base}?hedges"
+
+  defp step_path(base, step) do
+    if Enum.any?(Steps.all(), &(&1.slug == step)), do: "#{base}?stage=#{step}", else: base
+  end
 
   defp images_path(id) do
     cond do

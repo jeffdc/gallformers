@@ -26,6 +26,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Source do
 
   alias Gallformers.Catalog
   alias Gallformers.Import
+  alias GallformersWeb.Admin.Review.Section
   alias GallformersWeb.Admin.ReviewLive.ItemRow
   alias GallformersWeb.Admin.ReviewLive.Loader
   alias GallformersWeb.Admin.ReviewLive.Notes
@@ -54,14 +55,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Source do
 
   @impl true
   def handle_event("toggle_section", %{"section" => section}, socket) do
-    closed = socket.assigns.closed
-
-    closed =
-      if MapSet.member?(closed, section),
-        do: MapSet.delete(closed, section),
-        else: MapSet.put(closed, section)
-
-    {:noreply, assign(socket, closed: closed)}
+    {:noreply, assign(socket, closed: Section.toggle(socket.assigns.closed, section))}
   end
 
   def handle_event("tab", %{"tab" => tab}, socket) when tab in @tabs do

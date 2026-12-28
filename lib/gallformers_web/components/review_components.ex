@@ -1,18 +1,17 @@
 defmodule GallformersWeb.ReviewComponents do
   @moduledoc """
-  The pieces of the import review pages: the step bar on every page of a
-  Source and a step page's head; a section
+  The pieces of the import review pages: a section
   card of questions with its count, what leaving them means and a bulk
   action; a question's row, a button that opens it, and
   its parts when open (the question and its scope, the Source's quotes,
   the options as radio cards with their follow-up input, the Decide bar,
   the notes, and disclosures for details); progress; the two readers' cases and the
   definitions in play; a Trait term's Galls; and the tucked-away technical
-  details. What an answer shows besides (Names and Galls steps): a taxon's
+  details. What an answer shows besides: a taxon's
   identity line and whether it holds the Source's name, a Host's WCVP
   panel, a candidate Gall's side-by-side comparison, and small radio
   choices for a follow-up (a Gall's value, the recommended one marked); a Trait's values to choose from,
-  each defined (Traits step). `review_row/1` is the older compact row with actions, which the
+  each defined. `review_row/1` is the older compact row with actions, which the
   vocabulary page uses.
 
   Built from the design system's components (`panel`, `chip`, `notice`,
@@ -24,7 +23,7 @@ defmodule GallformersWeb.ReviewComponents do
 
   import GallformersWeb.CoreComponents, only: [icon: 1]
   import GallformersWeb.ActionComponents, only: [button: 1]
-  import GallformersWeb.DataComponents, only: [chip: 1]
+  import GallformersWeb.DataComponents, only: [chip: 1, fact_list: 1]
   import GallformersWeb.DomainComponents, only: [gall_name: 1, source_quote: 1]
   import GallformersWeb.FeedbackComponents, only: [notice: 1, progress_bar: 1]
   import GallformersWeb.FormComponents, only: [radio_card: 1, search_field: 1]
@@ -232,7 +231,7 @@ defmodule GallformersWeb.ReviewComponents do
   quote with no excerpt has no place there, so no such action.
 
   Where reading the passage is costly, the page can load it on request
-  instead (the Facts page): with `on_passage` and no `passage`, "Show the
+  instead (the review's Facts): with `on_passage` and no `passage`, "Show the
   passage" sends `on_passage` with `phx-value-key` set to `passage_key`;
   given the passage then, with `passage_open`, it shows open.
   """
@@ -388,9 +387,9 @@ defmodule GallformersWeb.ReviewComponents do
   end
 
   @doc """
-  The producer's and the checker's cases, side by side: each one's
-  position in a sentence (titled "The producer kept it", "A checker
-  questioned it"), or the full arguments.
+  The checker's and the producer's cases, side by side, the checker's
+  first since the producer answers it: each one's position in a sentence
+  (titled "Why it was flagged", "Why it was kept"), or the full arguments.
   """
   attr :id, :string, default: nil
   attr :checker, :list, default: []
@@ -403,14 +402,14 @@ defmodule GallformersWeb.ReviewComponents do
     <div :if={@checker != [] or @producer != []} id={@id} class="grid md:grid-cols-2 gap-3">
       <.panel>
         <div class="text-ui text-ink-2">
-          <h4 class="mb-1 text-meta font-semibold text-muted">{@producer_title}</h4>
-          <p :for={text <- @producer}>{text}</p>
+          <h4 class="mb-1 text-meta font-semibold text-muted">{@checker_title}</h4>
+          <p :for={text <- @checker}>{text}</p>
         </div>
       </.panel>
       <.panel>
         <div class="text-ui text-ink-2">
-          <h4 class="mb-1 text-meta font-semibold text-muted">{@checker_title}</h4>
-          <p :for={text <- @checker}>{text}</p>
+          <h4 class="mb-1 text-meta font-semibold text-muted">{@producer_title}</h4>
+          <p :for={text <- @producer}>{text}</p>
         </div>
       </.panel>
     </div>
@@ -639,16 +638,11 @@ defmodule GallformersWeb.ReviewComponents do
   What WCVP holds for a Host name (`Gallformers.Import.ReviewContext.host/2`):
   the name as written or its nearest spelling, its status and accepted name,
   and whether Gallformers holds that plant; with nothing in WCVP, links to
-  search POWO and IPNI in a new tab, and (given `new_plant`) to create the
-  plant (`review_new_plant/1`). `host` is nil while it is read.
+  search POWO and IPNI in a new tab. `host` is nil while it is read.
   """
   attr :id, :string, required: true
   attr :written, :string, required: true
   attr :host, :map, default: nil
-
-  attr :new_plant, :map,
-    default: nil,
-    doc: "the plant to create when WCVP has nothing (`review_new_plant/1`'s `prefill`)"
 
   attr :line, :boolean,
     default: false,
@@ -713,7 +707,6 @@ defmodule GallformersWeb.ReviewComponents do
           >
             IPNI ↗
           </a>
-          <.review_new_plant :if={@new_plant} id={"#{@id}-new-plant"} prefill={@new_plant} />
         <% true -> %>
           {wcvp_text(@host, @written)}
           <a
@@ -727,42 +720,6 @@ defmodule GallformersWeb.ReviewComponents do
       <% end %>
     </.notice>
     """
-  end
-
-  @doc """
-  A Host neither Gallformers nor WCVP holds: a link to the taxonomy
-  admin's New Taxon page, in a new tab, started with the plant `prefill`
-  (`%{name, rank, parent_id}`, any nil; always Plantae). The question's
-  plant search then finds the plant created there.
-  """
-  attr :id, :string, required: true
-  attr :prefill, :map, required: true
-
-  def review_new_plant(assigns) do
-    ~H"""
-    <p id={@id} data-role="new-plant" class="text-ui text-ink-2">
-      Not in Gallformers or WCVP?
-      <a href={new_plant_href(@prefill)} target="_blank" rel="noopener">
-        Create a new plant ↗
-      </a>
-      (opens in a new tab), then search for it here.
-    </p>
-    """
-  end
-
-  @doc "The New Taxon page started with the plant `prefill` (`review_new_plant/1`)."
-  def new_plant_href(prefill) do
-    query =
-      for {key, value} <- [
-            name: prefill[:name],
-            rank: prefill[:rank],
-            kingdom: "Plantae",
-            parent_id: prefill[:parent_id]
-          ],
-          value not in [nil, ""],
-          do: {key, value}
-
-    ~p"/admin/taxonomy/new?#{query}"
   end
 
   defp wcvp_text(host, written) do
@@ -961,260 +918,6 @@ defmodule GallformersWeb.ReviewComponents do
     """
   end
 
-  # -- a Source's steps (matter d213, Task 15) ---------------------------------
-
-  @doc """
-  The bar on every page of a Source's review: the overview and each step
-  (`GallformersWeb.Admin.Review.Steps.summarize/1`), with what is left or a
-  check, a dot on the steps holding approval, and at the right Approve or
-  what it waits for.
-
-  `approval` is `:approved`; `{:waiting, titles}`, what still holds it;
-  `{:ready, later}`, nothing holds it and `later` names what stays open
-  ("3 trait terms"); `:resolving`; or `:none`. With `confirm`, Approve asks
-  first, in place. The events are `approve_ask`, `approve_cancel` and
-  `approve`. It sticks under the admin top bar (`top-admin-bar`).
-  """
-  attr :id, :string, default: "step-bar"
-  attr :base, :string, required: true, doc: "the overview's path; a step's is `base/slug`"
-  attr :current, :atom, required: true, doc: "`:overview` or the step's id"
-  attr :summaries, :list, required: true
-  attr :approval, :any, required: true
-  attr :confirm, :boolean, default: false
-
-  def review_step_bar(assigns) do
-    ~H"""
-    <nav
-      id={@id}
-      aria-label="Steps for this Source"
-      class="sticky top-admin-bar z-20 mt-4 py-2 bg-surface-2/95 backdrop-blur border-b border-line"
-      data-sticky-chrome
-    >
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div class="flex flex-wrap gap-1.5 flex-1 min-w-64">
-          <.link
-            id={"#{@id}-overview"}
-            navigate={@base}
-            aria-current={@current == :overview && "page"}
-            class={step_class(@current == :overview)}
-          >
-            Overview
-          </.link>
-          <.link
-            :for={s <- @summaries}
-            id={"#{@id}-#{s.step.slug}"}
-            navigate={"#{@base}/#{s.step.slug}"}
-            aria-current={@current == s.step.id && "page"}
-            class={step_class(@current == s.step.id)}
-          >
-            <span
-              :if={s.holding > 0}
-              data-role="holds"
-              title="Holds approval"
-              class="inline-block size-2 rounded-full bg-autumn"
-            >
-            </span>
-            {s.step.n} · {s.step.title}
-            <span
-              :if={s.left > 0}
-              data-role="left"
-              class={[
-                "px-1.5 rounded-full text-caption tabular-nums border",
-                if(@current == s.step.id,
-                  do: "border-on-fill/50",
-                  else: "bg-surface-2 border-line text-ink-2"
-                )
-              ]}
-            >
-              {s.left}
-            </span>
-            <span
-              :if={s.left == 0}
-              data-role="done"
-              aria-label="done"
-              class={["font-bold", @current != s.step.id && "text-ok"]}
-            >
-              ✓
-            </span>
-          </.link>
-          <.link
-            id={"#{@id}-facts"}
-            navigate={"#{@base}/facts"}
-            aria-current={@current == :facts && "page"}
-            title="Every Fact approving would write"
-            class={[step_class(@current == :facts), "border-dashed"]}
-          >
-            <.icon name="ph-list" class="size-4" /> Facts
-            <span class={["text-caption", @current != :facts && "text-muted"]}>optional</span>
-          </.link>
-        </div>
-        <div id={"#{@id}-approve"} class="flex items-center gap-2 md:ml-auto">
-          <%= case @approval do %>
-            <% :approved -> %>
-              <.chip variant={:ok}>Approved</.chip>
-            <% {:waiting, titles} -> %>
-              <span id="approve-wait" class="text-meta text-muted max-w-xs md:text-right">
-                Approve appears once {and_list(titles)} {if length(titles) == 1,
-                  do: "is",
-                  else: "are"} settled
-              </span>
-            <% {:ready, _later} -> %>
-              <.button id="approve-open" phx-click="approve_ask" variant="primary">
-                Approve…
-              </.button>
-            <% :resolving -> %>
-              <span class="text-meta text-muted">Resolving: Approve waits for it</span>
-            <% :none -> %>
-          <% end %>
-        </div>
-      </div>
-      <p class="mt-1 flex items-center gap-1.5 text-caption text-muted">
-        <span class="inline-block size-2 rounded-full bg-autumn" aria-hidden="true"></span>
-        Holds approval until settled
-      </p>
-      <.notice
-        :if={@confirm and match?({:ready, _}, @approval)}
-        id="approve-confirm"
-        kind={:warn}
-        class="mt-2"
-      >
-        Approving applies this Source's Facts to Gallformers.{later_text(@approval)}
-        <:action>
-          <.button id="approve" phx-click="approve" variant="primary">Approve and apply</.button>
-          <.button id="approve-cancel" phx-click="approve_cancel" variant="ghost">Cancel</.button>
-        </:action>
-      </.notice>
-      <.notice :if={@approval == :approved} kind={:ok} class="mt-2">
-        Approved: its Facts are applied by the import worker. Open Traits and Hedges stay on
-        this Source's pages and can be settled any time.
-      </.notice>
-    </nav>
-    """
-  end
-
-  @step_base "inline-flex items-center gap-1.5 px-2.5 py-1 whitespace-nowrap rounded-ctl border text-meta"
-
-  # The current step keeps `gf-step-current` (its label stays white over the
-  # brand fill, not link blue).
-  defp step_class(true),
-    do:
-      "gf-step-current #{@step_base} bg-brand-fill border-brand-fill text-on-fill " <>
-        "hover:no-underline"
-
-  defp step_class(false),
-    do: "#{@step_base} bg-surface border-line text-ink-2 hover:border-line-strong"
-
-  defp later_text({:ready, []}), do: ""
-
-  defp later_text({:ready, later}) do
-    verb = if one?(later), do: "is", else: "are"
-    " #{cap(and_list(later))} #{verb} still open; they stay here and can be settled after."
-  end
-
-  # "1 hedge" alone takes "is".
-  defp one?([text]), do: String.starts_with?(text, "1 ")
-  defp one?(_later), do: false
-
-  @doc """
-  A step page's head: which step of how many, whether it holds approval,
-  its title and question, and a line introducing it (`intro`).
-  """
-  attr :step, :map, required: true
-  attr :of, :integer, default: 5
-  attr :intro, :string, default: nil
-
-  def review_step_head(assigns) do
-    ~H"""
-    <div id="step-head" class="mt-4 grid gap-0.5">
-      <h2 class="text-section text-ink">{@step.title}</h2>
-      <span class="text-meta text-muted">
-        Step {@step.n} of {@of} · {if @step.holds_approval,
-          do: "holds approval",
-          else: "doesn't hold approval"}
-      </span>
-      <p class="text-body text-ink-2">{@step.question}</p>
-      <p :if={@intro} data-role="intro" class="text-ui text-ink-2 max-w-text">{@intro}</p>
-    </div>
-    """
-  end
-
-  @doc """
-  A step page's foot: back to the step before (or the overview) and on to
-  the next (or the overview). `prev` and `next` are `%{title, path}`.
-  """
-  attr :prev, :map, required: true
-  attr :next, :map, required: true
-
-  def review_step_foot(assigns) do
-    ~H"""
-    <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
-      <.button id="step-prev" navigate={@prev.path} variant="ghost">← {@prev.title}</.button>
-      <.button id="step-next" navigate={@next.path} variant="secondary">
-        {if @next.step?, do: "Next: #{@next.title} →", else: @next.title}
-      </.button>
-    </div>
-    """
-  end
-
-  @doc "A settled step's panel: it is settled, and on to the next. `next` is `%{title, path, step?}`."
-  attr :step, :map, required: true
-  attr :next, :map, required: true
-
-  def review_step_done(assigns) do
-    ~H"""
-    <.panel id="step-done" class="mt-4">
-      <div class="flex flex-wrap items-center gap-3">
-        <span class="flex-1 min-w-64 font-semibold text-ok">
-          ✓ {@step.title} is settled.
-        </span>
-        <.button navigate={@next.path} variant="primary">
-          {if @next.step?, do: "Next: #{@next.title} →", else: "Back to the overview"}
-        </.button>
-      </div>
-    </.panel>
-    """
-  end
-
-  @doc """
-  A Source's head on its review pages: its short name, its title and
-  citation, its kind and status, a link to the Source in Gallformers
-  (`source_id`, when it holds it), and actions (Deny) and counts in slots.
-  """
-  attr :name, :string, required: true, doc: "the short name, \"Ashmead 1897\""
-  attr :title, :string, default: nil
-  attr :citation, :string, default: nil
-  attr :kind, :string, default: nil
-  attr :status, :string, default: nil
-  attr :status_variant, :string, default: "info"
-  attr :source_id, :integer, default: nil, doc: "the Source, when Gallformers holds it"
-  slot :actions
-  slot :inner_block, doc: "under the head: the Source's counts"
-
-  def review_source_head(assigns) do
-    ~H"""
-    <.panel id="source-head" class="mt-2">
-      <div class="flex flex-wrap items-start gap-3">
-        <div class="flex-1 min-w-64">
-          <p class="text-subsection font-semibold text-ink">{@title || @name}</p>
-          <p :if={@citation && @citation != @title} class="text-meta text-muted">{@citation}</p>
-          <div :if={@kind || @status} class="mt-1.5 flex flex-wrap gap-1.5">
-            <.review_tag :if={@kind}>{@kind}</.review_tag>
-            <.chip :if={@status} variant={chip_variant(@status_variant)}>{@status}</.chip>
-          </div>
-          <.review_source_link :if={@source_id} source_id={@source_id} class="mt-1.5" />
-        </div>
-        <div :if={@actions != []} class="flex gap-2">{render_slot(@actions)}</div>
-      </div>
-      {render_slot(@inner_block)}
-    </.panel>
-    """
-  end
-
-  # The old badge's variants, as chips'.
-  defp chip_variant("success"), do: :ok
-  defp chip_variant("warning"), do: :warn
-  defp chip_variant(_info), do: :info
-
   @doc """
   A link from a Source's review to the Source in Gallformers
   (`/admin/sources/:id`).
@@ -1366,7 +1069,11 @@ defmodule GallformersWeb.ReviewComponents do
   attr :approval, :any, required: true
   attr :on_stage, :any, required: true
   attr :on_hedges, :any, required: true
-  attr :on_missed, :any, default: nil, doc: "opens the names we didn't read (`tally.missed`)"
+
+  attr :on_missed, :any,
+    default: nil,
+    doc: "opens the other names mentioned in the Source (`tally.missed`)"
+
   attr :on_approve, :any, required: true
   attr :on_deny, :any, required: true
   attr :class, :any, default: nil, doc: "layout only"
@@ -1438,7 +1145,7 @@ defmodule GallformersWeb.ReviewComponents do
         phx-click={@on_missed}
         class="text-left text-meta text-link hover:underline"
       >
-        {@tally.missed} {if @tally.missed == 1, do: "name", else: "names"} we didn't read. Look them over
+        {@tally.missed} other {if @tally.missed == 1, do: "name", else: "names"} mentioned in the Source. Look them over
       </button>
 
       <div :if={@next != []} data-role="next" class="flex flex-col gap-1 border-t border-line pt-3">
@@ -1451,7 +1158,7 @@ defmodule GallformersWeb.ReviewComponents do
           <.button
             variant="primary"
             phx-click={@on_approve}
-            disabled={!match?({:ready, _}, @approval)}
+            disabled={@approval != :ready}
           >
             Approve
           </.button>
@@ -1465,7 +1172,7 @@ defmodule GallformersWeb.ReviewComponents do
     """
   end
 
-  defp approve_why({:ready, _later}, _tally), do: nil
+  defp approve_why(:ready, _tally), do: nil
   defp approve_why(:approved, _tally), do: "Approved."
 
   defp approve_why(:resolving, _tally),
@@ -1487,7 +1194,8 @@ defmodule GallformersWeb.ReviewComponents do
     * `:question` and `:trait`: the kind of question (`section`, with
       "needed before you can approve" when it `holds`), **Affects** (`affects`:
       `%{name, undescribed, what}`), the question (`heading`, `scope`), the
-      Source's words (`quotes`: `%{text, where}`, two at most, each a
+      Source's words (`quotes`: `%{text, where}`, two at most, after what to
+      look for in them, the `why` slot, each a
       `review_quote` with the `excerpt`, `passage` and `item` it carries, its
       passage showing when `open`), earlier
       `notes`, the answers (the inner block) and a footer: Add a note…
@@ -1501,8 +1209,8 @@ defmodule GallformersWeb.ReviewComponents do
     * `:hedges`: the hedged statements (`groups`: `{title | nil, [%{id,
       text}]}`), each with Add it… (`on_add`), and Back to the questions
       (`on_back`); `heading`, `intro` and `add_label` make it another such
-      list (the names we didn't read: "Look at it…").
-    * `:facts`: what approving will add (the inner block, a `facts_view`),
+      list (the other names mentioned in the Source: "Look at it…").
+    * `:facts`: what approving will add (the inner block: `ReviewLive.FactEdits`),
       a spinner while `loading`.
   """
   attr :id, :string, required: true
@@ -1510,6 +1218,12 @@ defmodule GallformersWeb.ReviewComponents do
   attr :section, :string, default: nil, doc: "the kind of question, e.g. Host plants"
   attr :holds, :boolean, default: false, doc: "must be answered before approving"
   attr :affects, :list, default: []
+
+  attr :known, :map,
+    default: nil,
+    doc:
+      "(`:question`) what we already have and what is missing, `%{have: [text], missing: text}`, after the quotes"
+
   attr :heading, :string, default: nil
   attr :scope, :string, default: nil
   attr :quotes, :list, default: []
@@ -1530,11 +1244,19 @@ defmodule GallformersWeb.ReviewComponents do
   attr :on_add, :any, default: nil
   attr :on_back, :any, default: nil
   attr :add_label, :string, default: "Add it…", doc: "(`:hedges`) each row's action"
+
+  attr :on_leave, :any,
+    default: nil,
+    doc: "(`:hedges`) a group's \"Leave the rest out\", sent with `ids`: its rows marked `leave`"
+
   attr :intro, :string, default: nil, doc: "(`:hedges`) the line under the heading"
   attr :loading, :boolean, default: false
   attr :class, :any, default: nil, doc: "layout only"
   slot :inner_block
   slot :note, doc: "the open note box, under the footer; (`:facts`) a line under the heading"
+
+  slot :why,
+    doc: "(`:question`) what to look for in the quotes, before them (a dispute's two sides)"
 
   def review_card(%{kind: :batch} = assigns) do
     ticked = Enum.reject(assigns.rows, &(&1.id in assigns.unticked))
@@ -1622,9 +1344,24 @@ defmodule GallformersWeb.ReviewComponents do
       </div>
       <p class="text-body text-ink-2">{@intro}</p>
       <div :for={{title, statements} <- @groups} class="flex flex-col">
-        <h3 :if={title} class="border-b border-line pb-1 text-meta font-semibold text-muted">
-          {title} <span class="font-normal tabular-nums">{length(statements)}</span>
-        </h3>
+        <% leave = for s <- statements, s[:leave], do: s.id %>
+        <div
+          :if={title}
+          class="flex flex-wrap items-baseline justify-between gap-3 border-b border-line pb-1"
+        >
+          <h3 class="text-meta font-semibold text-muted">
+            {title} <span class="font-normal tabular-nums">{length(statements)}</span>
+          </h3>
+          <button
+            :if={@on_leave && leave != []}
+            type="button"
+            class="text-meta text-link hover:underline"
+            phx-click={@on_leave}
+            phx-value-ids={Enum.join(leave, ",")}
+          >
+            Leave the rest out ({length(leave)})
+          </button>
+        </div>
         <ul class="flex flex-col">
           <li
             :for={statement <- statements}
@@ -1684,6 +1421,7 @@ defmodule GallformersWeb.ReviewComponents do
 
       <h2 class="font-brand text-section text-ink text-wrap">{@heading}</h2>
       <p :if={@scope} class="text-body text-ink-2">{@scope}</p>
+      <div :if={@why != []} data-role="why" class="flex flex-col gap-2">{render_slot(@why)}</div>
       <.review_quote
         :for={quote <- Enum.take(@quotes, 2)}
         text={quote.text}
@@ -1696,6 +1434,23 @@ defmodule GallformersWeb.ReviewComponents do
         ref={quote[:item]}
       />
       <.review_note_list :if={@notes != []} id={"#{@id}-notes"} notes={@notes} />
+
+      <div
+        :if={@known}
+        data-role="known"
+        class="flex flex-col gap-1 rounded-ctl bg-surface-2 px-3 py-2"
+      >
+        <p class="text-meta font-semibold text-muted">What we already have</p>
+        <ul class="flex flex-col gap-0.5 text-ui">
+          <li :for={have <- @known.have} class="flex gap-2 text-ink-2">
+            <.icon name="ph-check" class="mt-0.5 size-4 shrink-0 text-ok" />{have}
+          </li>
+          <li class="flex gap-2 text-ink">
+            <.icon name="ph-x" class="mt-0.5 size-4 shrink-0 text-danger" />
+            <span><b class="font-semibold">Missing:</b> {@known.missing}</span>
+          </li>
+        </ul>
+      </div>
 
       <div data-role="answers" class="flex flex-col gap-2">{render_slot(@inner_block)}</div>
 
@@ -1756,9 +1511,11 @@ defmodule GallformersWeb.ReviewComponents do
   `follow` shows "Use this", sending `on_pick` with `phx-value-use="1"`
   (decide now); one with a `follow` shows `open_label` ("Search…"),
   sending `on_pick` without it, which picks the option and opens its
-  `follow`; one with an `href` is a link to it, opened in a new tab ("Add
-  a new plant": `open_label` "Add… ↗"). The recommended option is marked
-  "Suggested" and its button is the primary one.
+  `follow`. The recommended option is marked
+  "Suggested" and its button is the primary one. A candidate says why it
+  matches (`why`), lists its details beside what the Source says, each the
+  Source states marked ✓ the same or ≠ not (`evidence`), and links to its
+  page (`open_path`).
   """
   attr :id, :string, required: true
   attr :name, :string, required: true, doc: "the radio group's name"
@@ -1782,9 +1539,16 @@ defmodule GallformersWeb.ReviewComponents do
     default: "Search…",
     doc: "with `use`, the button of an option that needs input first"
 
-  attr :href, :string,
+  attr :why, :string, default: nil, doc: "with `use`, why a candidate matches"
+
+  attr :evidence, :list,
+    default: [],
+    doc:
+      "with `use`, a candidate's details beside the Source's: `%{label, value, mark}`, `mark` `:agree` (✓), `:differ` (≠) or nil"
+
+  attr :open_path, :string,
     default: nil,
-    doc: "with `use`, a page that answers it elsewhere, opened in a new tab by `open_label`"
+    doc: "with `use`, the candidate's page, opened in a new tab"
 
   slot :extra, doc: "what it shows besides, under it whether chosen or not (a comparison)"
   slot :follow, doc: "the input the option needs, shown once chosen"
@@ -1821,11 +1585,7 @@ defmodule GallformersWeb.ReviewComponents do
           <span :if={@tally} data-role="tally" class="text-meta text-muted">{@tally}</span>
           <span :if={!@tally and @recommended and @by} class="text-meta text-muted">{@by}</span>
         </div>
-        <.button :if={@href} class="shrink-0" href={@href} target="_blank" rel="noopener">
-          {@open_label}
-        </.button>
         <.button
-          :if={!@href}
           variant={if @recommended, do: "primary", else: "default"}
           class="shrink-0"
           phx-click={@on_pick}
@@ -1835,6 +1595,35 @@ defmodule GallformersWeb.ReviewComponents do
         >
           {if @follow == [], do: "Use this", else: @open_label}
         </.button>
+      </div>
+      <div
+        :if={@why || @evidence != [] || @open_path}
+        data-role="evidence"
+        class="flex flex-col gap-1.5"
+      >
+        <p :if={@why} class="text-ui text-ink-2">{@why}</p>
+        <.fact_list :if={@evidence != []} layout={:inline} columns={2} missing_label={nil}>
+          <:item :for={row <- @evidence} label={row.label}>
+            {row.value}
+            <span
+              :if={row.mark == :agree}
+              class="whitespace-nowrap text-ok"
+              title="The same as the Source"
+            >
+              ✓<span class="sr-only">the same as the Source</span>
+            </span>
+            <span
+              :if={row.mark == :differ}
+              class="whitespace-nowrap text-warn"
+              title="Not what the Source says"
+            >
+              ≠<span class="sr-only">not what the Source says</span>
+            </span>
+          </:item>
+        </.fact_list>
+        <p :if={@open_path} class="flex gap-4 text-meta">
+          <.link href={@open_path} target="_blank" rel="noopener">Open ↗</.link>
+        </p>
       </div>
       <div :if={@extra != []}>{render_slot(@extra)}</div>
       <div :if={@checked and @follow != []} data-role="follow" class="grid gap-2">

@@ -19,9 +19,13 @@ defmodule GallformersWeb.Admin.Review.Question do
     * `holds_approval` and `leave` — whether it holds the Source's approval
       while open, and what leaving it open means.
     * `covers` — how many Galls one answer settles.
-    * `candidates` — the entries it may be (`%{id, name}`); `more` — a line
-      on the candidates not offered as answers (at most three are), which
-      the search lists first (`others`).
+    * `candidates` — the entries it may be (`%{id, name}`); for a Gall
+      question, `more` — a line on the candidates not offered as answers
+      (at most three are), which the search lists first (`others`).
+    * `known` — for a name we don't hold, what we already have and what is
+      missing, so the question says why it is asked: `%{have: [text],
+      missing: text}` ("Genus Rubus, with 14 species"; "A plant named
+      “Rubus villosus”, here or in WCVP under that name").
     * `tag` — a short label beside the Source's words (a Trait term's
       status: "New term", "Used in more than one sense").
     * `galls` — for a Trait term, each Gall it covers: `%{ref, name,
@@ -65,6 +69,7 @@ defmodule GallformersWeb.Admin.Review.Question do
     :about,
     :leave,
     :technical,
+    :known,
     choices: [],
     candidates: [],
     others: [],

@@ -98,21 +98,20 @@ admin_shell
 - Facts about the record (rank, kingdom, children, where it's used, why it can't be deleted) go in the rail, not in the form.
 - Destructive actions live in a `:danger` panel at the bottom of the rail and confirm through a `dialog`.
 
-### Review step
+### Review
 
-The import review: a Source's questions, grouped by kind, one compact row each.
+The import review: one Source's questions, one at a time, with its progress and Approve beside it.
 
 ```
 admin_shell
-  page_header      Source title · citation · kind chip · progress
-  step bar (sticky)
-  section per kind of question         count · what leaving it open means · bulk accept
-    row: what the Source wrote → the proposed answer · Accept · expand for evidence and choices
+  page_header      Source title
+  main column       view switch · Saved notice · review_card (one question, a batch, the hedged statements, or the Facts)
+  rail              Source · progress · stages · what's next · Approve and Deny
 ```
 
-- The proposed answer is the default and takes one action to accept.
-- Evidence (the Source's own words in serif, candidates, links) appears on expand, not before.
-- The one-at-a-time review sets one `review_card` beside a `review_rail`, at the Reading density.
+- The card asks one question with the answers in one list: the suggested answer is marked and takes one click; one that needs input opens in place; the Source's words are beside them.
+- The Everything view lists every open question by section, then the answered ones, each opening onto the same card.
+- "What approving will add", with the Facts and edits, is the last step before Approve.
 
 ## Interaction patterns
 
