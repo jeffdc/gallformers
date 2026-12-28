@@ -22,17 +22,16 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
     * `taxonomy/1` and `taxonomy_row/0` — the taxonomy questions (matter
       `f923` Task 6: Sources' taxonomic statements to accept or decline,
       across Sources), by Source, and their row. They are not among a
-      Source's own questions (its steps, its overview, its row): they come
-      after approval and hold none.
+      Source's own questions (its stages, its row): they come after
+      approval and hold none.
     * `entries/3` — each item of a page as the curator reads it
       (`GallformersWeb.Admin.Review.Questions.present/2`), with the quotes
-      it rests on. On a step's page (`step:`), the step's open questions
-      get what their answers show besides: on Names each candidate taxon's
-      identity line (`Gallformers.Import.ReviewContext.taxon/1`), on Galls
-      what the Source says of each Gall and what each candidate Gall is,
-      to compare side by side (`gall_view`). A Host's WCVP panel is read
-      when its row opens (`GallformersWeb.Admin.ReviewLive.ItemRow`), with
-      the genera the batch names (`genera`) to expand an abbreviation.
+      it rests on. With `step: :all`, the review's questions get what their
+      answers show besides: each candidate taxon's identity line
+      (`Gallformers.Import.ReviewContext.taxon/1`), what the Source says of
+      each Gall and what each candidate Gall is, to compare side by side
+      (`gall_view`). A Host's WCVP panel is read when its question opens,
+      with the genera the batch names (`genera`) to expand an abbreviation.
       Disputes about the same statement are one entry, every one of them
       its `members` (matter `d213`, Disputes step).
 
@@ -635,8 +634,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
 
   @doc """
   Every item of `packages` (from `package_data/1`) as an `t:entry/0`, with
-  `who` (the Source's short name) in the copy. `step` (a step's id, or `:all` for
-  every step's) says what the answers show besides.
+  `who` (the Source's short name) in the copy. `step: :all` says what every
+  question's answers show besides.
   """
   @spec entries([map()], String.t() | nil, keyword()) :: [entry()]
   def entries(packages, who, opts \\ []) do
@@ -759,17 +758,9 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
   defp galls_noun(1), do: "Gall"
   defp galls_noun(_n), do: "Galls"
 
-  # What a step's answers show besides (matter d213, Names and Galls steps):
-  # the candidate taxa's identity lines and the genera the tree holds, the
-  # candidate Galls' sides.
-  defp step_context(:names, items, batches, _who),
-    do: %{taxa_info: taxa_info(items), held_genera: held_genera(items, batches), galls: %{}}
-
-  defp step_context(:galls, items, batches, who),
-    do: %{taxa_info: %{}, held_genera: %{}, galls: gall_sides(items, batches, who)}
-
-  # The one-at-a-time review (`GallformersWeb.Admin.ReviewLive.Review`)
-  # shows any question, so it reads what every step's answers show.
+  # What every question's answers show besides: the candidate taxa's
+  # identity lines and the genera the tree holds, the candidate Galls'
+  # sides.
   defp step_context(:all, items, batches, who),
     do: %{
       taxa_info: taxa_info(items),
@@ -851,7 +842,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Loader do
     Rank.parse(declared["rank"])
   end
 
-  # -- what the answers show besides (matter d213, Names and Galls steps) -----------
+  # -- what the answers show besides (matter d213, Names and Galls) -----------------
 
   # The open name questions' candidate taxa (at most three each, as shown),
   # with their identity lines.

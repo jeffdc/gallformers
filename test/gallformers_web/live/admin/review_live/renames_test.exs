@@ -1,8 +1,8 @@
 defmodule GallformersWeb.Admin.ReviewLive.RenamesTest do
   @moduledoc """
   The Gall rename proposals (`/admin/review/renames`, `6611` Task 8): the
-  `:gall_rename` queue items, which belong to no package, in the rows of a
-  Source's step page, each decided in place (the recommended rename, or
+  `:gall_rename` queue items, which belong to no package, in the review's
+  rows, each decided in place (the recommended rename, or
   keeping the name); a name another Gall
   already has is flagged, and accepting it is refused with the reason. The
   Sources list leads to the page while any is open.
@@ -131,6 +131,27 @@ defmodule GallformersWeb.Admin.ReviewLive.RenamesTest do
       # Decided proposals are listed on request, with their answer.
       view |> element("#show-decided") |> render_click()
       assert has_element?(view, "#item-#{item.id}", "Rename it to Renameta nigra (agamic)")
+    end
+
+    test "a suggestion can be rejected, keeping the proposal open; Undo restores it",
+         %{conn: conn} do
+      %{item: item} = proposal!()
+      {:ok, view, _html} = live(conn, ~p"/admin/review/renames")
+      open_row(view, item)
+
+      view |> element("#item-#{item.id}-reject") |> render_click()
+
+      rejected = Import.get_queue_item!(item.id)
+      assert rejected.status == :open
+      assert %DateTime{} = rejected.proposal_rejected_at
+      assert has_element?(view, "#item-#{item.id}-row", "Recommendation rejected")
+      refute has_element?(view, "#item-#{item.id}-choices [data-role=recommended]")
+      assert has_element?(view, "#item-#{item.id}-detail")
+
+      view |> element("#item-#{item.id}-restore") |> render_click()
+
+      assert Import.get_queue_item!(item.id).proposal_rejected_at == nil
+      assert has_element?(view, "#item-#{item.id}-choices [data-role=recommended]")
     end
 
     test "keeping the name keeps the Gall's name, with a note", %{conn: conn} do

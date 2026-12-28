@@ -1,7 +1,7 @@
 defmodule GallformersWeb.Admin.ReviewLive.Answer do
   @moduledoc """
   Answering one question of a Source's review (matter `6611`): what a
-  question's row on the old step pages (`GallformersWeb.Admin.ReviewLive.ItemRow`)
+  question's row on the other review pages (`GallformersWeb.Admin.ReviewLive.ItemRow`)
   and its card in the one-at-a-time review share. The choice picked and what
   its follow-up input holds (a name search, a value, a value per Gall, the
   Galls of identical disputes ticked); the searches; the decision that makes, or what is still missing,
@@ -657,7 +657,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Answer do
   # A taxon added by hand, as `Questions.picked_decision/2` takes it, or
   # what it still needs: a name, a parent (nothing is added unplaced), and
   # for a plant at species rank or below its range, drawn on the page's map
-  # (`range`; the old step pages have none).
+  # (`range`; the other pages' rows pass none).
   defp new_taxon(%Choice{picker: {:new, kind}, prefill: prefill}, %{pick: pick} = assigns) do
     rank = Rank.parse(pick.kind) || prefill.rank
     parent_id = if pick.selected, do: pick.selected.id

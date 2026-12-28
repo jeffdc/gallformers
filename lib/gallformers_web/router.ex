@@ -148,6 +148,9 @@ defmodule GallformersWeb.Router do
     # A Source's Facts page, replaced by its review's last step
     get "/review/sources/:id/facts", AdminRedirectController, :review_facts
     get "/review/packages/:package_id/facts", AdminRedirectController, :review_facts
+    # A Source's review step pages, replaced by its review (?stage= or ?hedges)
+    get "/review/sources/:id/:step", AdminRedirectController, :review_step
+    get "/review/packages/:package_id/:step", AdminRedirectController, :review_step
   end
 
   # The admin screens on the new back-end (matter a856). Their own live
@@ -169,10 +172,6 @@ defmodule GallformersWeb.Router do
       live "/review/notes", Admin.ReviewLive.Source, :index
       live "/review/sources/:id", Admin.ReviewLive.Review, :source
       live "/review/packages/:package_id", Admin.ReviewLive.Review, :package
-      # A Source's Facts: what approving writes, with edits (f14c, item 4)
-      # A Source's review steps: names, galls, disputes, traits, hedges (d213)
-      live "/review/sources/:id/:step", Admin.ReviewLive.Step, :source
-      live "/review/packages/:package_id/:step", Admin.ReviewLive.Step, :package
 
       # Source editor
       live "/sources", Admin.SourceLive.Index, :index

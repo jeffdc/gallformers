@@ -21,13 +21,13 @@ defmodule GallformersWeb.Admin.ReviewLive.FactEdits do
   """
   use GallformersWeb, :live_component
 
-  import GallformersWeb.FactsComponents
+  import GallformersWeb.FactsComponents, except: [refusal: 1]
 
   alias Gallformers.Import
   alias GallformersWeb.Admin.ReviewLive.Document
   alias GallformersWeb.Choices
+  alias GallformersWeb.FactsComponents
 
-  @results 10
   @statuses ~w(new held conflict waiting dropped)
 
   @impl true
@@ -89,23 +89,14 @@ defmodule GallformersWeb.Admin.ReviewLive.FactEdits do
 
   def handle_event("edit_cancel", _params, socket), do: {:noreply, close_editor(socket)}
 
-  def handle_event("search_plant", %{"value" => query}, socket) do
-    query = String.trim(query)
-    results = Choices.hosts(query, @results)
-    {:noreply, update(socket, :pick, &%{&1 | query: query, results: results})}
-  end
+  def handle_event("search_plant", %{"value" => query}, socket),
+    do: {:noreply, search_pick(socket, query, host_choices(query))}
 
-  def handle_event("select_plant", %{"id" => id}, socket) do
-    selected = Enum.find(socket.assigns.pick.results, &(to_string(&1.id) == id))
-
-    {:noreply,
-     socket
-     |> update(:pick, &%{&1 | selected: selected, query: "", results: []})
-     |> assign(edit_error: nil)}
-  end
+  def handle_event("select_plant", %{"id" => id}, socket),
+    do: {:noreply, select_pick(socket, id)}
 
   def handle_event("clear_plant", _params, socket),
-    do: {:noreply, update(socket, :pick, &%{&1 | selected: nil, query: "", results: []})}
+    do: {:noreply, clear_pick(socket)}
 
   def handle_event("toggle_value", %{"value" => value}, socket),
     do:
@@ -135,8 +126,13 @@ defmodule GallformersWeb.Admin.ReviewLive.FactEdits do
   end
 
   def handle_event("edit_undo", %{"id" => id}, socket) do
-    id = String.to_integer(id)
+    case Integer.parse(id) do
+      {id, ""} -> undo_edit(socket, id)
+      _ -> {:noreply, socket}
+    end
+  end
 
+  defp undo_edit(socket, id) do
     edit =
       Enum.find_value(socket.assigns.packages, fn package ->
         Enum.find(Import.list_fact_edits(package), &(&1.id == id))
@@ -155,11 +151,6 @@ defmodule GallformersWeb.Admin.ReviewLive.FactEdits do
         {:noreply, socket}
     end
   end
-
-  defp close_editor(socket),
-    do: assign(socket, editing: nil, edit_kind: nil, pick: empty_pick(), edit_error: nil)
-
-  defp empty_pick, do: %{query: "", results: [], selected: nil, values: [], note: ""}
 
   # The edit as `Gallformers.Import.edit_fact/5` takes it.
   defp edit(kind, pick, note) do
@@ -182,9 +173,7 @@ defmodule GallformersWeb.Admin.ReviewLive.FactEdits do
   defp refusal(:not_editable), do: "This Source can no longer be edited here."
   defp refusal(:no_statement), do: "This Fact is no longer in the Source."
   defp refusal(:not_found), do: "The edit is gone."
-  defp refusal(reason) when is_binary(reason), do: reason
-  defp refusal(%Ecto.Changeset{} = changeset), do: inspect(changeset.errors)
-  defp refusal(reason), do: inspect(reason)
+  defp refusal(reason), do: FactsComponents.refusal(reason)
 
   # A Trait entry's ref ("f6+globular") names its statement ("f6").
   defp base_ref(ref), do: ref |> String.split("+") |> hd()

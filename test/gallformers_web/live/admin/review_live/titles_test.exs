@@ -39,13 +39,10 @@ defmodule GallformersWeb.Admin.ReviewLive.TitlesTest do
     assert headings(html) == 1
   end
 
-  test "a Source's overview and its step pages", %{conn: conn} do
+  test "a Source's review", %{conn: conn} do
     package = awaiting!()
 
     {:ok, _view, html} = live(conn, ~p"/admin/review/packages/#{package.id}")
-    assert headings(html) == 1
-
-    {:ok, _view, html} = live(conn, ~p"/admin/review/packages/#{package.id}/names")
     assert headings(html) == 1
   end
 

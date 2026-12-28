@@ -16,6 +16,7 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
   import Gallformers.AuditFixtures, only: [curator_change: 4]
   import Gallformers.DataCase, only: [audit_test_metadata: 1, test_actor: 0]
   import Gallformers.ImportFixtures
+  import Gallformers.INaturalistFixtures
   import Gallformers.TaxaFixtures
   import GallformersWeb.AdminLiveHelpers
 
@@ -25,6 +26,7 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
   alias Gallformers.Import.Package
   alias Gallformers.Import.QueueItem
   alias Gallformers.Repo
+  alias Gallformers.Storage.Private
   alias Gallformers.Storage.PrivateStub
 
   setup %{conn: conn} do
@@ -44,7 +46,7 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
 
   # A package awaiting review, by Ashmead: its Host and names wait (holding
   # approval), a hedged statement apart.
-  defp awaiting! do
+  defp awaiting!(unmapped \\ [@unmapped]) do
     load_vocab!()
 
     gall =
@@ -53,7 +55,7 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
       |> put_in(["source", "title"], "Galls of the oaks")
       |> put_in(["source", "authored"], %{"date" => "1897", "as_written" => "1897"})
       |> put_in(["source", "authors"], ["Ashmead, W. H."])
-      |> Map.put("unmapped", [@unmapped])
+      |> Map.put("unmapped", unmapped)
 
     package(gall: gall) |> with_review() |> deliver!()
   end
@@ -297,6 +299,41 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
       refute current_id(view) == first
     end
 
+    test "a refused Undo on the answer just given says why, and links to the record to change",
+         %{conn: conn} do
+      stub_inat_taxa()
+      package = awaiting!()
+      host = Enum.find(open_items(package), &(&1.kind == :unresolved_host))
+      plant = plant_fixture(name: "Quercus douglasii")
+      {:ok, view, _html} = review(conn, package)
+      card = "#q-#{host.id}"
+
+      use_answer(view, "Find it…", host.id)
+      view |> with_target(card) |> render_hook("search_plant", %{"value" => "Quercus doug"})
+      render_async(view)
+
+      view
+      |> element("#{card} [data-typeahead-results] button", "Quercus douglasii")
+      |> render_click()
+
+      view |> element("#{card} button[phx-click=decide]") |> render_click()
+      [synonym] = Gallformers.Taxa.list_synonyms(plant)
+
+      curator_change("Bea Curator", "test.edit", -1, [
+        {"taxon_names", "update",
+         %{"id" => synonym.id, "taxon_id" => plant.id, "name" => synonym.name}}
+      ])
+
+      view |> element("#saved button", "Undo") |> render_click()
+
+      assert has_element?(view, "#undo-refusal", "was edited by Bea Curator")
+
+      assert has_element?(
+               view,
+               "#undo-refusal a[href='/admin/taxonomy/#{plant.id}']"
+             )
+    end
+
     test "an answer is taken in one click; the page says so, moves on, and can undo it",
          %{conn: conn} do
       package = awaiting!()
@@ -325,6 +362,112 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
 
       view |> element("#unit button", "Back to the questions") |> render_click()
       assert current_id(view) != nil
+    end
+
+    test "an item settled elsewhere says so", %{conn: conn} do
+      stub_inat_taxa()
+      package = awaiting!()
+      host = Enum.find(open_items(package), &(&1.kind == :unresolved_host))
+      plant_fixture(name: "Quercus douglasii")
+      {:ok, view, _html} = review(conn, package)
+      card = "#q-#{host.id}"
+
+      use_answer(view, "Find it…", host.id)
+      view |> with_target(card) |> render_hook("search_plant", %{"value" => "Quercus doug"})
+      render_async(view)
+
+      view
+      |> element("#{card} [data-typeahead-results] button", "Quercus douglasii")
+      |> render_click()
+
+      Repo.delete!(host)
+      html = view |> element("#{card} button[phx-click=decide]") |> render_click()
+
+      assert html =~ "Another decision settled this item"
+    end
+
+    test "a note saves on its own, without deciding", %{conn: conn} do
+      package = awaiting!()
+      hedge = Enum.find(open_items(package), &(&1.subject["term"] == "lignified"))
+      {:ok, view, _html} = review(conn, package, "?hedges")
+      view |> element("#unit li[data-id='#{hedge.id}'] button", "Add it…") |> render_click()
+      card = "#q-#{hedge.id}"
+
+      view |> element("#{card}-card button", "Add a note…") |> render_click()
+      form = "#{card}-note-form"
+
+      view |> form(form, %{"note" => "   "}) |> render_submit()
+      assert has_element?(view, card, "Write the note first.")
+      assert Import.list_notes(hedge) == []
+
+      view |> form(form, %{"note" => "Woody, but no value fits."}) |> render_submit()
+
+      assert has_element?(view, "#{card}-card-notes", "Woody, but no value fits.")
+      assert has_element?(view, "#{card}-card-notes", "Rita Reviewer")
+      assert [%{text: "Woody, but no value fits."}] = Import.list_notes(hedge)
+      assert %QueueItem{status: :open, decision: nil} = Import.get_queue_item!(hedge.id)
+
+      use_answer(view, "Leave it out", hedge.id)
+
+      assert Import.get_queue_item!(hedge.id).decision == %{"keep" => true}
+      assert [%{text: "Woody, but no value fits."}] = Import.list_notes(hedge)
+    end
+
+    test "a statement set aside for its place: the place picked is recorded", %{conn: conn} do
+      hills = %{@unmapped | "term" => "the hills", "slot" => "place"}
+      package = awaiting!([hills])
+      hedge = Enum.find(open_items(package), &(&1.subject["term"] == "the hills"))
+      {:ok, view, _html} = review(conn, package, "?hedges")
+      view |> element("#unit li[data-id='#{hedge.id}'] button", "Add it…") |> render_click()
+      card = "#q-#{hedge.id}"
+      use_answer(view, "Add it…", hedge.id)
+      results = "#{card} [data-typeahead-results] button"
+
+      view |> with_target(card) |> render_hook("search_place", %{"value" => "Canada"})
+      refute has_element?(view, results)
+
+      view |> with_target(card) |> render_hook("search_place", %{"value" => "Albert"})
+      assert has_element?(view, results, "Canada")
+
+      view |> element(results, "Alberta") |> render_click()
+      view |> element("#{card} button[phx-click=decide]") |> render_click()
+
+      assert inspect(Import.get_queue_item!(hedge.id).decision) =~ "CA-AB"
+    end
+
+    test "Read the Source opens the whole text, the question's quotes marked; Back shuts it",
+         %{conn: conn} do
+      package = awaiting!()
+      host = Enum.find(open_items(package), &(&1.kind == :unresolved_host))
+      {:ok, view, _html} = review(conn, package)
+      card = "#q-#{host.id}"
+      refute has_element?(view, "#source-reader")
+
+      view |> element("#{card}-card button", "Read the Source") |> render_click()
+
+      assert has_element?(view, "aside#source-reader")
+      assert has_element?(view, "#source-reader [data-role=question]", "Q. lobata")
+      assert has_element?(view, "#source-reader-body [data-cited]", "Common on Q. lobata")
+      refute has_element?(view, "#source-reader-body [data-cited]", "external parasitoid")
+      assert has_element?(view, "#source-reader-body [data-role=block]", "external parasitoid")
+      assert has_element?(view, "#review[data-reading]")
+
+      view |> element("#source-reader button", "Back to the question") |> render_click()
+      refute has_element?(view, "#source-reader")
+      refute has_element?(view, "#review[data-reading]")
+    end
+
+    test "without the Source's text, no quote has a passage and no question has Read the Source",
+         %{conn: conn} do
+      package = awaiting!()
+      :ok = Private.put(package.s3_prefix <> "document.json", "not json")
+      host = Enum.find(open_items(package), &(&1.kind == :unresolved_host))
+      {:ok, view, _html} = review(conn, package)
+      card = "#q-#{host.id}"
+
+      assert has_element?(view, card, "Common on Q. lobata")
+      refute has_element?(view, "#{card} [data-role=passage]")
+      refute has_element?(view, "#{card}-card button", "Read the Source")
     end
 
     test "a hedged statement's Add it… opens its question", %{conn: conn} do
@@ -556,6 +699,48 @@ defmodule GallformersWeb.Admin.ReviewLive.ReviewTest do
 
       assert Import.get_queue_item!(item.id).decision == %{"no_fit" => true}
       assert %{status: :no_fit} = Catalog.get_term("color", "pale tan")
+    end
+
+    test "a term whose readers chose differently per Gall shows their suggestion and tally",
+         %{conn: conn} do
+      placements =
+        for {id, value} <- [{"f6", "tan"}, {"f7", "white"}],
+            reviewer <- ["model-1", "model-2"],
+            do: %{"id" => id, "reviewer" => reviewer, "category" => %{"value" => value}}
+
+      %{package: package, item: item} = delivered!(placements)
+      {:ok, view, _html} = review(conn, package, "?stage=traits")
+      card = "#q-#{item.id}"
+
+      assert has_element?(view, "#{card} [data-role=suggested]", "It depends on the Gall")
+
+      assert has_element?(
+               view,
+               "#{card} [data-role=suggested] [data-role=tally]",
+               "The readers chose differently for different Galls"
+             )
+
+      assert has_element?(view, "#{card}-g1-list-tan[checked]")
+      assert has_element?(view, "#{card}-g2-list-white[checked]")
+
+      view |> element("#{card} button[phx-click=trait_save]") |> render_click()
+
+      assert Import.get_queue_item!(item.id).decision == %{
+               "categories" => %{"g1" => ["tan"], "g2" => ["white"]}
+             }
+    end
+
+    test "a Trait term kept as text for one Gall records nil for it", %{conn: conn} do
+      %{package: package, item: item} = delivered!()
+      {:ok, view, _html} = review(conn, package, "?stage=traits")
+      card = "#q-#{item.id}"
+
+      view |> element("#{card}-g1-text") |> render_click()
+      view |> element("#{card} button[phx-click=trait_save]") |> render_click()
+
+      assert Import.get_queue_item!(item.id).decision == %{
+               "categories" => %{"g1" => nil, "g2" => ["tan"]}
+             }
     end
   end
 

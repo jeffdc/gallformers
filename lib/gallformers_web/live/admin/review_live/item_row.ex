@@ -1,7 +1,8 @@
 defmodule GallformersWeb.Admin.ReviewLive.ItemRow do
   @moduledoc """
-  One question on a Source's step page (matter `d213`, Task 16, after the
-  design's question layout): a row, a button with a chevron, the Source's
+  One question on the review's other pages (notes, taxonomy queue, Renames,
+  Merges; matter `d213`, Task 16, after the design's question layout): a
+  row, a button with a chevron, the Source's
   words and the answer (recommended or decided), that opens on a click
   (Enter or Space) into the question and its scope, the quotes it rests
   on, the evidence its kind has, and its options as radio cards

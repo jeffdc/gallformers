@@ -36,13 +36,14 @@ defmodule GallformersWeb.Admin.SourceLive.Facts do
   """
   use GallformersWeb, :live_component
 
-  import GallformersWeb.FactsComponents
+  import GallformersWeb.FactsComponents, except: [refusal: 1]
 
   alias Gallformers.Catalog
   alias Gallformers.Curation
   alias Gallformers.Import
   alias Gallformers.Sources
   alias GallformersWeb.Choices
+  alias GallformersWeb.FactsComponents
 
   @results 10
   @all_limit 300
@@ -183,23 +184,14 @@ defmodule GallformersWeb.Admin.SourceLive.Facts do
 
   def handle_event("edit_cancel", _params, socket), do: {:noreply, close_editor(socket)}
 
-  def handle_event("search_taxon", %{"value" => query}, socket) do
-    query = String.trim(query)
-    results = taxa(socket.assigns.edit_kind, query)
-    {:noreply, update(socket, :pick, &%{&1 | query: query, results: results})}
-  end
+  def handle_event("search_taxon", %{"value" => query}, socket),
+    do: {:noreply, search_pick(socket, query, taxa(socket.assigns.edit_kind, query))}
 
-  def handle_event("select_taxon", %{"id" => id}, socket) do
-    selected = Enum.find(socket.assigns.pick.results, &(to_string(&1.id) == id))
-
-    {:noreply,
-     socket
-     |> update(:pick, &%{&1 | selected: selected, query: "", results: []})
-     |> assign(edit_error: nil)}
-  end
+  def handle_event("select_taxon", %{"id" => id}, socket),
+    do: {:noreply, select_pick(socket, id)}
 
   def handle_event("clear_taxon", _params, socket),
-    do: {:noreply, update(socket, :pick, &%{&1 | selected: nil, query: "", results: []})}
+    do: {:noreply, clear_pick(socket)}
 
   def handle_event("toggle_value", %{"value" => value}, socket),
     do:
@@ -292,16 +284,7 @@ defmodule GallformersWeb.Admin.SourceLive.Facts do
   defp refusal(:not_correctable), do: "This correction doesn't fit this Fact."
   defp refusal(:not_stated), do: "The Source no longer states this Fact."
   defp refusal(:invalid_spec), do: "This correction doesn't fit this Fact."
-  defp refusal(reason) when is_binary(reason), do: reason
-  defp refusal(%Ecto.Changeset{} = changeset), do: inspect(changeset.errors)
-  defp refusal({:rejected, _listener, _reason} = reason), do: Import.taxonomy_refusal(reason)
-  defp refusal(reason), do: inspect(reason)
-
-  defp close_editor(socket),
-    do: assign(socket, editing: nil, edit_kind: nil, pick: empty_pick(), edit_error: nil)
-
-  defp empty_pick,
-    do: %{query: "", results: [], selected: nil, values: [], note: "", accept: false}
+  defp refusal(reason), do: FactsComponents.refusal(reason)
 
   defp entry(%{assigns: %{facts: nil}}, _key), do: nil
 
@@ -315,7 +298,7 @@ defmodule GallformersWeb.Admin.SourceLive.Facts do
 
   # Plants of any rank, and genera and sections, for a Host; other taxa
   # for a parent or an accepted taxon.
-  defp taxa("host", query), do: Choices.hosts(query, @results)
+  defp taxa("host", query), do: host_choices(query)
 
   defp taxa(_kind, query),
     do: Choices.taxa(query, except_kingdom: "Plantae", limit: @results, group: "Taxa")

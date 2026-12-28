@@ -4,7 +4,7 @@ Part of the [component catalog](../components.md): what each component is for an
 
 ## Review
 
-`ReviewComponents`, for the import review. The one-at-a-time review is a `review_rail` beside a `review_card`; the step pages are rows in `review_section`s under a `review_step_bar`.
+`ReviewComponents`, for the import review. The one-at-a-time review is a `review_rail` beside a `review_card`; Everything lists questions in `review_question_row`s, and the other review pages (notes, taxonomy queue, Renames, Merges) use `review_section`s too.
 
 | Component | Job |
 |---|---|
@@ -12,10 +12,8 @@ Part of the [component catalog](../components.md): what each component is for an
 | `review_rail` | Beside it: the Source, progress, stages, what's next, Approve and Deny. |
 | `review_option` | One answer as a `radio_card`; with `use`, taken in one click, a candidate saying why it matches, its details marked ✓ or ≠ against the Source's, and Open ↗. Also "Based on which Source?". |
 | `review_value_list` | A Trait's values with their definitions, to choose from. |
-| `review_step_bar` | The step pages' sticky bar: each step with what's left, and Approve. |
-| `review_step_head`, `review_step_foot`, `review_step_done` | A step page's head, foot and finished line. |
-| `review_source_head`, `review_source_link`, `review_in_progress_link` | A Source's head on its review pages; links to it and to its review in progress. |
-| `review_section` | A collapsible card of questions with a count and a bulk action. |
+| `review_source_link`, `review_in_progress_link` | Links from a Source's review or list to the Source in Gallformers, and to its review in progress. |
+| `review_section` | A collapsible card of questions with a count and a bulk action (notes, taxonomy queue, Renames, Merges). |
 | `review_question_row`, `review_row` | A question's row, opening to its detail; the older compact row (vocabulary page). |
 | `review_ask` | The question in plain words. |
 | `review_quote`, `review_passage` | A quote from the Source with its page, a table row under its column headings, with "Show the passage" and "Look at it in the Source"; the passage around it, the quoted words marked. |

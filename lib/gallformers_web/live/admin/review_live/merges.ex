@@ -7,7 +7,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Merges do
   leads here while any is open, as it does to the Gall rename proposals
   (`GallformersWeb.Admin.ReviewLive.Renames`, whose page this mirrors).
 
-  They are one section of the rows a Source's page has
+  They are one section of the rows the review's other pages use
   (`GallformersWeb.Admin.ReviewLive.ItemRow`): each is acknowledged; the
   Fact keeps its standing until a dated Gallformers statement settles it.
   After each decision the page loads again; "Show decided" lists the

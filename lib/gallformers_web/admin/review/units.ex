@@ -93,18 +93,19 @@ defmodule GallformersWeb.Admin.Review.Units do
   end
 
   # A section's firm suggestions as one batch (two or more, at least one
-  # still ticked), the unticked ones after it on their own, then the rest.
+  # still ticked), the unticked ones after it on their own, then the rest;
+  # otherwise its entries as given, so a lone or rejected suggestion keeps
+  # its place.
   defp section_units([first | _] = entries, unticked) do
     section = first.question.section
     {firm, rest} = Enum.split_with(entries, &batchable?/1)
     {out, ticked} = Enum.split_with(firm, &(&1.item.id in unticked))
 
-    batch =
-      if length(firm) >= 2 and ticked != [],
-        do: [{:batch, section, firm} | Enum.map(out, &{:one, section, &1})],
-        else: Enum.map(firm, &{:one, section, &1})
-
-    batch ++ Enum.map(rest, &{:one, section, &1})
+    if length(firm) >= 2 and ticked != [] do
+      [{:batch, section, firm} | Enum.map(out ++ rest, &{:one, section, &1})]
+    else
+      Enum.map(entries, &{:one, section, &1})
+    end
   end
 
   @doc """

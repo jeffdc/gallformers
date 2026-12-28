@@ -557,10 +557,13 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
           |> Enum.reject(fn {c, _i} -> c.picker == :galls end)
           |> Enum.split_with(fn {c, _i} -> places?(c) end)
 
+    per_gall = Enum.find(ctx.choices, &(&1.picker == :galls))
+
     assigns =
       assign(assigns,
         everywhere: everywhere,
         once: once,
+        per_gall: per_gall,
         firm?: match?(%{firm: true}, q.proposal),
         id: ctx.id,
         myself: ctx.myself,
@@ -583,8 +586,17 @@ defmodule GallformersWeb.Admin.ReviewLive.QuestionCard do
     <.answer :for={{c, i} <- @everywhere} c={c} i={i} firm?={@firm?} ctx={@ctx} />
     <p :if={@everywhere != [] and @once != []} class="text-body text-ink">Or:</p>
     <.answer :for={{c, i} <- @once} c={c} i={i} firm?={@firm?} ctx={@ctx} />
-    <p :if={@everywhere != [] or @once != []} class="text-body text-ink">
-      Or it depends on the Gall: choose for each one.
+    <p
+      :if={@per_gall}
+      data-role="suggested"
+      class="flex flex-wrap items-center gap-2 text-body text-ink"
+    >
+      <span>{@per_gall.label}</span>
+      <.chip :if={@per_gall.proposed} variant={:ok} size="sm">Suggested</.chip>
+      <span :if={@per_gall.tally} data-role="tally" class="text-meta text-muted">
+        {@per_gall.tally}
+      </span>
+      <span class="text-meta text-ink-2">— choose for each Gall below.</span>
     </p>
     <div
       :for={g <- @q.galls}

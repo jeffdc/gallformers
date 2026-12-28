@@ -1,13 +1,12 @@
 defmodule GallformersWeb.ReviewComponentsTest do
   @moduledoc """
-  The review pages' step bar and question parts (matter `d213`, Tasks 15
-  and 16), in each of their states.
+  The review pages' question parts and cards (matter `d213`, Tasks 15 and
+  16), in each of their states.
   """
   use GallformersWeb.ConnCase, async: true
   import Phoenix.LiveViewTest
   import Phoenix.Component, only: [sigil_H: 2]
 
-  alias GallformersWeb.Admin.Review.Steps
   alias GallformersWeb.ReviewComponents
 
   defp has?(html, selector),
@@ -17,69 +16,6 @@ defmodule GallformersWeb.ReviewComponentsTest do
     do: html |> LazyHTML.from_fragment() |> LazyHTML.query(selector) |> LazyHTML.text()
 
   defp squish(text), do: text |> String.split() |> Enum.join(" ")
-
-  defp summaries(left_by_step) do
-    for step <- Steps.all() do
-      {left, holding} = Map.get(left_by_step, step.id, {0, 0})
-      %{step: step, total: left, left: left, recommended: 0, holding: holding}
-    end
-  end
-
-  defp bar(approval, opts \\ []) do
-    render_component(&ReviewComponents.review_step_bar/1,
-      base: "/admin/review/sources/1",
-      current: Keyword.get(opts, :current, :overview),
-      summaries: summaries(%{names: {2, 2}, traits: {3, 0}}),
-      approval: approval,
-      confirm: Keyword.get(opts, :confirm, false)
-    )
-  end
-
-  describe "review_step_bar" do
-    test "each step with what's left or a check, a dot where it holds approval" do
-      html = bar({:waiting, ["Names"]}, current: :names)
-
-      assert has?(
-               html,
-               "#step-bar-names[aria-current=page][href='/admin/review/sources/1/names']"
-             )
-
-      assert text(html, "#step-bar-names [data-role=left]") =~ "2"
-      assert has?(html, "#step-bar-names [data-role=holds]")
-      assert has?(html, "#step-bar-galls [data-role=done]")
-      refute has?(html, "#step-bar-traits [data-role=holds]")
-      refute has?(html, "#step-bar-overview[aria-current]")
-    end
-
-    test "the current step carries the class that keeps its label white over the site's link colour" do
-      html = bar({:waiting, ["Names"]}, current: :names)
-
-      assert has?(html, "#step-bar-names.gf-step-current")
-      refute has?(html, "#step-bar-galls.gf-step-current")
-    end
-
-    test "waiting, it says for what; ready, Approve; confirming, what stays open" do
-      assert text(bar({:waiting, ["Names", "Galls"]}), "#approve-wait") =~
-               "Approve appears once Names and Galls are settled"
-
-      ready = bar({:ready, ["3 trait terms", "1 hedge"]})
-      assert has?(ready, "#approve-open")
-      refute has?(ready, "#approve-confirm")
-
-      confirm =
-        text(bar({:ready, ["3 trait terms", "1 hedge"]}, confirm: true), "#approve-confirm")
-
-      assert confirm =~ "3 trait terms and 1 hedge are still open"
-      assert confirm =~ "can be settled after"
-
-      assert text(bar({:ready, ["1 hedge"]}, confirm: true), "#approve-confirm") =~
-               "1 hedge is still open"
-
-      approved = bar(:approved)
-      refute has?(approved, "#approve-open")
-      assert text(approved, "#step-bar") =~ "Approved"
-    end
-  end
 
   describe "the question's parts" do
     test "a row is a button whose chevron turns when open" do
@@ -502,7 +438,7 @@ defmodule GallformersWeb.ReviewComponentsTest do
       assert text(waiting, "[data-role=approve-why]") =~
                "You can approve once the 22 marked questions are answered."
 
-      ready = rail(approval: {:ready, []}, tally: %{@tally | holding: 0})
+      ready = rail(approval: :ready, tally: %{@tally | holding: 0})
       refute has?(ready, "button[phx-click=approve][disabled]")
       refute has?(ready, "[data-role=approve-why]")
       assert has?(ready, "button[phx-click=deny]")

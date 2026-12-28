@@ -71,7 +71,6 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
          mode: mode,
          base: SourcePage.base_path(mode),
          keep: [],
-         context: :all,
          skipped: [],
          unticked: MapSet.new(),
          saved: nil,
@@ -405,19 +404,27 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
           )
       end
 
+    items = decided |> Enum.reverse() |> List.flatten()
+
     saved =
-      if decided != [],
-        do: %{
-          text: text.(length(decided)),
-          items: decided |> Enum.reverse() |> List.flatten(),
-          refusal: nil
-        }
+      if items != [] do
+        %{text: text.(length(decided)), items: items, refusal: nil}
+      end
 
     unticked = MapSet.union(socket.assigns.unticked, MapSet.new(refused, fn {i, _} -> i.id end))
 
+    # An open card from elsewhere stays open unless its own item was decided.
+    open = fn id -> if id && not Enum.any?(items, &(&1.id == id)), do: id end
+
     {:noreply,
      socket
-     |> assign(saved: saved, unticked: unticked, open_row: nil, open_hedge: nil, open_missed: nil)
+     |> assign(
+       saved: saved,
+       unticked: unticked,
+       open_row: open.(socket.assigns.open_row),
+       open_hedge: open.(socket.assigns.open_hedge),
+       open_missed: open.(socket.assigns.open_missed)
+     )
      |> SourcePage.load()
      |> preview()}
   end
@@ -617,7 +624,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
   # Every section with a question open or answered, in the units' order:
   # its open questions as the units take them, then its answered ones.
   defp sections(entries) do
-    open = Map.new(open_sections(entries), fn {section, es} -> {section.id, es} end)
+    open = open_sections(entries)
 
     answered =
       entries
@@ -641,8 +648,7 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
       {:one, _section, e} -> [e]
       :facts -> []
     end)
-    |> Enum.chunk_by(& &1.question.section.id)
-    |> Enum.map(fn [first | _] = es -> {first.question.section, es} end)
+    |> Enum.group_by(& &1.question.section.id)
   end
 
   # -- rendering ----------------------------------------------------------------------
@@ -693,9 +699,11 @@ defmodule GallformersWeb.Admin.ReviewLive.Review do
               <.button size="sm" variant="ghost" phx-click="undo">Undo</.button>
             </:action>
           </.notice>
-          <.notice :if={@saved && @saved.refusal} id="undo-refusal" kind={:warn}>
-            {@saved.refusal.text}
-          </.notice>
+          <.undo_refusal
+            :if={@saved && @saved.refusal}
+            id="undo-refusal"
+            refusal={@saved.refusal}
+          />
 
           <.notice :if={@taxonomy_open > 0} id="taxonomy-questions-open" kind={:info}>
             {@taxonomy_open} taxonomy {if @taxonomy_open == 1, do: "question", else: "questions"} open: this Source's taxonomic statements that are newer than the tree, to accept or decline. They don't hold approval.

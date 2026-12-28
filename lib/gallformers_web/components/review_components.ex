@@ -1,18 +1,17 @@
 defmodule GallformersWeb.ReviewComponents do
   @moduledoc """
-  The pieces of the import review pages: the step bar on every page of a
-  Source and a step page's head; a section
+  The pieces of the import review pages: a section
   card of questions with its count, what leaving them means and a bulk
   action; a question's row, a button that opens it, and
   its parts when open (the question and its scope, the Source's quotes,
   the options as radio cards with their follow-up input, the Decide bar,
   the notes, and disclosures for details); progress; the two readers' cases and the
   definitions in play; a Trait term's Galls; and the tucked-away technical
-  details. What an answer shows besides (Names and Galls steps): a taxon's
+  details. What an answer shows besides: a taxon's
   identity line and whether it holds the Source's name, a Host's WCVP
   panel, a candidate Gall's side-by-side comparison, and small radio
   choices for a follow-up (a Gall's value, the recommended one marked); a Trait's values to choose from,
-  each defined (Traits step). `review_row/1` is the older compact row with actions, which the
+  each defined. `review_row/1` is the older compact row with actions, which the
   vocabulary page uses.
 
   Built from the design system's components (`panel`, `chip`, `notice`,
@@ -919,260 +918,6 @@ defmodule GallformersWeb.ReviewComponents do
     """
   end
 
-  # -- a Source's steps (matter d213, Task 15) ---------------------------------
-
-  @doc """
-  The bar on every page of a Source's review: the overview and each step
-  (`GallformersWeb.Admin.Review.Steps.summarize/1`), with what is left or a
-  check, a dot on the steps holding approval, and at the right Approve or
-  what it waits for.
-
-  `approval` is `:approved`; `{:waiting, titles}`, what still holds it;
-  `{:ready, later}`, nothing holds it and `later` names what stays open
-  ("3 trait terms"); `:resolving`; or `:none`. With `confirm`, Approve asks
-  first, in place. The events are `approve_ask`, `approve_cancel` and
-  `approve`. It sticks under the admin top bar (`top-admin-bar`).
-  """
-  attr :id, :string, default: "step-bar"
-  attr :base, :string, required: true, doc: "the overview's path; a step's is `base/slug`"
-  attr :current, :atom, required: true, doc: "`:overview` or the step's id"
-  attr :summaries, :list, required: true
-  attr :approval, :any, required: true
-  attr :confirm, :boolean, default: false
-
-  def review_step_bar(assigns) do
-    ~H"""
-    <nav
-      id={@id}
-      aria-label="Steps for this Source"
-      class="sticky top-admin-bar z-20 mt-4 py-2 bg-surface-2/95 backdrop-blur border-b border-line"
-      data-sticky-chrome
-    >
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div class="flex flex-wrap gap-1.5 flex-1 min-w-64">
-          <.link
-            id={"#{@id}-overview"}
-            navigate={@base}
-            aria-current={@current == :overview && "page"}
-            class={step_class(@current == :overview)}
-          >
-            Overview
-          </.link>
-          <.link
-            :for={s <- @summaries}
-            id={"#{@id}-#{s.step.slug}"}
-            navigate={"#{@base}/#{s.step.slug}"}
-            aria-current={@current == s.step.id && "page"}
-            class={step_class(@current == s.step.id)}
-          >
-            <span
-              :if={s.holding > 0}
-              data-role="holds"
-              title="Holds approval"
-              class="inline-block size-2 rounded-full bg-autumn"
-            >
-            </span>
-            {s.step.n} · {s.step.title}
-            <span
-              :if={s.left > 0}
-              data-role="left"
-              class={[
-                "px-1.5 rounded-full text-caption tabular-nums border",
-                if(@current == s.step.id,
-                  do: "border-on-fill/50",
-                  else: "bg-surface-2 border-line text-ink-2"
-                )
-              ]}
-            >
-              {s.left}
-            </span>
-            <span
-              :if={s.left == 0}
-              data-role="done"
-              aria-label="done"
-              class={["font-bold", @current != s.step.id && "text-ok"]}
-            >
-              ✓
-            </span>
-          </.link>
-          <.link
-            id={"#{@id}-facts"}
-            navigate={"#{@base}/facts"}
-            aria-current={@current == :facts && "page"}
-            title="Every Fact approving would write"
-            class={[step_class(@current == :facts), "border-dashed"]}
-          >
-            <.icon name="ph-list" class="size-4" /> Facts
-            <span class={["text-caption", @current != :facts && "text-muted"]}>optional</span>
-          </.link>
-        </div>
-        <div id={"#{@id}-approve"} class="flex items-center gap-2 md:ml-auto">
-          <%= case @approval do %>
-            <% :approved -> %>
-              <.chip variant={:ok}>Approved</.chip>
-            <% {:waiting, titles} -> %>
-              <span id="approve-wait" class="text-meta text-muted max-w-xs md:text-right">
-                Approve appears once {and_list(titles)} {if length(titles) == 1,
-                  do: "is",
-                  else: "are"} settled
-              </span>
-            <% {:ready, _later} -> %>
-              <.button id="approve-open" phx-click="approve_ask" variant="primary">
-                Approve…
-              </.button>
-            <% :resolving -> %>
-              <span class="text-meta text-muted">Resolving: Approve waits for it</span>
-            <% :none -> %>
-          <% end %>
-        </div>
-      </div>
-      <p class="mt-1 flex items-center gap-1.5 text-caption text-muted">
-        <span class="inline-block size-2 rounded-full bg-autumn" aria-hidden="true"></span>
-        Holds approval until settled
-      </p>
-      <.notice
-        :if={@confirm and match?({:ready, _}, @approval)}
-        id="approve-confirm"
-        kind={:warn}
-        class="mt-2"
-      >
-        Approving applies this Source's Facts to Gallformers.{later_text(@approval)}
-        <:action>
-          <.button id="approve" phx-click="approve" variant="primary">Approve and apply</.button>
-          <.button id="approve-cancel" phx-click="approve_cancel" variant="ghost">Cancel</.button>
-        </:action>
-      </.notice>
-      <.notice :if={@approval == :approved} kind={:ok} class="mt-2">
-        Approved: its Facts are applied by the import worker. Open Traits and Hedges stay on
-        this Source's pages and can be settled any time.
-      </.notice>
-    </nav>
-    """
-  end
-
-  @step_base "inline-flex items-center gap-1.5 px-2.5 py-1 whitespace-nowrap rounded-ctl border text-meta"
-
-  # The current step keeps `gf-step-current` (its label stays white over the
-  # brand fill, not link blue).
-  defp step_class(true),
-    do:
-      "gf-step-current #{@step_base} bg-brand-fill border-brand-fill text-on-fill " <>
-        "hover:no-underline"
-
-  defp step_class(false),
-    do: "#{@step_base} bg-surface border-line text-ink-2 hover:border-line-strong"
-
-  defp later_text({:ready, []}), do: ""
-
-  defp later_text({:ready, later}) do
-    verb = if one?(later), do: "is", else: "are"
-    " #{cap(and_list(later))} #{verb} still open; they stay here and can be settled after."
-  end
-
-  # "1 hedge" alone takes "is".
-  defp one?([text]), do: String.starts_with?(text, "1 ")
-  defp one?(_later), do: false
-
-  @doc """
-  A step page's head: which step of how many, whether it holds approval,
-  its title and question, and a line introducing it (`intro`).
-  """
-  attr :step, :map, required: true
-  attr :of, :integer, default: 5
-  attr :intro, :string, default: nil
-
-  def review_step_head(assigns) do
-    ~H"""
-    <div id="step-head" class="mt-4 grid gap-0.5">
-      <h2 class="text-section text-ink">{@step.title}</h2>
-      <span class="text-meta text-muted">
-        Step {@step.n} of {@of} · {if @step.holds_approval,
-          do: "holds approval",
-          else: "doesn't hold approval"}
-      </span>
-      <p class="text-body text-ink-2">{@step.question}</p>
-      <p :if={@intro} data-role="intro" class="text-ui text-ink-2 max-w-text">{@intro}</p>
-    </div>
-    """
-  end
-
-  @doc """
-  A step page's foot: back to the step before (or the overview) and on to
-  the next (or the overview). `prev` and `next` are `%{title, path}`.
-  """
-  attr :prev, :map, required: true
-  attr :next, :map, required: true
-
-  def review_step_foot(assigns) do
-    ~H"""
-    <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
-      <.button id="step-prev" navigate={@prev.path} variant="ghost">← {@prev.title}</.button>
-      <.button id="step-next" navigate={@next.path} variant="secondary">
-        {if @next.step?, do: "Next: #{@next.title} →", else: @next.title}
-      </.button>
-    </div>
-    """
-  end
-
-  @doc "A settled step's panel: it is settled, and on to the next. `next` is `%{title, path, step?}`."
-  attr :step, :map, required: true
-  attr :next, :map, required: true
-
-  def review_step_done(assigns) do
-    ~H"""
-    <.panel id="step-done" class="mt-4">
-      <div class="flex flex-wrap items-center gap-3">
-        <span class="flex-1 min-w-64 font-semibold text-ok">
-          ✓ {@step.title} is settled.
-        </span>
-        <.button navigate={@next.path} variant="primary">
-          {if @next.step?, do: "Next: #{@next.title} →", else: "Back to the overview"}
-        </.button>
-      </div>
-    </.panel>
-    """
-  end
-
-  @doc """
-  A Source's head on its review pages: its short name, its title and
-  citation, its kind and status, a link to the Source in Gallformers
-  (`source_id`, when it holds it), and actions (Deny) and counts in slots.
-  """
-  attr :name, :string, required: true, doc: "the short name, \"Ashmead 1897\""
-  attr :title, :string, default: nil
-  attr :citation, :string, default: nil
-  attr :kind, :string, default: nil
-  attr :status, :string, default: nil
-  attr :status_variant, :string, default: "info"
-  attr :source_id, :integer, default: nil, doc: "the Source, when Gallformers holds it"
-  slot :actions
-  slot :inner_block, doc: "under the head: the Source's counts"
-
-  def review_source_head(assigns) do
-    ~H"""
-    <.panel id="source-head" class="mt-2">
-      <div class="flex flex-wrap items-start gap-3">
-        <div class="flex-1 min-w-64">
-          <p class="text-subsection font-semibold text-ink">{@title || @name}</p>
-          <p :if={@citation && @citation != @title} class="text-meta text-muted">{@citation}</p>
-          <div :if={@kind || @status} class="mt-1.5 flex flex-wrap gap-1.5">
-            <.review_tag :if={@kind}>{@kind}</.review_tag>
-            <.chip :if={@status} variant={chip_variant(@status_variant)}>{@status}</.chip>
-          </div>
-          <.review_source_link :if={@source_id} source_id={@source_id} class="mt-1.5" />
-        </div>
-        <div :if={@actions != []} class="flex gap-2">{render_slot(@actions)}</div>
-      </div>
-      {render_slot(@inner_block)}
-    </.panel>
-    """
-  end
-
-  # The old badge's variants, as chips'.
-  defp chip_variant("success"), do: :ok
-  defp chip_variant("warning"), do: :warn
-  defp chip_variant(_info), do: :info
-
   @doc """
   A link from a Source's review to the Source in Gallformers
   (`/admin/sources/:id`).
@@ -1413,7 +1158,7 @@ defmodule GallformersWeb.ReviewComponents do
           <.button
             variant="primary"
             phx-click={@on_approve}
-            disabled={!match?({:ready, _}, @approval)}
+            disabled={@approval != :ready}
           >
             Approve
           </.button>
@@ -1427,7 +1172,7 @@ defmodule GallformersWeb.ReviewComponents do
     """
   end
 
-  defp approve_why({:ready, _later}, _tally), do: nil
+  defp approve_why(:ready, _tally), do: nil
   defp approve_why(:approved, _tally), do: "Approved."
 
   defp approve_why(:resolving, _tally),

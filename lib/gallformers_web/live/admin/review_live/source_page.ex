@@ -1,16 +1,14 @@
 defmodule GallformersWeb.Admin.ReviewLive.SourcePage do
   @moduledoc """
-  What a Source's overview (`GallformersWeb.Admin.ReviewLive.Source`) and
-  its step pages (`GallformersWeb.Admin.ReviewLive.Step`) share (matter
-  `d213`, Task 15): which Source or package the page is of, loading its
-  packages and questions with what is left in each step
+  What a Source's review (`GallformersWeb.Admin.ReviewLive.Review`) needs
+  (matter `d213`, Task 15): which Source or package the page is of, loading
+  its packages and questions with what is left in each stage
   (`GallformersWeb.Admin.Review.Steps`), what Approve waits for, and
-  approving from the step bar.
+  approving.
 
   A page is of a Source (`/admin/review/sources/:id`, its packages under
   review together) or of one package (`/admin/review/packages/:id`, one not
-  matched to a Source yet, or one Gallformers note); its steps are at
-  `<base>/<step>`.
+  matched to a Source yet, or one Gallformers note).
   """
   import Phoenix.Component, only: [assign: 2]
   import Phoenix.LiveView, only: [put_flash: 3]
@@ -18,32 +16,29 @@ defmodule GallformersWeb.Admin.ReviewLive.SourcePage do
   alias Gallformers.Audit.Actor
   alias Gallformers.Catalog
   alias Gallformers.Import
-  alias GallformersWeb.Admin.Review.Questions
   alias GallformersWeb.Admin.Review.Steps
   alias GallformersWeb.Admin.ReviewLive.Loader
 
   @typedoc "Whose page it is."
   @type mode :: {:source, integer()} | {:package, integer()}
 
-  @typedoc "What the step bar shows for Approve (`GallformersWeb.ReviewComponents.review_step_bar/1`)."
-  @type approval ::
-          :approved | :resolving | :none | {:waiting, [String.t()]} | {:ready, [String.t()]}
+  @typedoc "What the review rail shows for Approve (`GallformersWeb.ReviewComponents.review_rail/1`)."
+  @type approval :: :approved | :resolving | :none | :ready | {:waiting, [String.t()]}
 
   @doc "Whose page the route's params name."
   @spec mode(map()) :: mode()
   def mode(%{"package_id" => id}), do: {:package, String.to_integer(id)}
   def mode(%{"id" => id}), do: {:source, String.to_integer(id)}
 
-  @doc "The overview's path; a step's is `<base>/<slug>`."
+  @doc "The page's path."
   @spec base_path(mode()) :: String.t()
   def base_path({:source, id}), do: "/admin/review/sources/#{id}"
   def base_path({:package, id}), do: "/admin/review/packages/#{id}"
 
   @doc """
-  Loads the page's packages and questions into `socket` (on a step's page,
-  with what that step's answers show besides, and with every step's given
-  `context: :all`: `Loader.entries/3`): `summary`,
-  `name` (the Source's short name, else its title), `packages`, `entries`,
+  Loads the page's packages and questions into `socket`, with what every
+  question's answers show besides (`Loader.entries/3`): `summary`, `name`
+  (the Source's short name, else its title), `packages`, `entries`,
   `summaries` (per step), `approval` and `definitions`. Raises
   `Ecto.NoResultsError` when there is no such Source or package.
   """
@@ -58,8 +53,7 @@ defmodule GallformersWeb.Admin.ReviewLive.SourcePage do
     if data == nil, do: raise(Ecto.NoResultsError, queryable: Gallformers.Import.Package)
 
     summary = data.summary
-    step = socket.assigns[:context] || (socket.assigns[:step] && socket.assigns.step.id)
-    entries = Loader.entries(data.packages, summary.who, step: step)
+    entries = Loader.entries(data.packages, summary.who, step: :all)
     summaries = Steps.summarize(entries)
 
     assign(socket,
@@ -123,9 +117,8 @@ defmodule GallformersWeb.Admin.ReviewLive.SourcePage do
   @doc """
   What Approve waits for: `:approved` once every package is; `:resolving`
   while one still is; `{:waiting, titles}` while an open question holds
-  approval (the steps holding it, and the overview's own questions);
-  `{:ready, later}` once nothing does, `later` naming what stays open
-  ("3 trait terms", "1 hedge"); `:none` with nothing awaiting review.
+  approval (the steps holding it, and the review's own questions);
+  `:ready` once nothing does; `:none` with nothing awaiting review.
   """
   @spec approval([map()], [map()], [Steps.summary()]) :: approval()
   def approval(packages, entries, summaries) do
@@ -136,7 +129,7 @@ defmodule GallformersWeb.Admin.ReviewLive.SourcePage do
       statuses != [] and Enum.all?(statuses, &(&1 == :approved)) -> :approved
       Enum.any?(statuses, &(&1 in [:validated, :resolving])) -> :resolving
       waiting != [] -> {:waiting, waiting}
-      :awaiting_review in statuses -> {:ready, later(summaries)}
+      :awaiting_review in statuses -> :ready
       true -> :none
     end
   end
@@ -148,17 +141,6 @@ defmodule GallformersWeb.Admin.ReviewLive.SourcePage do
     |> Enum.map(& &1.question.section.title)
     |> Enum.uniq()
   end
-
-  defp later(summaries) do
-    for %{left: left, step: step} <- summaries, left > 0, do: later_text(step.id, left, step)
-  end
-
-  defp later_text(:traits, 1, _step), do: "1 trait term"
-  defp later_text(:traits, n, _step), do: "#{n} trait terms"
-  defp later_text(:hedges, 1, _step), do: "1 hedge"
-  defp later_text(:hedges, n, _step), do: "#{n} hedges"
-  defp later_text(_id, 1, step), do: "1 #{step.title} question"
-  defp later_text(_id, n, step), do: "#{n} #{step.title} questions"
 
   @doc """
   Approves the page's packages awaiting review
@@ -194,27 +176,6 @@ defmodule GallformersWeb.Admin.ReviewLive.SourcePage do
 
       {:error, reason} ->
         put_flash(socket, :error, "The Source could not be approved: #{inspect(reason)}")
-    end
-  end
-
-  @doc """
-  The sections of `entries` among `section_ids`, in that order, each with
-  its rows (decided ones too), its open ones and how many have a proposal
-  to accept together.
-  """
-  @spec sections([map()], [atom()], String.t() | nil) :: [map()]
-  def sections(entries, section_ids, who) do
-    by_section = Enum.group_by(entries, & &1.question.section.id)
-
-    for id <- section_ids, rows = Map.get(by_section, id, []), rows != [] do
-      open = Enum.filter(rows, &(&1.item.status == :open))
-
-      %{
-        section: Questions.section(id, who),
-        rows: rows,
-        open: open,
-        proposable: Enum.count(open, & &1.proposable)
-      }
     end
   end
 end

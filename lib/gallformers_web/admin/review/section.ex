@@ -18,4 +18,12 @@ defmodule GallformersWeb.Admin.Review.Section do
           holds: String.t(),
           leave: String.t()
         }
+
+  @doc "`closed` with `section` opened if closed, or closed if open."
+  @spec toggle(MapSet.t(), term()) :: MapSet.t()
+  def toggle(closed, section) do
+    if MapSet.member?(closed, section),
+      do: MapSet.delete(closed, section),
+      else: MapSet.put(closed, section)
+  end
 end

@@ -94,6 +94,19 @@ defmodule GallformersWeb.AdminRedirectControllerTest do
     assert_moved(conn, "/admin/vocab-requests", "/admin/vocabulary")
   end
 
+  describe "the review step pages" do
+    test "go to the review's stage; hedges to the hedged statements; unknown steps to the review",
+         %{conn: conn} do
+      assert_moved(conn, "/admin/review/sources/7/names", "/admin/review/sources/7?stage=names")
+      assert_moved(conn, "/admin/review/sources/7/traits", "/admin/review/sources/7?stage=traits")
+      assert_moved(conn, "/admin/review/packages/7/galls", "/admin/review/packages/7?stage=galls")
+      assert_moved(conn, "/admin/review/sources/7/hedges", "/admin/review/sources/7?hedges")
+      assert_moved(conn, "/admin/review/packages/7/hedges", "/admin/review/packages/7?hedges")
+      assert_moved(conn, "/admin/review/sources/7/nonsense", "/admin/review/sources/7")
+      assert conn |> get("/admin/review/sources/abc/names") |> response(404)
+    end
+  end
+
   describe "the other old screens" do
     test "are not found", %{conn: conn} do
       for path <- ~w(/admin/gall-range /admin/image-audit /admin/filter-terms

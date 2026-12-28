@@ -1,6 +1,6 @@
 defmodule GallformersWeb.Admin.ReviewLive.Document do
   @moduledoc """
-  The Source in context on a step page (matter `d213`, Task 22): each
+  The Source in context in the review (matter `d213`, Task 22): each
   package's `document.json`, read once when the page mounts
   (`Gallformers.Import.ReviewContext.document/1`), for every quote's
   excerpt and passage (`placed/2`, `Gallformers.Import.Passages.around/2`)
@@ -11,8 +11,8 @@ defmodule GallformersWeb.Admin.ReviewLive.Document do
   A package whose document can't be read has none of them: its quotes are
   their words alone, and its questions have no "Read the Source".
 
-  The step page (`GallformersWeb.Admin.ReviewLive.Step`) calls `mount/1`,
-  hands its `reader_*` events to `handle_event/3`, gives each row its
+  The review (`GallformersWeb.Admin.ReviewLive.Review`) calls `mount/1`,
+  hands its `reader_*` events to `handle_event/3`, gives each card its
   package's document (`for_item/2`) and renders the panel
   (`GallformersWeb.ReviewComponents.review_reader/1`) from `reader`.
   """

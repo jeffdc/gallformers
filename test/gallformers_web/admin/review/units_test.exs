@@ -95,6 +95,19 @@ defmodule GallformersWeb.Admin.Review.UnitsTest do
       assert keys(Units.units(entries)) == ["q-1", "q-2", "facts"]
     end
 
+    test "a lone firm suggestion keeps its place among the section's questions" do
+      entries = [
+        entry(1, :hosts),
+        entry(2, :hosts, proposal: @firm),
+        entry(3, :hosts)
+      ]
+
+      assert keys(Units.units(entries)) == ["q-1", "q-2", "q-3", "facts"]
+
+      rejected = List.update_at(entries, 1, &Map.put(&1, :rejected, true))
+      assert keys(Units.units(rejected)) == ["q-1", "q-2", "q-3", "facts"]
+    end
+
     test "creating a new Gall or a per-Gall answer is never batched, even when firm" do
       new = %{@firm | decision: %{"new" => true}}
       per_gall = %{@firm | decision: %{"categories" => %{"g1" => "red"}}}
